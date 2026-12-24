@@ -453,22 +453,30 @@ function GroupDialog({ group, settings, busy, error, close, save }: {
     footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={close}>Cancel</button>
       <button type="button" className={btnPrimary} disabled={busy || !name.trim()} onClick={submit}>{busy ? "Saving…" : existing ? "Save group" : "Create group"}</button></>}>
     <div className="space-y-3 text-sm">
+      <div>
+        <p className={`${muted} mb-1.5 font-medium uppercase tracking-wide`}>Preview</p>
+        <div className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-950/40">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+            <StatusIcon name={icon} color={color} className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{name.trim() || "Group name"}</p>
+            <p className={`${muted} mt-0.5 whitespace-pre-line break-words`}>
+              {description.trim() || "Group description"}
+            </p>
+          </div>
+        </div>
+      </div>
       <label className="block">Group name<input autoFocus className={`${inputCls} mt-1`} maxLength={60} value={name}
         onChange={e => { setName(e.target.value); setProblem(""); }} /></label>
       <label className="block">Description<textarea rows={3} className={`${textareaCls} mt-1`} maxLength={500} placeholder="What belongs in this group?"
         value={description} onChange={e => setDescription(e.target.value)} /></label>
-      <div className="flex flex-wrap items-end gap-3">
-        <span className="block">Icon & color
-          <span className="mt-1 block"><StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
-            onChange={({ icon: nextIcon, color: nextColor }) => {
-              if (nextIcon !== undefined) setIcon(nextIcon);
-              if (nextColor !== undefined) setColor(nextColor);
-            }} /></span></span>
-        <span className="flex items-center gap-2 pb-2 text-slate-600 dark:text-neutral-300">
-          <StatusIcon name={icon} color={color} className="size-4 shrink-0" />
-          <span className="font-medium">{name.trim() || "Group preview"}</span>
-        </span>
-      </div>
+      <span className="block">Icon & color
+        <span className="mt-1 block"><StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
+          onChange={({ icon: nextIcon, color: nextColor }) => {
+            if (nextIcon !== undefined) setIcon(nextIcon);
+            if (nextColor !== undefined) setColor(nextColor);
+          }} /></span></span>
       <div className="flex flex-wrap gap-4">
         <label className="flex items-center gap-2"><input type="checkbox" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />Group in sidebar</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />Group starts collapsed</label>
