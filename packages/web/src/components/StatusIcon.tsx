@@ -5,7 +5,7 @@ import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor,
 import {
   ArchiveIcon, BoardsIcon, BookOpenIcon, BugIcon, CheckCheckIcon, CircleDashedIcon, CircleDotIcon, CirclePauseIcon,
   CirclePlayIcon, CircleXIcon, ClipboardCheckIcon, EyeIcon, FileTextIcon, FlagIcon, FlaskIcon, GaugeIcon,
-  HourglassIcon, LightbulbIcon, MicroscopeIcon, PackageIcon, PencilRulerIcon, RocketIcon, SearchIcon,
+  HourglassIcon, ImageFileIcon, LightbulbIcon, MicroscopeIcon, PackageIcon, PencilRulerIcon, RocketIcon, SearchIcon,
   SendIcon, ShieldCheckIcon, SparklesIcon, StarIcon, SuccessIcon, TimerIcon, ZapIcon,
 } from "./icons.js";
 import Popover, { type PopoverPosition } from "./Popover.js";
@@ -42,6 +42,7 @@ const STATUS_ICONS: Record<TicketStatusIcon, LucideIcon> = {
   bug: BugIcon,
   gauge: GaugeIcon,
   "check-check": CheckCheckIcon,
+  image: ImageFileIcon,
 };
 
 /** Fixed palette; names map to core's `ticketStatusColors`. */

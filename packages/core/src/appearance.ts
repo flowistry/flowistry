@@ -3,7 +3,7 @@ export const ticketStatusIcons = [
   "kanban", "circle-dashed", "circle-dot", "circle-play", "circle-pause", "circle-check", "circle-x",
   "rocket", "eye", "hourglass", "archive", "flag", "zap", "star",
   "search", "microscope", "flask", "lightbulb", "book", "clipboard-check", "pencil-ruler",
-  "file-text", "timer", "send", "package", "shield-check", "sparkles", "bug", "gauge", "check-check",
+  "file-text", "timer", "send", "package", "shield-check", "sparkles", "bug", "gauge", "check-check", "image",
 ] as const;
 export type TicketStatusIcon = (typeof ticketStatusIcons)[number];
 

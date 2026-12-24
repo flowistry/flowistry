@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor, type TicketStatusIcon } from "./appearance.js";
 
 export const DEFAULT_FIELD_GROUP = "Custom fields";
-export const fieldTypes = ["text", "markdown", "number", "boolean", "date", "datetime", "enum", "multi",
+export const fieldTypes = ["text", "markdown", "number", "boolean", "image", "date", "datetime", "enum", "multi",
   "json", "url", "user", "ticket", "repository", "branch", "artifact", "artifacts"] as const;
 export const fieldKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Use letters, digits and underscores, starting with a letter.")
   .refine(key => !(key in Object.prototype), "Reserved field key.");
@@ -20,10 +20,15 @@ export const fieldDefinition = z.object({
   defaultValue: z.json().optional(),
 });
 export type FieldDefinition = z.infer<typeof fieldDefinition>;
+const PROJECT_IMAGE_PATH = /^\/api\/orgs\/[\w-]+\/projects\/[\w-]+\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** The file id behind a project image URL, or null when the value is not one. */
+export function projectImageFileId(value: unknown): string | null {
+  return typeof value === "string" ? PROJECT_IMAGE_PATH.exec(value)?.[1]?.toLowerCase() ?? null : null;
+}
 const defaultFieldIcons: Record<FieldDefinition["type"], TicketStatusIcon> = {
-  text: "file-text", markdown: "file-text", number: "gauge", boolean: "check-check", date: "timer", datetime: "timer",
-  enum: "flag", multi: "package", json: "book", url: "send", user: "circle-dot", ticket: "clipboard-check",
-  repository: "book", branch: "flag", artifact: "package", artifacts: "package",
+  text: "file-text", markdown: "file-text", number: "gauge", boolean: "check-check", image: "image",
+  date: "timer", datetime: "timer", enum: "flag", multi: "package", json: "book", url: "send",
+  user: "circle-dot", ticket: "clipboard-check", repository: "book", branch: "flag", artifact: "package", artifacts: "package",
 };
 export function fieldDisplayIcon(field: Pick<FieldDefinition, "type" | "icon">): TicketStatusIcon {
   return field.icon ?? defaultFieldIcons[field.type] ?? "file-text";
@@ -79,6 +84,7 @@ export function validFieldValue(field: FieldDefinition, value: unknown): boolean
   switch (field.type) {
     case "number": return typeof value === "number" && Number.isFinite(value);
     case "boolean": return typeof value === "boolean";
+    case "image": return projectImageFileId(value) !== null;
     case "date": return z.iso.date().safeParse(value).success;
     case "datetime": return z.iso.datetime({ offset: true, local: true }).safeParse(value).success;
     case "url": return z.url({ protocol: /^https?$/ }).safeParse(value).success;

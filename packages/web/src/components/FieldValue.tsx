@@ -1,5 +1,6 @@
 import { useContext } from "react";
 import type { FieldDefinition, TicketArtifact } from "@flowistry/core";
+import { isProjectImage } from "../projectImage.js";
 import { displayValue, FieldReferences } from "./FieldInputs.js";
 import CommentBody from "./CommentBody.js";
 
@@ -21,6 +22,13 @@ export function FieldValue({ field, value, artifacts = [], compact = false }: {
     return <span className="text-slate-400 dark:text-neutral-500">Not set</span>;
 
   if (field.type === "boolean") return <span>{value ? "Yes" : "No"}</span>;
+  if (field.type === "image") {
+    const src = String(value);
+    if (!isProjectImage(src)) return <span>{src}</span>;
+    return compact
+      ? <img src={src} alt={field.label} className="inline-block size-5 rounded object-cover align-middle" />
+      : <img src={src} alt={field.label} className="max-h-64 max-w-full rounded-lg border border-slate-200 object-cover dark:border-neutral-700" />;
+  }
   if (field.type === "multi") {
     const values = Array.isArray(value) ? value.map(item => typeof item === "string" ? item : displayValue(item)) : [String(value)];
     if (compact) return <span>{values.join(", ")}</span>;

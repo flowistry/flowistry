@@ -13,7 +13,7 @@ import { Select } from "./Select.js";
 import Tooltip from "./Tooltip.js";
 import { ArchiveIcon, AsteriskIcon, ChevronDownIcon, ChevronRightIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
 import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
-import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
+import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, PORT_TYPE_STYLE, textareaCls } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
 
 type Props = {
@@ -31,7 +31,20 @@ const defaultGroupMeta = (name: string): GroupMeta => ({
 });
 const dropLine = "pointer-events-none absolute -left-2 -right-2 z-10 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]";
 const dragHandle = "inline-flex cursor-grab touch-none items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-default disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300";
-const typeBadge = "inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300";
+const typeBadge = "inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300";
+const FIELD_TYPE_LABELS: Record<FieldDefinition["type"], string> = {
+  text: "Text", markdown: "Text (markdown)", number: "Number", boolean: "Yes / no", image: "Image",
+  date: "Date", datetime: "Date & time", enum: "Enum", multi: "Multiple choices", json: "JSON",
+  url: "URL", user: "User", ticket: "Ticket", repository: "Repository", branch: "Branch",
+  artifact: "File / artifact", artifacts: "Files / artifacts",
+};
+const FIELD_TYPE_DOT: Record<FieldDefinition["type"], string> = {
+  text: PORT_TYPE_STYLE.text.dot, markdown: PORT_TYPE_STYLE.markdown.dot, number: PORT_TYPE_STYLE.number.dot,
+  boolean: PORT_TYPE_STYLE.boolean.dot, image: PORT_TYPE_STYLE.image.dot, date: PORT_TYPE_STYLE.date.dot,
+  datetime: PORT_TYPE_STYLE.date.dot, enum: PORT_TYPE_STYLE.enum.dot, multi: PORT_TYPE_STYLE.enum.dot,
+  json: PORT_TYPE_STYLE.json.dot, url: "border-sky-500", user: "border-orange-500", ticket: "border-pink-500",
+  repository: "border-blue-500", branch: "border-lime-500", artifact: "border-rose-500", artifacts: "border-rose-500",
+};
 
 
 function FieldFlagIcons({ field }: { field: FieldDefinition }) {
@@ -387,7 +400,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
                     <p className="truncate font-medium">{field.label} {field.required && "*"} {field.dynamic && <span className="font-normal text-slate-400 dark:text-neutral-500">· Dynamic</span>}</p>
                     <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
                       <code className="truncate">{field.key}</code>
-                      <span className={typeBadge}>{field.type}</span>
+                      <span className={typeBadge}>{FIELD_TYPE_LABELS[field.type] ?? field.type}</span>
                     </p>
                   </div>
                   {usageFor(field) > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"
@@ -420,7 +433,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
               <p className="truncate font-medium text-slate-600 dark:text-neutral-300">{field.label}</p>
               <p className={`${muted} flex min-w-0 items-center gap-1.5`}>
                 <code className="truncate">{field.key}</code>
-                <span className={typeBadge}>{field.type}</span>
+                <span className={typeBadge}>{FIELD_TYPE_LABELS[field.type] ?? field.type}</span>
                 <span className="truncate">· {fieldGroup(field)}</span>
               </p>
             </div>
@@ -776,7 +789,13 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         <label>Type<Select className="mt-1" label="Type" disabled={!typeEditable} value={f.type} onChange={value => {
           const type = value as FieldDefinition["type"];
           set({ ...f, type, ...(existing && field.dynamic ? { dynamic: false } : {}) }); setInitial("");
-        }} options={fieldTypes.map(type => ({ value: type, label: type }))} /></label>
+        }} options={fieldTypes
+          .filter(type => type !== "multi" || f.type === "multi")
+          .map(type => ({
+            value: type,
+            label: FIELD_TYPE_LABELS[type] ?? type,
+            leading: <span aria-hidden="true" className={`size-2 shrink-0 rounded-full border-2 ${FIELD_TYPE_DOT[type] ?? "border-slate-400 dark:border-neutral-500"}`} />,
+          }))} /></label>
       </div>
       <p className={muted}>{existing
         ? typeEditable

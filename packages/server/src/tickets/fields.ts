@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  appliesTo, DEFAULT_FIELD_GROUP, fieldDefinition, fieldSettings, fieldSettingsMigrations, validFieldValue,
+  appliesTo, DEFAULT_FIELD_GROUP, fieldDefinition, fieldSettings, fieldSettingsMigrations, projectImageFileId, validFieldValue,
   type FieldDefinition, type FieldGroupDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations,
   type FieldValues, type FieldUsage, type TicketAuthor,
 } from "@flowistry/core";
 import { AuthError } from "../auth/service.js";
 import type { Db } from "../db/client.js";
 import {
-  boards, projects, repositories, ticketArtifacts, ticketFieldSettings, tickets, ticketTypes, users,
+  boards, files, projects, repositories, ticketArtifacts, ticketFieldSettings, tickets, ticketTypes, users,
   type TicketRow,
 } from "../db/schema/index.js";
 import { onTicketEvent } from "../pipelines/dispatch.js";
@@ -183,6 +183,12 @@ export async function saveSettings(
       throw new AuthError(400, `Add unique choices for ${field.label}.`);
     if (field.defaultValue != null && (!validFieldValue(field, field.defaultValue) || ["artifact", "artifacts"].includes(field.type)))
       throw new AuthError(400, `Invalid default for ${field.label}.`);
+    if (field.type === "image" && field.defaultValue != null) {
+      const id = projectImageFileId(field.defaultValue);
+      const [file] = id ? await tx.select({ id: files.id }).from(files)
+        .where(and(eq(files.projectId, projectId), eq(files.id, id))) : [];
+      if (!file) throw new AuthError(400, `Default for ${field.label} must be an uploaded project image.`);
+    }
     if (field.required && (["artifact", "artifacts"].includes(field.type) || (!field.human && field.defaultValue == null)))
       throw new AuthError(400, `${field.label} must be optional or have a default available at ticket creation.`);
   }
@@ -376,6 +382,12 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
       if (rows.length !== ids.length) throw new AuthError(400, `${f.label} must reference artifacts on this ticket.`);
     }
     if (typeof value === "string") {
+      if (f.type === "image") {
+        const id = projectImageFileId(value);
+        const [file] = id ? await tx.select({ id: files.id }).from(files)
+          .where(and(eq(files.projectId, ticket.projectId), eq(files.id, id))) : [];
+        if (!file) throw new AuthError(400, `${f.label} needs an uploaded project image.`);
+      }
       if (f.type === "ticket") {
         const [ref] = await tx.select({ id: tickets.id }).from(tickets).where(and(eq(tickets.projectId, ticket.projectId),
           value.includes("-") ? eq(tickets.id, value) : eq(tickets.number, Number(value.replace("#", "")))));
