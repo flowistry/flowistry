@@ -126,10 +126,11 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     setOpen(true);
   }
 
-  return <div ref={root} className="relative shrink-0">
+  return <div ref={root}
+    className="relative inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
     <button type="button" aria-label={label} aria-expanded={open} disabled={disabled}
       onClick={toggle}
-      className="grid size-8 cursor-pointer place-items-center rounded-md border border-transparent outline-none hover:border-slate-200 hover:bg-slate-100 focus:outline-none focus-visible:outline-none disabled:cursor-default dark:hover:border-neutral-700 dark:hover:bg-neutral-800">
+      className="grid size-8 cursor-pointer place-items-center rounded-md outline-none hover:bg-slate-100 focus:outline-none focus-visible:outline-none disabled:cursor-default dark:hover:bg-neutral-800">
       <StatusIcon name={name} color={color} />
     </button>
     <Popover open={open} position={pos} anchorRef={root} panelRef={popover} onClose={() => setOpen(false)} className="w-[17rem]">
