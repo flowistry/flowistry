@@ -90,10 +90,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
             <dt className={`${muted} break-words font-medium`} title={`${f.key} · ${f.description}`}>{f.label}{f.required && " *"}</dt>
             <dd className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
               {editable ? <>
-                {f.type === "markdown" ? <>
-                  <details open={v == null}><summary className={`${muted} cursor-pointer py-1`}>Markdown source</summary>{input}</details>
-                  {rawValue && <CommentBody text={rawValue} />}
-                </> : input}
+                {input}
+                {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
                 {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
                 {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
                   <a key={a.id} className={action} href={`#artifact-${a.id}`}>{a.key} · v{a.version}</a>)}
