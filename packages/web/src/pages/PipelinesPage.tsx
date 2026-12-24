@@ -2228,7 +2228,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     footer={<button className={btnSecondary} onClick={onClose}>Close</button>}>
     <p className="text-sm">This pipeline starts automatically from a matching ticket approval decision while enabled.</p>
   </Modal>;
-  return <Modal title="Run pipeline" onClose={() => { if (!busy) onClose(); }}
+  return <Modal title="Run pipeline" width="max-w-2xl" onClose={() => { if (!busy) onClose(); }}
     description={ticketMode
       ? `Run the saved graph at revision ${revision} for the selected ticket. Its title, number, column, type and board seed the ticket trigger.`
       : fields.length > 0
