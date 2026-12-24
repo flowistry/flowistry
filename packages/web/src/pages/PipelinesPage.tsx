@@ -3,7 +3,8 @@ import ActionEditor, { blankAction, type ControlRenderer } from "../components/A
 import type { ActionResources } from "../components/ActionForm.js";
 import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm } from "@flowistry/core";
 import { FieldInput, seedRunValues } from "../components/PipelineField.js";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type DragEvent, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
@@ -83,6 +84,9 @@ interface FolderStats {
 type PipelineFilter = "all" | "favorites" | "enabled" | "disabled" | "failed" | "recent";
 
 interface RowDrop { targetId: string; targetSlot: string; position: "before" | "after" }
+type PipelineDrop =
+  | { kind: "folder"; folderId: string }
+  | { kind: "row"; targetId: string; slot: string; folderId: string | null; position: "before" | "after" };
 
 const PIPELINE_STATE = {
   enabled: { label: "Enabled", icon: ZapIcon, color: "text-green-600 dark:text-green-400" },
@@ -245,6 +249,10 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [rowDrop, setRowDrop] = useState<RowDrop | null>(null);
+  const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
+  const dragItemRef = useRef<PipelineSummary | null>(null);
+  const pipelineDropRef = useRef<PipelineDrop | null>(null);
+  const applyPipelineDropRef = useRef<(item: PipelineSummary, target: PipelineDrop) => void>(() => {});
   const collapsedKey = `flowistry:pipeline-folders-collapsed:${project.id}`;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -344,69 +352,92 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
       setMoving(null);
     });
   }
-  function folderDragOver(folderId: string, event: DragEvent<HTMLElement>) {
-    if (draggingId === null) return;
-    const item = pipelineList.find(entry => entry.id === draggingId);
-    if (item !== undefined && item.folderId === folderId) return;
-    event.preventDefault(); event.stopPropagation();
-    event.dataTransfer.dropEffect = "move";
-    setRowDrop(null);
-    setDragOver(folderId);
-  }
-  function folderDragLeave(folderId: string, event: DragEvent<HTMLElement>) {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setDragOver(current => current === folderId ? null : current);
-    }
-  }
-  async function folderDrop(folderId: string, event: DragEvent<HTMLElement>) {
-    event.preventDefault(); event.stopPropagation();
-    const draggedId = event.dataTransfer.getData("application/x-flowistry-pipeline") || draggingId;
-    setDragOver(null); setRowDrop(null); setDraggingId(null);
-    if (draggedId === null || draggedId === "") return;
-    const item = pipelineList.find(entry => entry.id === draggedId);
-    if (item !== undefined) await movePipeline(item, folderId);
-  }
-  function handleDragStart(item: PipelineSummary, event: DragEvent<HTMLElement>) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-flowistry-pipeline", item.id);
-    event.dataTransfer.setData("text/plain", item.name);
-    setRowDrop(null); setDragOver(null); setDraggingId(item.id);
-  }
-  function handleDragEnd() { setDraggingId(null); setDragOver(null); setRowDrop(null); }
-  function rowDragPosition(event: DragEvent<HTMLElement>): "before" | "after" {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-  }
-  function pipelineDragOver(item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) {
-    if (draggingId === null || draggingId === item.id) return;
-    event.preventDefault(); event.stopPropagation();
-    event.dataTransfer.dropEffect = "move";
-    const position = rowDragPosition(event);
+  function startPipelineDrag(item: PipelineSummary, event: ReactPointerEvent) {
+    if (!canWrite || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragItemRef.current = item;
+    pipelineDropRef.current = null;
+    setError("");
+    setDraggingId(item.id);
     setDragOver(null);
-    setRowDrop(current => current?.targetId === item.id && current.targetSlot === slot && current.position === position
-      ? current : { targetId: item.id, targetSlot: slot, position });
+    setRowDrop(null);
+    setDragPointer({ x: event.clientX, y: event.clientY });
   }
-  function pipelineDragLeave(slot: string, event: DragEvent<HTMLElement>) {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setRowDrop(current => current?.targetSlot === slot ? null : current);
-    }
-  }
-  async function pipelineDrop(item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) {
-    event.preventDefault(); event.stopPropagation();
-    const draggedId = event.dataTransfer.getData("application/x-flowistry-pipeline") || draggingId;
-    const position = rowDrop?.targetSlot === slot ? rowDrop.position : rowDragPosition(event);
-    setRowDrop(null); setDragOver(null); setDraggingId(null);
-    if (draggedId === null || draggedId === "" || draggedId === item.id) return;
-    const dragged = pipelineList.find(entry => entry.id === draggedId);
-    if (dragged === undefined) return;
-    await mutate(async () => {
-      await api.position(dragged.id, {
-        folderId: item.folderId,
-        ...(position === "before" ? { beforeId: item.id } : { afterId: item.id }),
+  applyPipelineDropRef.current = (item, target) => {
+    if (target.kind === "folder") { void movePipeline(item, target.folderId); return; }
+    if (target.targetId === item.id) return;
+    void mutate(async () => {
+      await api.position(item.id, {
+        folderId: target.folderId,
+        ...(target.position === "before" ? { beforeId: target.targetId } : { afterId: target.targetId }),
       });
       await list.reload();
     });
-  }
+  };
+  useEffect(() => {
+    if (draggingId === null) return;
+    const previousSelect = document.body.style.userSelect;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "grabbing";
+    function targetAt(x: number, y: number, item: PipelineSummary): PipelineDrop | null {
+      const element = document.elementFromPoint(x, y);
+      const rowEl = element?.closest<HTMLElement>("[data-pipeline-slot]");
+      if (rowEl) {
+        const targetId = rowEl.dataset.pipelineId;
+        const slot = rowEl.dataset.pipelineSlot;
+        const folder = rowEl.dataset.pipelineFolder ?? "";
+        if (!targetId || !slot || targetId === item.id) return null;
+        const rect = rowEl.getBoundingClientRect();
+        return { kind: "row", targetId, slot, folderId: folder === "" ? null : folder,
+          position: y < rect.top + rect.height / 2 ? "before" : "after" };
+      }
+      const folderEl = element?.closest<HTMLElement>("[data-folder-drop]");
+      const folderId = folderEl?.dataset.folderDrop;
+      if (!folderId || folderId === item.folderId) return null;
+      return { kind: "folder", folderId };
+    }
+    function update(event: PointerEvent) {
+      const item = dragItemRef.current;
+      if (!item) return;
+      const target = targetAt(event.clientX, event.clientY, item);
+      pipelineDropRef.current = target;
+      setDragOver(target?.kind === "folder" ? target.folderId : null);
+      setRowDrop(target?.kind === "row" ? { targetId: target.targetId, targetSlot: target.slot, position: target.position } : null);
+      setDragPointer({ x: event.clientX, y: event.clientY });
+    }
+    function cancel() {
+      dragItemRef.current = null;
+      pipelineDropRef.current = null;
+      setDraggingId(null);
+      setDragOver(null);
+      setRowDrop(null);
+      setDragPointer(null);
+    }
+    function finish(event: PointerEvent) {
+      const item = dragItemRef.current;
+      if (!item) { cancel(); return; }
+      const target = pipelineDropRef.current ?? targetAt(event.clientX, event.clientY, item);
+      cancel();
+      if (target) applyPipelineDropRef.current(item, target);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") { event.preventDefault(); cancel(); }
+    }
+    window.addEventListener("pointermove", update);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.userSelect = previousSelect;
+      document.body.style.cursor = previousCursor;
+      window.removeEventListener("pointermove", update);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [draggingId]);
   function toggleFolder(id: string) {
     setVisibleCollapsed(current => {
       const next = new Set(current);
@@ -479,11 +510,7 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
         {hasSomething && <PipelineBrowser roots={folderTree} pipelines={filtered} statsById={statsById}
           foldersById={foldersById} openPath={openPath} canWrite={canWrite} collapsed={visibleCollapsed} toggleFolder={toggleFolder}
           draggingId={draggingId} dragOver={dragOver} favoriteBusyId={favoriteBusyId}
-          isFiltering={isFiltering}
-          onDragStart={handleDragStart} onDragEnd={handleDragEnd}
-          rowDrop={rowDrop}
-          onRowDragOver={pipelineDragOver} onRowDragLeave={pipelineDragLeave} onRowDrop={pipelineDrop}
-          onFolderDragOver={folderDragOver} onFolderDragLeave={folderDragLeave} onFolderDrop={folderDrop}
+          isFiltering={isFiltering} onDragStart={startPipelineDrag} rowDrop={rowDrop}
           onFavorite={item => void toggleFavorite(item)}
           onMove={item => { setError(""); setMoving(item); }}
           onDelete={item => { setError(""); setRemoving(item); }}
@@ -541,28 +568,29 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
       <p>This deletes the graph and its run history. This cannot be undone.</p>
       {error && <Alert variant="error">{error}</Alert>}
     </Modal>}
+    {draggingId !== null && dragPointer && createPortal(
+      <div className="pointer-events-none fixed z-[90] max-w-64 -translate-x-1/2 -translate-y-1/2 rotate-1 rounded-lg border border-indigo-300 bg-white/95 px-3 py-2 text-sm text-slate-900 shadow-xl shadow-indigo-950/10 ring-2 ring-indigo-500/15 backdrop-blur-sm dark:border-indigo-500/60 dark:bg-neutral-900/95 dark:text-neutral-100 dark:shadow-black/50"
+        style={{ left: dragPointer.x, top: dragPointer.y }}>
+        <p className="truncate font-semibold">{dragItemRef.current?.name ?? "Pipeline"}</p>
+        <p className="truncate text-xs text-slate-500 dark:text-neutral-400">
+          {dragOver !== null ? "Move into folder" : rowDrop !== null ? "Reorder" : "Drag to move"}
+        </p>
+      </div>,
+      document.body,
+    )}
   </>;
 }
 
 function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, canWrite, collapsed, toggleFolder,
-  draggingId, dragOver, favoriteBusyId, isFiltering, onDragStart, onDragEnd,
-  rowDrop, onRowDragOver, onRowDragLeave, onRowDrop,
-  onFolderDragOver, onFolderDragLeave, onFolderDrop, onFavorite, onMove, onDelete,
-  onCreateInFolder, onNewSubfolder, onEditFolder, onDeleteFolder }: {
+  draggingId, dragOver, favoriteBusyId, isFiltering, onDragStart, rowDrop,
+  onFavorite, onMove, onDelete, onCreateInFolder, onNewSubfolder, onEditFolder, onDeleteFolder }: {
   roots: FolderNode[]; pipelines: PipelineSummary[]; statsById: Map<string, FolderStats>;
   foldersById: Map<string, PipelineFolder>;
   openPath: (id: string) => string; canWrite: boolean; collapsed: Set<string>; toggleFolder: (id: string) => void;
   draggingId: string | null; dragOver: string | null; favoriteBusyId: string | null;
   isFiltering: boolean;
-  onDragStart: (item: PipelineSummary, event: DragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
+  onDragStart: (item: PipelineSummary, event: ReactPointerEvent) => void;
   rowDrop: RowDrop | null;
-  onRowDragOver: (item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) => void;
-  onRowDragLeave: (slot: string, event: DragEvent<HTMLElement>) => void;
-  onRowDrop: (item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) => void;
-  onFolderDragOver: (folderId: string, event: DragEvent<HTMLElement>) => void;
-  onFolderDragLeave: (folderId: string, event: DragEvent<HTMLElement>) => void;
-  onFolderDrop: (folderId: string, event: DragEvent<HTMLElement>) => void;
   onFavorite: (item: PipelineSummary) => void;
   onMove: (item: PipelineSummary) => void;
   onDelete: (item: PipelineSummary) => void;
@@ -584,9 +612,7 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
   const row = (item: PipelineSummary, slot: string) => <PipelineCardRow key={slot} slot={slot} item={item}
     openPath={openPath} canWrite={canWrite} dragging={draggingId === item.id} favoriteBusy={favoriteBusyId === item.id}
     dropPosition={rowDrop?.targetSlot === slot && rowDrop.targetId === item.id ? rowDrop.position : null}
-    onDragStart={onDragStart} onDragEnd={onDragEnd}
-    onRowDragOver={onRowDragOver} onRowDragLeave={onRowDragLeave} onRowDrop={onRowDrop}
-    onFavorite={onFavorite} onMove={onMove} onDelete={onDelete} />;
+    onDragStart={onDragStart} onFavorite={onFavorite} onMove={onMove} onDelete={onDelete} />;
 
   const group = "rounded-xl border border-slate-200 bg-white dark:border-neutral-800 dark:bg-neutral-900";
   const rows = "divide-y divide-slate-100 dark:divide-neutral-800";
@@ -603,9 +629,7 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
       `${stats.enabled} enabled`, `${stats.disabled} disabled`,
       `${stats.failed} failed`, `${stats.neverRun} never run`].join(" · ");
     return <section key={node.id} className={`${group} ${depth === 0 ? "" : "my-2 ml-2 @xl:ml-6"}`}>
-      <div onDragOver={canWrite ? event => onFolderDragOver(node.id, event) : undefined}
-        onDragLeave={canWrite ? event => onFolderDragLeave(node.id, event) : undefined}
-        onDrop={canWrite ? event => onFolderDrop(node.id, event) : undefined}
+      <div data-folder-drop={node.id}
         className={`flex items-center gap-1 px-2 @xl:px-3 ${colors.panel} ${expanded ? "rounded-t-xl border-b" : "rounded-xl"}
           ${dragOver === node.id && draggingId !== null ? "ring-2 ring-indigo-500 ring-inset" : ""}`}>
         <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} ${node.name}`} aria-expanded={expanded}
@@ -658,13 +682,10 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
 }
 
 function PipelineCardRow({ item, slot, openPath, canWrite, dragging, favoriteBusy, dropPosition,
-  onDragStart, onDragEnd, onRowDragOver, onRowDragLeave, onRowDrop, onFavorite, onMove, onDelete }: {
+  onDragStart, onFavorite, onMove, onDelete }: {
   item: PipelineSummary; slot: string; openPath: (id: string) => string; canWrite: boolean; dragging: boolean; favoriteBusy: boolean;
   dropPosition: "before" | "after" | null;
-  onDragStart: (item: PipelineSummary, event: DragEvent<HTMLElement>) => void; onDragEnd: () => void;
-  onRowDragOver: (item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) => void;
-  onRowDragLeave: (slot: string, event: DragEvent<HTMLElement>) => void;
-  onRowDrop: (item: PipelineSummary, slot: string, event: DragEvent<HTMLElement>) => void;
+  onDragStart: (item: PipelineSummary, event: ReactPointerEvent) => void;
   onFavorite: (item: PipelineSummary) => void; onMove: (item: PipelineSummary) => void; onDelete: (item: PipelineSummary) => void;
 }) {
   const run = item.latestRun ?? null;
@@ -672,23 +693,22 @@ function PipelineCardRow({ item, slot, openPath, canWrite, dragging, favoriteBus
   const took = run === null ? undefined : runDuration(run);
   const state = PIPELINE_STATE[item.state];
   return <div
-    draggable={canWrite ? true : undefined}
-    title={canWrite ? "Click to open · Drag to reorder or onto a folder header" : `Open ${item.name}`}
-    onDragStart={canWrite ? event => onDragStart(item, event) : undefined}
-    onDragEnd={canWrite ? onDragEnd : undefined}
-    onDragOver={canWrite ? event => onRowDragOver(item, slot, event) : undefined}
-    onDragLeave={canWrite ? event => onRowDragLeave(slot, event) : undefined}
-    onDrop={canWrite ? event => onRowDrop(item, slot, event) : undefined}
+    data-pipeline-slot={slot} data-pipeline-id={item.id} data-pipeline-folder={item.folderId ?? ""}
+    title={canWrite ? "Click to open · Drag the handle to reorder or move to a folder" : `Open ${item.name}`}
     onClick={event => {
       if ((event.target as HTMLElement).closest("a, button")) return;
       navigate(openPath(item.id));
     }}
     className={`group relative grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 px-2 py-2 text-xs text-slate-500 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-slate-50 dark:text-neutral-400 dark:hover:bg-neutral-800/60
       @xl:px-3 @3xl:grid-cols-[minmax(0,1fr)_17rem_auto] @5xl:grid-cols-[minmax(0,1fr)_23rem_auto]
-      ${dragging ? "opacity-50 ring-2 ring-indigo-500" : ""}`}>
-    {dropPosition && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-indigo-500 ${dropPosition === "before" ? "top-0" : "bottom-0"}`} />}
+      ${dragging ? "opacity-40" : ""}`}>
+    {dropPosition && <span aria-hidden="true" className={`pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)] ${dropPosition === "before" ? "top-0" : "bottom-0"}`} />}
     <div className="flex min-w-0 items-center gap-2">
-      {canWrite && <GripIcon aria-hidden="true" className="hidden size-4 shrink-0 cursor-grab text-slate-300 group-hover:text-slate-500 @xl:block dark:text-neutral-600 dark:group-hover:text-neutral-400" />}
+      {canWrite && <button type="button" aria-label={`Drag ${item.name}`} title="Drag to reorder or move to a folder"
+        onPointerDown={event => onDragStart(item, event)}
+        className="hidden size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing @xl:inline-flex dark:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-300">
+        <GripIcon aria-hidden="true" className="size-4" />
+      </button>}
       <span role="img" aria-label={state.label} title={state.label} className={`shrink-0 ${state.color}`}>
         <state.icon aria-hidden="true" className="size-4" strokeWidth={2.25} />
       </span>

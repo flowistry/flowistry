@@ -10,7 +10,7 @@ import Checkbox from "./Checkbox.js";
 import Modal from "./Modal.js";
 import RowActions from "./RowActions.js";
 import { Select } from "./Select.js";
-import { ArchiveIcon, AsteriskIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
+import { ArchiveIcon, AsteriskIcon, ChevronDownIcon, ChevronRightIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
 import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
@@ -155,6 +155,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
   const [deletingGroup, setDeletingGroup] = useState<GroupMeta | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "archived">("all");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<DragItem | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
@@ -340,6 +341,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
           const draggingGroup = drag?.kind === "group" && drag.name === name;
           const groupSlot = drop?.kind === "group-slot" && drop.name === name ? drop : null;
           const groupEnd = drop?.kind === "group-end" && drop.group === name;
+          const expanded = needle !== "" || !collapsedGroups.has(name);
           return <section key={group.id ?? name} data-drag-group={name} aria-label={`Group ${name}`}
             className={`relative rounded-xl border p-3 transition-[border-color,background-color,box-shadow] ${
               groupSlot ? "border-indigo-300 bg-indigo-50/40 dark:border-indigo-500/50 dark:bg-indigo-500/5"
@@ -347,6 +349,15 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                   : "border-slate-200 dark:border-neutral-800"} ${draggingGroup ? "opacity-45" : ""}`}>
             {groupSlot && <span aria-hidden="true" className={`${dropLine} ${groupSlot.position === "before" ? "-top-[2px]" : "-bottom-[2px]"}`} />}
             <div className="flex flex-wrap items-start gap-2">
+              <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} ${name}`} aria-expanded={expanded}
+                onClick={() => setCollapsedGroups(current => {
+                  const next = new Set(current);
+                  if (next.has(name)) next.delete(name); else next.add(name);
+                  return next;
+                })}
+                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200">
+                {expanded ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
+              </button>
               {canWrite && <button type="button" title="Drag to reorder group" aria-label={`Drag group ${name}`} disabled={busy}
                 onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} py-0.5`}>
                 <GripIcon className="size-4" aria-hidden="true" />
@@ -369,7 +380,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                 ]} />
               </div>}
             </div>
-            {groupFields.length === 0
+            {!expanded ? null : groupFields.length === 0
               ? <p className={`${muted} mt-3`}>No fields in this group yet.</p>
               : <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
               {groupFields.map(field => {
@@ -402,7 +413,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                 </li>;
               })}
             </ul>}
-            {groupEnd && <div aria-hidden="true" className="mx-1 mt-1 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]" />}
+            {expanded && groupEnd && <div aria-hidden="true" className="mx-1 mt-1 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]" />}
           </section>;
         })}
       </div>}
