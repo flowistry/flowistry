@@ -32,6 +32,7 @@ export {
   Activity as ActivityIcon,
   CalendarClock as CalendarIcon,
   Clock as ClockIcon,
+  Asterisk as AsteriskIcon,
   CircleAlert as ErrorIcon,
   CircleCheck as SuccessIcon,
   TriangleAlert as WarningIcon,

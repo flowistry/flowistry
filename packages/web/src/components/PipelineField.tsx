@@ -1,4 +1,5 @@
 import MarkdownField from "./MarkdownField.js";
+import Checkbox from "./Checkbox.js";
 import type { TriggerField } from "@flowistry/core";
 import { inputCls, PORT_TYPE_STYLE } from "./ui.js";
 import { isProjectImage } from "../projectImage.js";
@@ -24,11 +25,11 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
     ? <MarkdownField label={field.name} className="mt-1" maxLength={8000} disabled={disabled || uploading}
         value={value} onChange={onChange} />
     : field.type === "boolean"
-      ? <span className="mt-1 flex items-center gap-2">
-        <input type="checkbox" className="size-4 accent-indigo-600" disabled={disabled || uploading} checked={value === "true"}
-          onChange={e => onChange(e.target.checked ? "true" : "false")} />
-        <span className="text-sm text-slate-500 dark:text-neutral-400">{value === "true" ? "Yes" : "No"}</span>
-      </span>
+      ? <div className="mt-1">
+        <Checkbox checked={value === "true"} disabled={disabled || uploading}
+          onChange={checked => onChange(checked ? "true" : "false")}
+          label={value === "true" ? "Yes" : "No"} className="w-fit min-w-24" />
+      </div>
       : field.type === "image"
         ? <span className="mt-1 flex items-center gap-2">
           <input type="file" accept="image/*" disabled={disabled || uploading}
@@ -41,7 +42,7 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
             type={field.type === "number" ? "number" : "date"}
             {...(field.type === "number" && { step: "any" })}
             value={value} onChange={e => onChange(e.target.value)} />;
-  const Container = field.type === "text" ? "div" : "label";
+  const Container = field.type === "text" || field.type === "boolean" ? "div" : "label";
   return <Container className="block text-sm">
     <span className="flex items-center gap-2">
       <span className="font-mono">{field.name}</span>

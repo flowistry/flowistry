@@ -6,7 +6,8 @@ import Alert from "../components/Alert.js";
 import EmptyState from "../components/EmptyState.js";
 import Link from "../components/Link.js";
 import PageHeader from "../components/PageHeader.js";
-import { ActivityIcon, ChevronDownIcon, CopyIcon, EyeIcon, RunningIcon } from "../components/icons.js";
+import { Select } from "../components/Select.js";
+import { ActivityIcon, CopyIcon, EyeIcon, RunningIcon } from "../components/icons.js";
 import { btnSecondary, formatRelative, Loading, RUN_STATUS, runStatusIconCls } from "../components/ui.js";
 
 interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; project: Project; }
@@ -78,17 +79,14 @@ export default function RunLogsPage({ client, org, project }: Props) {
       {entries.length > 0 && <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
         <aside className="rounded-xl border border-slate-200 bg-white p-2 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">
           <div className="px-1.5 pb-1.5 pt-1">
-            <label className="relative block">
-              <span className="sr-only">Filter by pipeline</span>
-              <select className="h-9 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 pr-8 text-sm text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-200 dark:focus:ring-indigo-500/20"
-                value={pipelineFilter} onChange={e => { setPipelineFilter(e.target.value); setSelectedId(null); }}>
-                <option value="">All pipelines</option>
-                {pipelineFilter !== "" && !pipelines.some(pipeline => pipeline.id === pipelineFilter) &&
-                  <option value={pipelineFilter}>Missing pipeline</option>}
-                {pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}
-              </select>
-              <ChevronDownIcon aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-neutral-500" />
-            </label>
+            <Select label="Filter by pipeline" value={pipelineFilter}
+              onChange={value => { setPipelineFilter(value); setSelectedId(null); }}
+              options={[
+                { value: "", label: "All pipelines" },
+                ...(pipelineFilter !== "" && !pipelines.some(pipeline => pipeline.id === pipelineFilter)
+                  ? [{ value: pipelineFilter, label: "Missing pipeline" }] : []),
+                ...pipelines.map(pipeline => ({ value: pipeline.id, label: pipeline.name })),
+              ]} />
           </div>
           <ul className="space-y-0.5" aria-label="Runs">
             {visible.map(entry => {

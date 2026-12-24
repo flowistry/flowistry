@@ -1,4 +1,5 @@
 import { Select } from "./Select.js";
+import Checkbox from "./Checkbox.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { approvalKey, fieldText, isTemplate, reviewPort, type GraphNode, type ReviewItemConfig } from "@flowistry/core";
 import { PlusIcon, TrashIcon } from "./icons.js";
@@ -104,11 +105,12 @@ export default function ReviewItemsEditor({ items, onChange, renderValue }: {
       {item.format === "choice" && <>
         <ChoiceOptionsInput label={`Answer options for ${item.name || "choice item"}`}
           options={item.options ?? []} onChange={options => update(item, { options })} />
-        <label className="flex items-center gap-2"><input type="checkbox" checked={item.allowCustomAnswer ?? false}
-          onChange={e => update(item, { allowCustomAnswer: e.target.checked || undefined })} />Allow custom answer</label>
+        <Checkbox checked={item.allowCustomAnswer ?? false}
+          onChange={checked => update(item, { allowCustomAnswer: checked || undefined })}
+          label="Allow custom answer" description="Let reviewers type their own answer." />
       </>}
-      <label className="flex items-center gap-2"><input type="checkbox" checked={item.required}
-        onChange={e => update(item, { required: e.target.checked })} />Required</label>
+      <Checkbox checked={item.required} onChange={checked => update(item, { required: checked })}
+        label="Required" description="Reviewers must answer this item." />
     </fieldset>)}
     <button type="button" className={btnSecondary} disabled={items.length >= 30} onClick={add}>
       <PlusIcon className="size-4" aria-hidden="true" />Add review item

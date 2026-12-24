@@ -1,6 +1,7 @@
 import MarkdownField from "./MarkdownField.js";
 import CommentBody from "./CommentBody.js";
 import { Select } from "./Select.js";
+import Checkbox from "./Checkbox.js";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ACTION_DESCRIPTION_LIMIT, actionFormSchema, actionKey, actionMatches, generatedActionKey,
@@ -201,10 +202,15 @@ export default function ActionEditor(props: ActionEditorProps) {
       {control("repeat", "Repeat policy", <Select label="Repeat policy" value={draft.repeat} onChange={repeat => change({ repeat: repeat as TicketAction["repeat"] })}
         options={[{ value: "always", label: "Unlimited" }, { value: "once", label: "Once per ticket" },
           { value: "until-success", label: "Until success" }]} />, true)}
-      {(["lock", "openRun", ...(render ? ["removeOnSuccess" as const] : [])] as const).map(k =>
-        <label className="flex items-center gap-2" key={k}><input className="accent-indigo-600" type="checkbox" checked={form[k]}
-          onChange={e => update({ [k]: e.target.checked })} />{k === "lock" ? "Lock ticket edits during the run" : k === "openRun" ?
-            "Open the run after launch" : "Remove this button after success"}</label>)}
+      {(["lock", "openRun", ...(render ? ["removeOnSuccess" as const] : [])] as const).map(k => {
+        const meta = k === "lock"
+          ? ["Lock ticket edits during the run", "Pause manual ticket edits until the run finishes."] as const
+          : k === "openRun"
+            ? ["Open the run after launch", "Go to the run page when the action starts."] as const
+            : ["Remove this button after success", "Delete the ticket action once its run succeeds."] as const;
+        return <Checkbox key={k} checked={form[k]} onChange={checked => update({ [k]: checked })}
+          label={meta[0]} description={meta[1]} />;
+      })}
     </>}
     {tab === "Preview" && <>
       {!props.currentTicket && <label className="block">Preview ticket<Select label="Preview ticket" value={sample} onChange={setSample}

@@ -5,10 +5,11 @@ import {
   type ToolSettingValue, type ToolSettings, type ToolSettingsValues,
 } from "@flowistry/core";
 import Modal from "./Modal.js";
+import Checkbox from "./Checkbox.js";
 import Tooltip from "./Tooltip.js";
 import { Select } from "./Select.js";
 import { iconFor } from "./iconMap.js";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, SearchIcon, SettingsIcon, WrenchIcon, XIcon } from "./icons.js";
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon, SettingsIcon, WrenchIcon, XIcon } from "./icons.js";
 import { btnPrimary, inputCls } from "./ui.js";
 
 const toggleSelection = <T,>(list: readonly T[], value: T): T[] =>
@@ -104,20 +105,8 @@ function ToolSettingFields({ settings, values, onChange }: {
     {settings.map(field => {
       const value = values[field.key];
       if (field.type === "boolean") {
-        const on = value === true;
-        return <button key={field.key} type="button" role="switch" aria-checked={on}
-          onClick={() => setValue(field.key, !on)}
-          className="flex w-full cursor-pointer items-start justify-between gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500">
-          <span className="min-w-0">
-            <span className="block text-xs font-medium text-slate-700 dark:text-neutral-200">{field.label}</span>
-            {field.description !== undefined && <span className="mt-0.5 block text-[11px] leading-4 text-slate-500 dark:text-neutral-400">{field.description}</span>}
-          </span>
-          <span aria-hidden="true" className={`relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors ${
-            on ? "bg-indigo-600 dark:bg-indigo-500" : "bg-slate-300 dark:bg-neutral-600"}`}>
-            <span className={`absolute left-0.5 top-0.5 size-3 rounded-full bg-white shadow-sm transition-transform ${
-              on ? "translate-x-3" : ""}`} />
-          </span>
-        </button>;
+        return <Checkbox key={field.key} checked={value === true} onChange={checked => setValue(field.key, checked)}
+          label={field.label} description={field.description} className="text-xs" />;
       }
       if (field.type === "string" && (field.options?.length ?? 0) > 0) {
         return <label key={field.key} className="block">
@@ -284,28 +273,11 @@ export function AgentToolsModal({ selected, selectedPipelineTools, pipelineTools
                     const ToolIcon = iconFor(choice.icon);
                     return <li key={choice.key}>
                       <Tooltip title={choice.label} description={choice.hint} className="block min-w-0">
-                        <label className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors focus-within:ring-2 focus-within:ring-indigo-500/50 ${
-                          checked
-                            ? "bg-indigo-50/65 dark:bg-indigo-500/[0.08]"
-                            : "hover:bg-white dark:hover:bg-neutral-800/50"}`}>
-                          <input type="checkbox" className="sr-only" checked={checked} onChange={toggle} />
-                          <span className={`grid size-5 shrink-0 place-items-center rounded-md ring-1 transition-colors ${
-                            checked
-                              ? "bg-indigo-600 text-white ring-indigo-600 dark:bg-indigo-500 dark:ring-indigo-500"
-                              : "bg-white text-slate-500 ring-slate-200/90 dark:bg-neutral-800/70 dark:text-neutral-400 dark:ring-neutral-700/80"}`}>
-                            <ToolIcon aria-hidden="true" className="size-3" />
-                          </span>
-                          <span className={`min-w-0 flex-1 truncate text-xs leading-5 ${
-                            checked ? "font-medium text-slate-900 dark:text-neutral-100" : "text-slate-600 dark:text-neutral-300"}`}>
-                            {choice.label}
-                          </span>
-                          <span className={`grid size-3.5 shrink-0 place-items-center rounded border transition-colors ${
-                            checked
-                              ? "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500"
-                              : "border-slate-300/90 bg-white/80 text-transparent dark:border-neutral-600 dark:bg-neutral-900/40"}`}>
-                            <CheckIcon aria-hidden="true" className="size-2.5" strokeWidth={3} />
-                          </span>
-                        </label>
+                        <Checkbox checked={checked} onChange={toggle} className="px-2 py-1.5 text-xs"
+                          label={<span className="flex min-w-0 items-center gap-2">
+                            <ToolIcon aria-hidden="true" className={`size-3.5 shrink-0 ${checked ? "text-indigo-600 dark:text-indigo-300" : "text-slate-500 dark:text-neutral-400"}`} />
+                            <span className="min-w-0 truncate">{choice.label}</span>
+                          </span>} />
                       </Tooltip>
                     </li>;
                   })}

@@ -7,6 +7,7 @@ import { useResource } from "../useResource.js";
 import Alert from "../components/Alert.js";
 import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
+import { Select } from "../components/Select.js";
 import { StatusIcon, StatusStylePicker } from "../components/StatusIcon.js";
 import { ActivityIcon, BookOpenIcon, ChevronDownIcon, ChevronUpIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TrashIcon, WarningIcon } from "../components/icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "../components/ui.js";
@@ -136,15 +137,18 @@ function AgentPoolSettings({ client, org, project, canWrite }: { client: Flowist
         dispatch runs. Changing the pool moves still-queued runs to the new pool; active runs finish where they started.
       </p>
       <label className="mt-4 block text-sm">Execution pool
-        <select className={`${inputCls} mt-1`} value={selected} disabled={!canWrite || busy}
-          onChange={e => { setSelected(e.target.value); setMessage(null); }}>
-          <option value="">No pool — dispatch disabled</option>
-          {selected !== "" && !pools.data.items.some(pool => pool.id === selected)
-            && <option value={selected}>Missing pool</option>}
-          {pools.data.items.map(pool => <option key={pool.id} value={pool.id}>
-            {pool.name} — {pool.onlineManagerCount} online manager{pool.onlineManagerCount === 1 ? "" : "s"}
-          </option>)}
-        </select>
+        <Select className="mt-1" label="Execution pool" value={selected} disabled={!canWrite || busy}
+          onChange={value => { setSelected(value); setMessage(null); }}
+          options={[
+            { value: "", label: "No pool — dispatch disabled" },
+            ...(selected !== "" && !pools.data.items.some(pool => pool.id === selected)
+              ? [{ value: selected, label: "Missing pool" }] : []),
+            ...pools.data.items.map(pool => ({
+              value: pool.id,
+              label: pool.name,
+              caption: `${pool.onlineManagerCount} online manager${pool.onlineManagerCount === 1 ? "" : "s"}`,
+            })),
+          ]} />
       </label>
       {pools.data.items.length === 0 && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
         No Agent Pools exist yet. Create one in Flowistry Settings → Agent Pools.

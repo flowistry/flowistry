@@ -29,6 +29,7 @@ import { useResource } from "../useResource.js";
 import { uploadProjectImage } from "../projectImage.js";
 import Link from "../components/Link.js";
 import Alert from "../components/Alert.js";
+import Checkbox from "../components/Checkbox.js";
 import PageHeader from "../components/PageHeader.js";
 import RowActions from "../components/RowActions.js";
 import Modal from "../components/Modal.js";
@@ -456,11 +457,10 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
             className="absolute right-2 top-1/2 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-neutral-800"
              onClick={() => { setQuery(""); setSearchCollapsed(new Set()); }}><XIcon aria-hidden="true" className="size-3.5" /></button>}
         </div>
-        <select className={`${inputCls} w-auto! max-w-full cursor-pointer`} aria-label="Filter pipelines" value={filter}
-          onChange={event => { setFilter(event.target.value as PipelineFilter); setSearchCollapsed(new Set()); }}>
-          {(Object.keys(FOLDER_FILTER_LABELS) as PipelineFilter[]).map(key =>
-            <option key={key} value={key}>{FOLDER_FILTER_LABELS[key]}</option>)}
-        </select>
+        <Select className="w-52 shrink-0" label="Filter pipelines" value={filter}
+          onChange={value => { setFilter(value as PipelineFilter); setSearchCollapsed(new Set()); }}
+          options={(Object.keys(FOLDER_FILTER_LABELS) as PipelineFilter[]).map(key =>
+            ({ value: key, label: FOLDER_FILTER_LABELS[key] }))} />
         <span role="status" className="ml-auto hidden text-xs tabular-nums text-slate-500 @2xl:inline dark:text-neutral-400">
           {isFiltering && `${filtered.length} of `}{pipelineList.length} pipeline{pipelineList.length === 1 ? "" : "s"}
         </span>
@@ -509,10 +509,11 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
             value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void create(); }} />
         </label>
         <label className="block text-sm">Folder
-          <select className={`${inputCls} mt-1`} value={createFolderId} onChange={e => setCreateFolderId(e.target.value)}>
-            <option value="">Root (no folder)</option>
-            {folderOptions(folderList).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          <Select className="mt-1" label="Folder" value={createFolderId} onChange={setCreateFolderId}
+            options={[
+              { value: "", label: "Root (no folder)" },
+              ...folderOptions(folderList).map(option => ({ value: option.id, label: option.label })),
+            ]} />
         </label>
         {error && <Alert variant="error">{error}</Alert>}
       </div>
@@ -783,10 +784,11 @@ function FolderModal({ folder, parentId, folders, busy, error, onClose, onSave }
             placeholder="What belongs in this folder?" value={description} onChange={setDescription} />
         </div>
         <label className="block text-sm font-medium text-slate-700 dark:text-neutral-300">Parent folder
-          <select className={`${inputCls} mt-1.5`} value={selectedParent} onChange={event => setSelectedParent(event.target.value)}>
-            <option value="">Top level (project root)</option>
-            {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          <Select className="mt-1.5" label="Parent folder" value={selectedParent} onChange={setSelectedParent}
+            options={[
+              { value: "", label: "Top level (project root)" },
+              ...options.map(option => ({ value: option.id, label: option.label })),
+            ]} />
           <span className="mt-1 block text-xs font-normal text-slate-400 dark:text-neutral-500">
             Nest this folder inside another folder, or keep it at the root.
           </span>
@@ -840,10 +842,11 @@ function MovePipelineModal({ pipeline, folders, busy, error, onClose, onMove }: 
       <button type="button" className={btnPrimary} disabled={busy || unchanged}
         onClick={() => onMove(folderId === "" ? null : folderId)}>{busy ? "Moving…" : "Move pipeline"}</button></>}>
     <label className="block text-sm">Folder
-      <select className={`${inputCls} mt-1`} value={folderId} onChange={event => setFolderId(event.target.value)}>
-        <option value="">Root (no folder)</option>
-        {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-      </select>
+      <Select className="mt-1" label="Folder" value={folderId} onChange={setFolderId}
+        options={[
+          { value: "", label: "Root (no folder)" },
+          ...options.map(option => ({ value: option.id, label: option.label })),
+        ]} />
     </label>
     {options.length === 0 && <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400">No folders yet. Create one from the Pipelines page first.</p>}
     {error !== "" && <Alert variant="error" className="mt-3">{error}</Alert>}
@@ -3480,14 +3483,11 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               const required = port === "required";
               // Preserve existing expressions until the user chooses a fixed value.
               const dynamic = isTemplate(inputValues[port]) && saved.includes("{{");
-              return <label key={port} className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-indigo-600"
-                  ref={el => { if (el) el.indeterminate = dynamic; }}
-                  checked={!dynamic && (required ? saved !== "false" && saved !== "no" : saved === "true" || saved === "yes")}
-                  onChange={e => setInputValue(port, String(e.target.checked))} />
-                {required ? "Required" : "Allow custom answer (Choice)"}
-                {dynamic && <code className="text-xs text-slate-500 dark:text-neutral-400">{saved}</code>}
-              </label>;
+              return <Checkbox key={port} className="w-fit max-w-full" indeterminate={dynamic}
+                checked={!dynamic && (required ? saved !== "false" && saved !== "no" : saved === "true" || saved === "yes")}
+                onChange={checked => setInputValue(port, String(checked))}
+                label={required ? "Required" : "Allow custom answer (Choice)"}
+                description={dynamic ? <>Expression: <code className="break-all">{saved}</code></> : undefined} />;
             }
             const listOptions = ticketListOptions(port);
             const multiOptions = node.kind === "fields.set" && port === "fieldValue" && selectedField?.type === "multi"
@@ -3513,6 +3513,8 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               if (match !== undefined) selected = match.id;
             }
             const options = listOptions ?? [];
+            const booleanOptions = listOptions !== undefined && listOptions.length === 2 &&
+              listOptions.some(option => option.id === "true") && listOptions.some(option => option.id === "false");
             const missing = selected !== "" && !options.some(option => option.id === selected);
             const callTargetsLoading = selectsPipeline && port === "inputNode" && (actionNode
               ? !!actionTargetId && !pickedTarget && !actionTarget.error
@@ -3559,14 +3561,19 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
                 className="flex flex-wrap gap-2 rounded-lg border border-slate-200 p-2.5 dark:border-neutral-700">
                 {multiOptions.map(option => {
                   const checked = selectedMulti.includes(option);
-                  return <label key={option} className="flex cursor-pointer items-center gap-2 text-sm">
-                    <input type="checkbox" checked={checked} onChange={() => {
+                  return <Checkbox key={option} checked={checked} label={option} className="px-2.5 py-2 text-xs"
+                    onChange={() => {
                       const next = multiOptions.filter(item => item === option ? !checked : selectedMulti.includes(item));
                       setInputValue(port, next.length === 0 ? undefined : JSON.stringify(next));
-                    }} />{option}
-                  </label>;
+                    }} />;
                 })}
                 {multiOptions.length === 0 && <span className="text-xs text-slate-500 dark:text-neutral-400">This field has no choices yet.</span>}
+              </div> : booleanOptions ? <div className="flex flex-wrap items-center gap-2">
+                <Checkbox checked={selected === "true"}
+                  label={selected === "true" ? "Yes" : selected === "false" ? "No" : emptyLabel}
+                  onChange={checked => setInputValue(port, String(checked))} className="min-w-32 px-2.5 py-2" />
+                {selected !== "" && <button type="button" className="cursor-pointer text-xs font-medium text-slate-500 hover:text-indigo-600 dark:text-neutral-400 dark:hover:text-indigo-300"
+                  onClick={() => setInputValue(port, undefined)}>Clear</button>}
               </div> : <>
                 <Select label={inputLabel(port)} value={selected} disabled={portLoading}
                   onChange={id => {
@@ -3717,18 +3724,11 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
           {(boardTypes.error ?? boardStatuses.error) !== null && (boardTypes.error ?? boardStatuses.error) !== undefined
             && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{boardTypes.error ?? boardStatuses.error}</p>}
         </div>}
-        {canLockTicket && <label className="flex cursor-pointer items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-indigo-600" checked={preventManualChanges}
-            onChange={e => setPreventManualChanges(e.target.checked)} />
-          <span>
-            <span className="block font-medium">Prevent manual changes</span>
-            <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">
-              {node.kind === "ticket.link_run" ? "Lock ticket edits and approval decisions from this step until the run ends."
-                : node.kind === "ticket.deleted" ? "This event runs after deletion, so there is no ticket left to lock."
-                : "Lock ticket edits and approval decisions while this event’s run is queued or running."}
-            </span>
-          </span>
-        </label>}
+        {canLockTicket && <Checkbox checked={preventManualChanges} onChange={setPreventManualChanges}
+          label="Prevent manual changes"
+          description={node.kind === "ticket.link_run" ? "Lock ticket edits and approval decisions from this step until the run ends."
+            : node.kind === "ticket.deleted" ? "This event runs after deletion, so there is no ticket left to lock."
+            : "Lock ticket edits and approval decisions while this event’s run is queued or running."} />}
         {modelNode && <>
           <DynamicField label="System prompt" value={systemPrompt} onChange={setSystemPrompt} multiline rows={3}
             placeholder="You are Flowistry, a step inside a software-production pipeline. Answer concisely." library={library}
@@ -3926,23 +3926,10 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
                   leave blank to use the run workspace root.
                 </span>
               </label>
-              <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200/90 bg-white p-3 transition-colors hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-950/40 dark:hover:border-neutral-700">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium text-slate-800 dark:text-neutral-200">Docker-in-Docker</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">
-                    Run <code className="font-mono text-[11px] text-slate-600 dark:text-neutral-300">run_command</code> in a
-                    sidecar Docker daemon instead of directly on the runner.
-                  </span>
-                </span>
-                <input type="checkbox" className="peer sr-only" checked={requiresDind}
-                  onChange={e => setRequiresDind(e.target.checked)} />
-                <span aria-hidden="true"
-                  className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-neutral-900 ${
-                    requiresDind ? "bg-indigo-600 dark:bg-indigo-500" : "bg-slate-300 dark:bg-neutral-600"}`}>
-                  <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
-                    requiresDind ? "translate-x-4" : ""}`} />
-                </span>
-              </label>
+              <div className="mt-3">
+                <Checkbox checked={requiresDind} onChange={setRequiresDind} label="Docker-in-Docker"
+                  description={<>Run <code className="font-mono text-[11px] text-slate-600 dark:text-neutral-300">run_command</code> in a sidecar Docker daemon instead of directly on the runner.</>} />
+              </div>
             </section>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
               Select the tools this Agent may call in the Tools section.</p>
@@ -4109,15 +4096,11 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
             <label className="block text-sm">Max output <span className="text-slate-400 dark:text-neutral-500">(bytes)</span>
               <input className={`${inputCls} mt-1`} type="number" min={256} max={10_000_000} step={1} value={maxOutputBytes}
                 placeholder="65536" onChange={e => setMaxOutputBytes(e.target.value)} /></label>
-            <div className="space-y-2 pt-5 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="size-4 accent-indigo-600" checked={failOnNonZero}
-                  onChange={e => setFailOnNonZero(e.target.checked)} />
-                Fail when exit code is non-zero</label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="size-4 accent-indigo-600" checked={requiresDind}
-                  onChange={e => setRequiresDind(e.target.checked)} />
-                Requires Docker-in-Docker</label>
+            <div className="space-y-2 text-sm">
+              <Checkbox checked={failOnNonZero} onChange={setFailOnNonZero}
+                label="Fail when exit code is non-zero" description="Stop the run when the command exits with an error." className="px-2.5 py-2" />
+              <Checkbox checked={requiresDind} onChange={setRequiresDind}
+                label="Requires Docker-in-Docker" description="Run commands in the runner's Docker sidecar." className="px-2.5 py-2" />
             </div>
           </div>
           <p className="text-xs text-slate-500 dark:text-neutral-400">
@@ -4160,15 +4143,11 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               <input className={`${inputCls} mt-1`} type="number" min={256} max={10_000_000} step={1}
                 value={maxOutputBytes} placeholder="262144" onChange={e => setMaxOutputBytes(e.target.value)} /></label>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-indigo-600" checked={httpFailOnError}
-                onChange={e => setHttpFailOnError(e.target.checked)} />
-              Fail on 4xx / 5xx responses</label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-indigo-600" checked={httpFollowRedirects}
-                onChange={e => setHttpFollowRedirects(e.target.checked)} />
-              Follow redirects</label>
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            <Checkbox checked={httpFailOnError} onChange={setHttpFailOnError}
+              label="Fail on 4xx / 5xx responses" description="Treat error HTTP statuses as a failed run." className="px-2.5 py-2" />
+            <Checkbox checked={httpFollowRedirects} onChange={setHttpFollowRedirects}
+              label="Follow redirects" description="Automatically follow 3xx responses." className="px-2.5 py-2" />
           </div>
           <p className="text-xs text-slate-500 dark:text-neutral-400">
             Outputs: <code className="font-mono">body</code>, <code className="font-mono">status</code>,
@@ -4217,15 +4196,11 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               <Select label="Build network" className="mt-1" value={dockerNetwork} onChange={value => setDockerNetwork(value as DockerNetworkMode)}
                 options={dockerNetworkModes.map(value => ({ value, label: DOCKER_NETWORK_LABELS[value] }))} /></label>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-indigo-600" checked={dockerNoCache}
-                onChange={e => setDockerNoCache(e.target.checked)} />
-              No cache</label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" className="size-4 accent-indigo-600" checked={dockerPull}
-                onChange={e => setDockerPull(e.target.checked)} />
-              Pull newer base images</label>
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            <Checkbox checked={dockerNoCache} onChange={setDockerNoCache}
+              label="No cache" description="Build without reusing cached layers." className="px-2.5 py-2" />
+            <Checkbox checked={dockerPull} onChange={setDockerPull}
+              label="Pull newer base images" description="Fetch the latest base images before building." className="px-2.5 py-2" />
           </div>
           <p className="text-xs text-slate-500 dark:text-neutral-400">
             Outputs: <code className="font-mono">image</code> and <code className="font-mono">imageName</code> (the built tag),
@@ -4703,19 +4678,20 @@ function ApprovalSchemaEditor({ config, onChange }: {
   const instructionCount = Object.values(guidance).filter(text => text?.trim()).length;
   return <fieldset className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700 dark:border-neutral-800 dark:bg-neutral-950/30 dark:text-neutral-300">
     <legend className="sr-only">Human approval item settings</legend>
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span className="font-medium">Allowed formats</span>
-      {modelApprovalFormats.map(format => {
-        const checked = formats.includes(format);
-        return <label key={format} className="flex min-h-6 items-center gap-1.5">
-          <input className="size-4 accent-indigo-600" type="checkbox" checked={checked}
-            disabled={checked && formats.length === 1}
-            onChange={() => update({ formats: modelApprovalFormats.filter(f => f === format ? !checked : formats.includes(f)) })} />
-          {formatLabels[format]}
-        </label>;
-      })}
-      {config && <button type="button" className="ml-auto min-h-6 cursor-pointer font-medium text-indigo-600 hover:underline dark:text-indigo-300"
-        onClick={() => onChange(undefined)}>Reset defaults</button>}
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">Allowed formats</span>
+        {config && <button type="button" className="cursor-pointer font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+          onClick={() => onChange(undefined)}>Reset defaults</button>}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {modelApprovalFormats.map(format => {
+          const checked = formats.includes(format);
+          return <Checkbox key={format} checked={checked} disabled={checked && formats.length === 1}
+            label={formatLabels[format]} className="px-2.5 py-2"
+            onChange={() => update({ formats: modelApprovalFormats.filter(f => f === format ? !checked : formats.includes(f)) })} />;
+        })}
+      </div>
     </div>
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4 border-t border-slate-200 pt-3 dark:border-neutral-800">
       {range("Items", "Review items per response", minItems === 0
@@ -4723,16 +4699,13 @@ function ApprovalSchemaEditor({ config, onChange }: {
         : "Set the minimum to 0 to allow an empty list.")}
       {formats.includes("choice") && range("Options", "Choices per question", "Only applies to multiple-choice questions.")}
     </div>
-    <label className="flex cursor-pointer items-start gap-2 border-t border-slate-200 pt-3 dark:border-neutral-800">
-      <input className="mt-0.5 size-4 shrink-0 accent-indigo-600" type="checkbox" checked={requireAll}
-        onChange={e => update({ requireAll: e.target.checked })} />
-      <span className="space-y-1 leading-4">
-        <span className="block font-medium">Require approval for every item</span>
-        <span className="block text-slate-500 dark:text-neutral-400">{requireAll
+    <div className="border-t border-slate-200 pt-3 dark:border-neutral-800">
+      <Checkbox checked={requireAll} onChange={checked => update({ requireAll: checked })}
+        label="Require approval for every item"
+        description={requireAll
           ? "The reviewer must approve every item the model returns."
-          : "The model can mark some items optional. Each non-empty list must have at least one required item."}</span>
-      </span>
-    </label>
+          : "The model can mark some items optional. Each non-empty list must have at least one required item."} />
+    </div>
     <details className="group border-t border-slate-200 pt-2 dark:border-neutral-800">
       <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-medium">
         <ChevronRightIcon className="size-4 group-open:rotate-90" aria-hidden="true" />
@@ -4926,18 +4899,14 @@ function FilterGroup({ title, hint, options, selected, onChange, loading }: {
   selected: string[]; onChange: (ids: string[]) => void; loading?: boolean;
 }) {
   const missing = loading ? [] : selected.filter(id => !options.some(option => option.id === id));
-  return <fieldset className="space-y-1">
+  return <fieldset className="space-y-2">
     <legend className="text-sm">{title}{hint !== undefined && <span className="text-slate-400 dark:text-neutral-500"> — {hint}</span>}</legend>
     {loading && options.length === 0 && <p className="text-xs text-slate-500 dark:text-neutral-400">Loading…</p>}
-    {options.map(option => <label key={option.id} className="flex items-center gap-2 text-sm">
-      <input type="checkbox" className="size-4 accent-indigo-600" checked={selected.includes(option.id)}
-        onChange={() => onChange(toggleId(selected, option.id))} />
-      <span className="truncate">{option.name}</span>
-    </label>)}
-    {missing.map(id => <label key={id} className="flex items-center gap-2 text-sm text-slate-500 dark:text-neutral-400">
-      <input type="checkbox" className="size-4 accent-indigo-600" checked
-        onChange={() => onChange(toggleId(selected, id))} />
-      <span className="truncate">Removed from this project</span>
-    </label>)}
+    {options.map(option => <Checkbox key={option.id} checked={selected.includes(option.id)} className="px-2.5 py-2 text-sm"
+      label={<span className="truncate">{option.name}</span>}
+      onChange={() => onChange(toggleId(selected, option.id))} />)}
+    {missing.map(id => <Checkbox key={id} checked className="px-2.5 py-2 text-sm"
+      label="Removed from this project"
+      onChange={() => onChange(toggleId(selected, id))} />)}
   </fieldset>;
 }

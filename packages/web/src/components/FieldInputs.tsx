@@ -3,6 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldGroupDefinition,
   type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
 import { useResource } from "../useResource.js";
+import Checkbox from "./Checkbox.js";
 import { StatusIcon } from "./StatusIcon.js";
 import { Select, type SelectOption } from "./Select.js";
 import { inputCls, textareaCls } from "./ui.js";
@@ -66,7 +67,6 @@ function parseSelection(value: string): string[] {
 }
 
 function fieldOptions(field: FieldDefinition, refs: { user?: Reference[] | undefined; repository?: Reference[] | undefined }, artifacts: TicketArtifact[]): [string, string][] | undefined {
-  if (field.type === "boolean") return [["true", "Yes"], ["false", "No"]];
   if (field.type === "user" || field.type === "repository") {
     const choices = refs[field.type];
     return choices?.map(item => [item.id, item.name]);
@@ -116,11 +116,11 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
       <div role="group" aria-label={title} className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
         {visibleChoices.map(([id, name]) => {
           const checked = selected.includes(id);
-          return <label key={id} className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-neutral-700">
-            <input type="checkbox" checked={checked} onChange={e => {
-              const next = e.target.checked ? [...new Set([...selected, id])] : selected.filter(key => key !== id);
+          return <Checkbox key={id} checked={checked} label={name} className="px-2.5 py-2"
+            onChange={nextChecked => {
+              const next = nextChecked ? [...new Set([...selected, id])] : selected.filter(key => key !== id);
               update(JSON.stringify(next));
-            }} />{name}</label>;
+            }} />;
         })}
         {!visibleChoices.length && <span className="text-xs text-slate-500 dark:text-neutral-400">
           {choices?.length ? "No matching choices." : "No choices yet."}</span>}
@@ -135,6 +135,12 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     </div>;
   } else if (optionsAreSingle && choices) {
     control = <Select value={value} options={singleOptions} onChange={update} label={title} placeholder="Not set" />;
+  } else if (f.type === "boolean") {
+    control = <div className="flex items-center gap-2">
+      <Checkbox checked={value === "true"} label={value === "true" ? "Yes" : value === "false" ? "No" : "Not set"}
+        onChange={checked => update(checked ? "true" : "false")} className="min-w-28" />
+      {inline && clear}
+    </div>;
   } else if (f.type === "markdown") {
     control = <div className="space-y-1">
       <MarkdownField label={title} value={value} onChange={update} />

@@ -9,7 +9,8 @@ import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
 import Modal from "./Modal.js";
 import RowActions from "./RowActions.js";
-import { ArchiveIcon, EditIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
+import { Select } from "./Select.js";
+import { ArchiveIcon, AsteriskIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
 import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
@@ -31,6 +32,27 @@ const defaultGroupMeta = (name: string): GroupMeta => ({
 const dropLine = "pointer-events-none absolute -left-2 -right-2 z-10 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]";
 const dragHandle = "inline-flex cursor-grab touch-none items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-default disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300";
 const typeBadge = "inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300";
+
+function FieldFlagIcons({ field }: { field: FieldDefinition }) {
+  const flags = [
+    { key: "required", icon: AsteriskIcon, active: field.required,
+      label: field.required ? "Required when creating a ticket" : "Optional field" },
+    { key: "card", icon: EyeIcon, active: field.card,
+      label: field.card ? "Shown on board cards" : "Hidden on board cards" },
+    { key: "human", icon: UsersIcon, active: field.human,
+      label: field.human ? "People can edit" : "Read-only for people" },
+    { key: "pipeline", icon: PipelineIcon, active: field.pipeline,
+      label: field.pipeline ? "Pipelines can edit" : "Read-only for pipelines" },
+  ];
+  return <div className="flex shrink-0 items-center gap-1.5">
+    {flags.map(({ key, icon: Icon, active, label }) => <span key={key} title={label} aria-label={label}
+      className={`inline-flex transition-opacity ${active
+        ? "text-slate-500 dark:text-neutral-300"
+        : "text-slate-400 opacity-30 dark:text-neutral-500"}`}>
+      <Icon aria-hidden="true" className="size-3.5" />
+    </span>)}
+  </div>;
+}
 
 type DragItem = { kind: "group"; name: string } | { kind: "field"; key: string };
 type DropTarget =
@@ -366,16 +388,12 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                     <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
                       <code className="truncate">{field.key}</code>
                       <span className={typeBadge}>{field.type}</span>
-                      {(field.card || !field.human || !field.pipeline) && <span className="truncate">· {[
-                        field.card ? "Card" : null,
-                        !field.human ? "Read-only for people" : null,
-                        !field.pipeline ? "Read-only for pipelines" : null,
-                      ].filter(Boolean).join(" · ")}</span>}
                     </p>
                   </div>
                   {usageFor(field) > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"
                     title={`${usageFor(field)} ticket${usageFor(field) === 1 ? "" : "s"} use this field`}>
                     {usageFor(field)} ticket{usageFor(field) === 1 ? "" : "s"}</span>}
+                  <FieldFlagIcons field={field} />
                   {canWrite && <RowActions label={`Field actions for ${field.label}`} disabled={busy} actions={[
                     { label: "Edit", icon: EditIcon, run: () => edit(field) },
                     { label: "Archive", icon: ArchiveIcon, run: () => { setError(""); setArchiving(field); } },
@@ -406,6 +424,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                 <span className="truncate">· {fieldGroup(field)}</span>
               </p>
             </div>
+            <FieldFlagIcons field={field} />
             {canWrite && <RowActions label={`Field actions for ${field.label}`} disabled={busy} actions={[
               { label: "Unarchive", icon: RefreshIcon, run: () => restoreField(field) },
               { label: "Edit", icon: EditIcon, run: () => edit(field) },
@@ -418,9 +437,10 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
 
     <section className={`${card} space-y-4`}>
       <h2 className="font-semibold">Automation & storage</h2>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={settings.dynamic} disabled={busy || !canWrite}
-        onChange={e => void save({ ...settings, dynamic: e.target.checked })} />Allow dynamic field creation</label>
-      <p className={muted}>When a writer requests creation, Flowistry infers the field type from its first value. Edit a dynamic field to promote it to a typed field.</p>
+      <Checkbox checked={settings.dynamic} disabled={busy || !canWrite}
+        onChange={checked => void save({ ...settings, dynamic: checked })}
+        label="Allow dynamic field creation"
+        description="When a writer requests creation, Flowistry infers the field type from its first value. Edit a dynamic field to promote it to a typed field." />
       <form key={settings.keepVersions} onSubmit={e => {
         e.preventDefault(); void save({ ...settings, keepVersions: Number(new FormData(e.currentTarget).get("versions")) });
       }} className="flex flex-wrap items-end gap-2">
@@ -750,10 +770,10 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         onChange={e => set({ ...f, label: e.target.value, ...(!keyEdited && { key: e.target.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 64) }) })} /></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Field key<input disabled={existing} className={`${inputCls} mt-1 font-mono`} value={f.key} onChange={e => { setKeyEdited(true); set({ ...f, key: e.target.value }); }} /></label>
-        <label>Type<select disabled={!typeEditable} className={`${inputCls} mt-1`} value={f.type} onChange={e => {
-          const type = e.target.value as FieldDefinition["type"];
+        <label>Type<Select className="mt-1" label="Type" disabled={!typeEditable} value={f.type} onChange={value => {
+          const type = value as FieldDefinition["type"];
           set({ ...f, type, ...(existing && field.dynamic ? { dynamic: false } : {}) }); setInitial("");
-        }}>{fieldTypes.map(type => <option key={type} value={type}>{type}</option>)}</select></label>
+        }} options={fieldTypes.map(type => ({ value: type, label: type }))} /></label>
       </div>
       <p className={muted}>{existing
         ? typeEditable
@@ -799,21 +819,23 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         </div>
         {removedUsed.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <p>Removed choices are still used by tickets: {removedUsed.map(option => `“${option}” (${existingOptions[option] ?? 0})`).join(", ")}.</p>
-          <label className="mt-2 flex items-center gap-2">
-            <input type="checkbox" checked={clearRemoved} onChange={e => setClearRemoved(e.target.checked)} />
-            Clear saved values for removed choices
-          </label>
+          <div className="mt-2">
+            <Checkbox checked={clearRemoved} onChange={setClearRemoved}
+              label="Clear saved values for removed choices" description="This removes those values from matching tickets." />
+          </div>
         </div>}
       </div>}
       <label className="block">Description<input className={`${inputCls} mt-1`} value={f.description} maxLength={500} onChange={e => set({ ...f, description: e.target.value })} /></label>
       {!["artifact", "artifacts"].includes(f.type) && <FieldInput label="Default for new tickets" field={{ ...f, options: isChoice ? optionRows.map(row => row.value.trim()).filter(Boolean) : [] }} value={initial} change={setInitial} />}
       <div className="grid gap-3 sm:grid-cols-3">
-        <label>Group<select className={`${inputCls} mt-1`} value={f.group} onChange={e => set({ ...f, group: e.target.value })}>
-          {groupNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
-        <label>Board<select className={`${inputCls} mt-1`} value={f.boardId ?? ""} onChange={e => set({ ...f, boardId: e.target.value || undefined, typeId: undefined })}>
-          <option value="">All boards</option>{boards.map(board => <option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
-        <label>Ticket type<select className={`${inputCls} mt-1`} disabled={!f.boardId} value={f.typeId ?? ""} onChange={e => set({ ...f, typeId: e.target.value || undefined })}>
-          <option value="">All types</option>{types.data?.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
+        <label>Group<Select className="mt-1" label="Group" value={f.group} onChange={value => set({ ...f, group: value })}
+          options={groupNames.map(name => ({ value: name, label: name }))} /></label>
+        <label>Board<Select className="mt-1" label="Board" value={f.boardId ?? ""}
+          onChange={value => set({ ...f, boardId: value || undefined, typeId: undefined })}
+          options={[{ value: "", label: "All boards" }, ...boards.map(board => ({ value: board.id, label: board.name }))]} /></label>
+        <label>Ticket type<Select className="mt-1" label="Ticket type" disabled={!f.boardId} value={f.typeId ?? ""}
+          onChange={value => set({ ...f, typeId: value || undefined })}
+          options={[{ value: "", label: "All types" }, ...(types.data ?? []).map(type => ({ value: type.id, label: type.name }))]} /></label>
       </div>
       <p className={muted}>Choose one of the existing groups. Create and edit groups from the Ticket fields page.</p>
       <div className="space-y-2">

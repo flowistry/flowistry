@@ -7,10 +7,12 @@ import {
 import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "../components/Alert.js";
+import Checkbox from "../components/Checkbox.js";
 import DeleteConfirmModal from "../components/DeleteConfirmModal.js";
 import RepositoryCodeBrowser from "../components/RepositoryCodeBrowser.js";
 import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
+import { Select } from "../components/Select.js";
 import {
   CodeIcon, ErrorIcon, HistoryIcon, PlusIcon, RenameIcon, RepoIcon, RunningIcon, SuccessIcon, TrashIcon,
 } from "../components/icons.js";
@@ -375,15 +377,12 @@ function SecretPicker({ value, onChange, secrets, canReadSecrets, disabled }: {
   </div>;
   const orgSecrets = secrets.filter(secret => secret.scope !== "project");
   const projectSecrets = secrets.filter(secret => secret.scope === "project");
-  return <select className={inputCls} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
-    <option value="">No credential (public repository)</option>
-    {orgSecrets.length > 0 && <optgroup label="Organization secrets">
-      {orgSecrets.map(secret => <option key={secret.id} value={secret.id}>{secret.name}</option>)}
-    </optgroup>}
-    {projectSecrets.length > 0 && <optgroup label="Project secrets">
-      {projectSecrets.map(secret => <option key={secret.id} value={secret.id}>{secret.name}</option>)}
-    </optgroup>}
-  </select>;
+  return <Select label="Credential secret" value={value} disabled={disabled} onChange={onChange}
+    options={[
+      { value: "", label: "No credential (public repository)" },
+      ...orgSecrets.map(secret => ({ value: secret.id, label: secret.name, caption: "Organization secret" })),
+      ...projectSecrets.map(secret => ({ value: secret.id, label: secret.name, caption: "Project secret" })),
+    ]} />;
 }
 
 interface RepositoryFormValue {
@@ -527,10 +526,9 @@ function RepositoryFormModal({ mode, api, secrets, canReadSecrets, repo, busy, e
           <input className={`${inputCls} mt-1`} autoFocus maxLength={100} disabled={busy} value={name}
             placeholder="frontend-app" onChange={e => setName(e.target.value)} /></label>
         <label className={labelCls}>Provider
-          <select className={`${inputCls} mt-1`} disabled={busy} value={provider}
-            onChange={e => { setProvider(e.target.value as RepositoryProvider); setDiscovered([]); setDefaultBranch(""); }}>
-            {repositoryProviders.map(id => <option key={id} value={id}>{REPOSITORY_PROVIDER_LABELS[id]}</option>)}
-          </select></label>
+          <Select className="mt-1" label="Provider" disabled={busy} value={provider}
+            onChange={value => { setProvider(value as RepositoryProvider); setDiscovered([]); setDefaultBranch(""); }}
+            options={repositoryProviders.map(id => ({ value: id, label: REPOSITORY_PROVIDER_LABELS[id] }))} /></label>
       </div>
       <label className={labelCls}>Clone URL (HTTPS)
         <input className={`${inputCls} mt-1 font-mono text-xs`} disabled={busy} maxLength={2048} value={url}
@@ -574,12 +572,10 @@ function RepositoryFormModal({ mode, api, secrets, canReadSecrets, repo, busy, e
           Enter the HTTPS clone URL first.
         </p>}
         <label className={`${labelCls} mt-3 block`}>Default branch
-          <select className={`${inputCls} mt-1 font-mono text-xs`} disabled={busy || loadingBranches || discovered.length === 0}
-            value={defaultBranch} onChange={e => setDefaultBranch(e.target.value)}>
-            {discovered.length === 0
-              ? <option value="">{loadingBranches ? "Loading remote branches…" : "Load branches first"}</option>
-              : discovered.map(branch => <option key={branch} value={branch}>{branch}</option>)}
-          </select>
+          <Select className="mt-1" buttonClassName={`${inputCls} font-mono text-xs`} label="Default branch"
+            disabled={busy || loadingBranches || discovered.length === 0} value={defaultBranch} onChange={setDefaultBranch}
+            placeholder={loadingBranches ? "Loading remote branches…" : "Load branches first"}
+            options={discovered.map(branch => ({ value: branch, label: branch }))} />
         </label>
         {discovered.length === 0 && !loadingBranches && branchError === null && <p className="mt-1.5 text-xs text-slate-400 dark:text-neutral-500">
           You can also select more tracked branches after the connector is saved.
@@ -630,16 +626,18 @@ function BranchesModal({ api, repo, busy, error, onClose, onSave }: {
       <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200 dark:border-neutral-700">
         {visible.length === 0
           ? <p className="px-3 py-4 text-sm text-slate-500 dark:text-neutral-400">No branches match.</p>
-          : <ul className="divide-y divide-slate-100 dark:divide-neutral-800">
+          : <ul className="space-y-1.5 p-1.5">
             {visible.map(name => {
               const isDefault = name === repo.defaultBranch;
               const checked = isDefault || selected.has(name);
               return <li key={name}>
-                <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-neutral-800">
-                  <input type="checkbox" checked={checked} disabled={isDefault || busy} onChange={() => toggle(name)} />
-                  <code className="min-w-0 flex-1 truncate font-mono text-xs text-slate-800 dark:text-neutral-200">{name}</code>
-                  {isDefault && <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">default</span>}
-                </label>
+                <Checkbox checked={checked} disabled={isDefault || busy} onChange={() => toggle(name)}
+                  label={<span className="flex min-w-0 items-center gap-2">
+                    <code className="min-w-0 truncate font-mono text-xs">{name}</code>
+                    {isDefault && <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">default</span>}
+                  </span>}
+                  description={isDefault ? "Default branch is always tracked." : undefined}
+                  className="px-2.5 py-2" />
               </li>;
             })}
           </ul>}

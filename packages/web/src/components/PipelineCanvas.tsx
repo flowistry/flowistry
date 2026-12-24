@@ -9,6 +9,7 @@ import {
 import { useResource } from "../useResource.js";
 import ContextMenu, { type ContextMenuItem } from "./ContextMenu.js";
 import NodePicker, { nodeMenu, nodeSearch } from "./NodePicker.js";
+import { Select } from "./Select.js";
 import Tooltip from "./Tooltip.js";
 import { iconFor } from "./iconMap.js";
 import { CenterIcon, ChevronDownIcon, CircleMinusIcon, CopyIcon, ErrorIcon, FlagIcon, InterruptedIcon, LogInIcon, PlusIcon, RunningIcon, SuccessIcon, TrashIcon, XIcon } from "./icons.js";
@@ -767,14 +768,16 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                     : lookupKind && boardApi ? <div
                     onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
                     <label className="block">{lookupKind === "board.types" ? "Ticket type" : "Board column"}
-                      <select className="mt-1 w-full rounded border border-slate-200 bg-white p-1 text-xs text-slate-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                      <Select className="mt-1" label={lookupKind === "board.types" ? "Ticket type" : "Board column"}
+                        buttonClassName="h-8 w-full cursor-pointer rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
                         value={node.boardEntryId ?? ""} disabled={readOnly || lookupEntries === undefined}
-                        onChange={e => selectBoardEntry(node.id, lookupKind, e.target.value)}>
-                        <option value="">{lookupEntries !== undefined || vocab.error !== null ? "List all" : "Loading…"}</option>
-                        {node.boardEntryId && !lookupEntries?.some(entry => entry.id === node.boardEntryId) &&
-                          <option value={node.boardEntryId}>{lookupEntries ? "No longer available" : node.boardEntryId}</option>}
-                        {lookupEntries?.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                      </select>
+                        onChange={value => selectBoardEntry(node.id, lookupKind, value)}
+                        options={[
+                          { value: "", label: lookupEntries !== undefined || vocab.error !== null ? "List all" : "Loading…" },
+                          ...(node.boardEntryId && !lookupEntries?.some(entry => entry.id === node.boardEntryId)
+                            ? [{ value: node.boardEntryId, label: lookupEntries ? "No longer available" : node.boardEntryId }] : []),
+                          ...(lookupEntries?.map(entry => ({ value: entry.id, label: entry.name })) ?? []),
+                        ]} />
                     </label>
                     {vocab.error !== null && <p role="alert" className="mt-1 text-red-700 dark:text-red-400">{vocab.error}</p>}
                   </div> : node.kind === "tools" ? null : <p>{hint}</p>}

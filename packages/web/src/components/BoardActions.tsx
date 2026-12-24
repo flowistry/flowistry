@@ -9,6 +9,7 @@ import ActionEditor, { blankAction } from "./ActionEditor.js";
 import { PlusIcon } from "./icons.js";
 import Alert from "./Alert.js";
 import Modal from "./Modal.js";
+import Checkbox from "./Checkbox.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, Loading } from "./ui.js";
 
 type Props = { client: FlowistryClient; org: string; project: string; boardId: string; canWrite: boolean };
@@ -61,10 +62,9 @@ function Filters({ label, selected, options, onChange }: {
     <legend className="mb-2 font-medium">{label} <span className={muted}>{selected.length ? "Selected only" : "All"}</span></legend>
     <div className="flex flex-wrap gap-2">
       {[...options, ...missing.map(id => ({ id, name: "Removed · uncheck to clear" }))].map(item =>
-        <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 text-xs dark:border-neutral-700">
-          <input type="checkbox" className="accent-indigo-600" checked={selected.includes(item.id)}
-            onChange={e => onChange(e.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} />{item.name}
-        </label>)}
+        <Checkbox key={item.id} checked={selected.includes(item.id)} label={item.name}
+          onChange={checked => onChange(checked ? [...selected, item.id] : selected.filter(id => id !== item.id))}
+          className="px-2.5 py-2 text-xs" />)}
     </div>
   </fieldset>;
 }

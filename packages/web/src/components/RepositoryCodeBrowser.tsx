@@ -8,6 +8,7 @@ import {
 import Alert from "./Alert.js";
 import CommentBody from "./CommentBody.js";
 import PageHeader from "./PageHeader.js";
+import { Select } from "./Select.js";
 import {
   ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CodeIcon, CopyIcon, ErrorIcon,
   EyeIcon, FileCodeIcon, FileIcon, ImageFileIcon, FileTextIcon, FolderIcon, FolderOpenIcon, HistoryIcon,
@@ -35,7 +36,7 @@ interface Props {
 
 type ReposApi = ReturnType<FlowistryClient["repositories"]>;
 const PAGE_LINES = 500;
-const selectCls = "h-8 w-auto cursor-pointer truncate rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:ring-indigo-500/20";
+const selectCls = "h-8 w-full cursor-pointer rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none transition-colors focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:ring-indigo-500/20";
 
 function formatBytes(size: number): string {
   if (size < 1024) return `${size} B`;
@@ -318,6 +319,19 @@ export default function RepositoryCodeBrowser({
 
   const syncedCount = syncedBranchesOf(repo).length;
   const runBranchCount = runBranches.length;
+  const branchOptions = [
+    ...repo.branches.map(branch => ({
+      value: branch.name,
+      label: `${branch.name}${branch.isDefault ? " (default)" : ""}${branch.syncStatus !== "synced" ? " — not synced" : ""}`,
+      caption: "Tracked branch",
+      disabled: branch.syncStatus !== "synced" || branch.lastCommitSha === null,
+    })),
+    ...runBranches.map(branch => ({
+      value: branch.ref,
+      label: `${branch.name} · ${branch.runId.slice(0, 8)}`,
+      caption: "Run branch",
+    })),
+  ];
 
   return <>
     <PageHeader icon={RepoIcon}
@@ -347,31 +361,15 @@ export default function RepositoryCodeBrowser({
           <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-neutral-400">
             <RepoIcon aria-hidden="true" className="size-4 shrink-0" />
             <span>Repo</span>
-            <select className={`${selectCls} w-[10.5rem] max-w-[38vw]`} value={repo.id}
-              disabled={repos.length <= 1} title={repo.name}
-              aria-label="Repository"
-              onChange={event => onSelectRepository(event.target.value)}>
-              {repos.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-            </select>
+            <Select className="w-[10.5rem] max-w-[38vw]" buttonClassName={selectCls} label="Repository"
+              value={repo.id} disabled={repos.length <= 1} onChange={onSelectRepository}
+              options={repos.map(entry => ({ value: entry.id, label: entry.name }))} />
           </label>
           <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-neutral-400">
             <span>Branch</span>
-            <select className={`${selectCls} w-[14rem] max-w-[42vw] font-mono`} value={selectedBranch}
-              disabled={repo.branches.length === 0 && runBranchCount === 0} title={branchLabel} aria-label="Branch"
-              onChange={event => chooseBranch(event.target.value)}>
-              {repo.branches.length === 0 && runBranchCount === 0 && <option value="">No branches</option>}
-              {repo.branches.length > 0 && <optgroup label="Tracked branches">
-                {repo.branches.map(branch => <option key={branch.id} value={branch.name}
-                  disabled={branch.syncStatus !== "synced" || branch.lastCommitSha === null}>
-                  {branch.name}{branch.isDefault ? " (default)" : ""}{branch.syncStatus !== "synced" ? " — not synced" : ""}
-                </option>)}
-              </optgroup>}
-              {runBranches.length > 0 && <optgroup label="Run branches">
-                {runBranches.map(branch => <option key={branch.ref} value={branch.ref}>
-                  {branch.name} · {branch.runId.slice(0, 8)}
-                </option>)}
-              </optgroup>}
-            </select>
+            <Select className="w-[14rem] max-w-[42vw]" buttonClassName={`${selectCls} font-mono`} label="Branch"
+              title={branchLabel} value={selectedBranch} disabled={repo.branches.length === 0 && runBranchCount === 0}
+              placeholder="No branches" onChange={chooseBranch} options={branchOptions} />
           </label>
 
           <div className="relative min-w-[16rem] flex-1" ref={searchWrap}>

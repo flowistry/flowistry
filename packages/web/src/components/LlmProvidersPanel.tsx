@@ -6,6 +6,8 @@ import {
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
 import Modal from "./Modal.js";
+import Checkbox from "./Checkbox.js";
+import { Select } from "./Select.js";
 import { PlusIcon } from "./icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "./ui.js";
 
@@ -168,14 +170,15 @@ function ProviderEditor({ current, api, onClose, onSaved }: {
             placeholder="OpenAI or Local models" onChange={e => setName(e.target.value)} />
         </label>
         <label className="block text-sm">Provider type
-          <select className={inputCls + " mt-1"} value={kind}
-            onChange={e => {
-              setKind(e.target.value === "opencode-go" ? "opencode-go" : "openai-compatible");
+          <Select className="mt-1" label="Provider type" value={kind}
+            onChange={value => {
+              setKind(value === "opencode-go" ? "opencode-go" : "openai-compatible");
               setClearKey(false);
-            }}>
-            <option value="openai-compatible">OpenAI Compatible</option>
-            <option value="opencode-go">OpenCode Go</option>
-          </select>
+            }}
+            options={[
+              { value: "openai-compatible", label: "OpenAI Compatible" },
+              { value: "opencode-go", label: "OpenCode Go" },
+            ]} />
         </label>
         <label className="block text-sm">Base URL
           <input required type="url" className={inputCls + " mt-1"} value={baseUrl} readOnly={isOpenCodeGo}
@@ -193,10 +196,8 @@ function ProviderEditor({ current, api, onClose, onSaved }: {
             onChange={e => setKey(e.target.value)} />
         </label>
         {hasKey && endpointChanged && key.trim() === "" && <Alert variant="info">Changing the endpoint origin clears the saved key. Enter a key for the new origin if needed.</Alert>}
-        {hasKey && !isOpenCodeGo && <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={clearKey} onChange={e => setClearKey(e.target.checked)} />
-          Clear saved API key
-        </label>}
+        {hasKey && !isOpenCodeGo && <Checkbox checked={clearKey} disabled={busy}
+          onChange={setClearKey} label="Clear saved API key" description="Remove the stored key for this provider." />}
         {error !== null && <Alert variant="error">{error}</Alert>}
       </fieldset>
     </form>

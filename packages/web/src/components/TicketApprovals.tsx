@@ -11,6 +11,7 @@ import CommentBody from "./CommentBody.js";
 import JsonTree from "./JsonTree.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
+import { Select } from "./Select.js";
 import { ArtifactContent } from "./TicketHandoff.js";
 import {
   CheckIcon, ChevronRightIcon, CircleDashedIcon, CircleXIcon, ClipboardCheckIcon, ClockIcon, ErrorIcon,
@@ -233,18 +234,19 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
         {review.item.versions.length === 1 ? <span>Version {review.version.version}</span> : (
           <label className="inline-flex items-center gap-1 rounded-md hover:text-indigo-600 focus-within:ring-2 focus-within:ring-indigo-500 dark:hover:text-indigo-300">
             <HistoryIcon className="size-3.5" aria-hidden="true" />
-            <select aria-label="Review version" className="h-7 cursor-pointer bg-transparent outline-none dark:[color-scheme:dark]"
-              value={review.version.version} disabled={busy}
-              onChange={e => {
-                const version = review.item.versions[Number(e.target.value) - 1]!;
+            <Select label="Review version" title="Review version" value={String(review.version.version)} disabled={busy}
+              buttonClassName="h-7 min-w-0 cursor-pointer rounded-md border border-transparent bg-transparent px-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-default dark:text-neutral-300 dark:hover:bg-neutral-800"
+              onChange={value => {
+                const version = review.item.versions.find(v => v.version === Number(value));
+                if (!version) return;
                 setAnswer(undefined);
                 setComment("");
                 setReview({ ...review, version });
-              }}>
-              {[...review.item.versions].reverse().map(v => <option key={v.version} value={v.version}>
-                Version {v.version} · {v.decision ? states[v.decision.action].label : "Unreviewed"}
-              </option>)}
-            </select>
+              }}
+              options={[...review.item.versions].reverse().map(v => ({
+                value: String(v.version),
+                label: `Version ${v.version} · ${v.decision ? states[v.decision.action].label : "Unreviewed"}`,
+              }))} />
           </label>
         )}
       </div>}

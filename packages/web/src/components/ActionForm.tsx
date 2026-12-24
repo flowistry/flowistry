@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FlowistryClient, TriggerField } from "@flowistry/core";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 import Alert from "./Alert.js";
+import Checkbox from "./Checkbox.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
 
 export type ActionResources = {
@@ -71,12 +72,9 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
         {field.type === "text" ? <textarea id={`action-field-${field.name}`} aria-label={label}
           className={`${textareaCls} min-h-24 resize-y`} rows={3} maxLength={8000} disabled={busy}
           placeholder={`Enter ${label.toLowerCase()}…`} value={value} onChange={e => update(field.name, e.target.value)} />
-          : field.type === "boolean" ? <label className="flex cursor-pointer items-center gap-2">
-            <input id={`action-field-${field.name}`} type="checkbox" role="switch" disabled={busy}
-              className="size-4 accent-indigo-600" checked={value === "true"}
-              onChange={e => update(field.name, e.target.checked ? "true" : "false")} />
-            <span className="text-slate-600 dark:text-neutral-300">{value === "true" ? "Yes" : "No"}</span>
-          </label>
+          : field.type === "boolean" ? <Checkbox id={`action-field-${field.name}`} checked={value === "true"} disabled={busy}
+            onChange={checked => update(field.name, checked ? "true" : "false")}
+            label={value === "true" ? "Yes" : "No"} className="w-fit min-w-24" />
           : field.type === "image" ? <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
               <input id={`action-field-${field.name}`} aria-label={label} type="file" accept="image/*" disabled={busy}

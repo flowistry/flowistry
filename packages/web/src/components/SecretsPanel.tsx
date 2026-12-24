@@ -6,6 +6,7 @@ import {
 import Alert from "./Alert.js";
 import DeleteConfirmModal from "./DeleteConfirmModal.js";
 import Modal from "./Modal.js";
+import { Select } from "./Select.js";
 import { HistoryIcon, PlusIcon, RenameIcon, ShieldCheckIcon, TrashIcon } from "./icons.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, formatRelative, inputCls, Loading } from "./ui.js";
 import { useResource } from "../useResource.js";
@@ -182,9 +183,9 @@ function NameField({ value, onChange, disabled }: { value: string; onChange: (v:
 
 function KindField({ value, onChange, disabled }: { value: SecretKind; onChange: (v: SecretKind) => void; disabled: boolean }) {
   return <label className="block text-sm">Kind
-    <select className={`${inputCls} mt-1`} value={value} disabled={disabled} onChange={e => onChange(e.target.value as SecretKind)}>
-      {secretKinds.map(kind => <option key={kind} value={kind}>{SECRET_KIND_LABELS[kind]}</option>)}
-    </select>
+    <Select className="mt-1" label="Kind" value={value} disabled={disabled}
+      onChange={next => onChange(next as SecretKind)}
+      options={secretKinds.map(kind => ({ value: kind, label: SECRET_KIND_LABELS[kind] }))} />
   </label>;
 }
 
