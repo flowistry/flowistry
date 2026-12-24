@@ -5,6 +5,7 @@ import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldTypes, type FieldDefinition,
 import { paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
+import Checkbox from "./Checkbox.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
 import { ArchiveIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
@@ -471,25 +472,19 @@ function GroupDialog({ group, settings, busy, error, close, save }: {
         onChange={e => { setName(e.target.value); setProblem(""); }} /></label>
       <label className="block">Description<textarea rows={3} className={`${textareaCls} mt-1`} maxLength={500} placeholder="What belongs in this group?"
         value={description} onChange={e => setDescription(e.target.value)} /></label>
-      <span className="block">Icon & color
-        <span className="mt-1 inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
+      <div>
+        <span className="block">Icon & color</span>
+        <div className="mt-1.5 inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
           <StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
             onChange={({ icon: nextIcon, color: nextColor }) => {
               if (nextIcon !== undefined) setIcon(nextIcon);
               if (nextColor !== undefined) setColor(nextColor);
             }} />
-        </span></span>
+        </div>
+      </div>
       <div className="space-y-2">
-        <label className="flex items-start gap-2.5">
-          <input type="checkbox" className="mt-0.5" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />
-          <span><span className="block font-medium">Group in sidebar</span>
-            <span className={`${muted} block`}>Show this group in the ticket sidebar.</span></span>
-        </label>
-        <label className="flex items-start gap-2.5">
-          <input type="checkbox" className="mt-0.5" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />
-          <span><span className="block font-medium">Group starts collapsed</span>
-            <span className={`${muted} block`}>Collapse this group by default on tickets.</span></span>
-        </label>
+        <Checkbox checked={sidebar} onChange={setSidebar} label="Group in sidebar" description="Show this group in the ticket sidebar." />
+        <Checkbox checked={collapsed} onChange={setCollapsed} label="Group starts collapsed" description="Collapse this group by default on tickets." />
       </div>
       <p className={muted}>{existing
         ? "Renaming a group updates all fields in it and keeps their order."
@@ -661,11 +656,8 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           ["pipeline", "Pipelines can edit", "Allow pipelines and agents to write it."],
           ["dynamic", "Dynamic field", "Infer the type from the first value."],
         ] as const).map(([key, text, hint]) =>
-          (key === "dynamic" ? field.dynamic : true) && <label key={key} className="flex items-start gap-2.5">
-            <input type="checkbox" className="mt-0.5" checked={f[key]} onChange={e => set({ ...f, [key]: e.target.checked })} />
-            <span><span className="block font-medium">{text}</span>
-              <span className={`${muted} block`}>{hint}</span></span>
-          </label>)}
+          (key === "dynamic" ? field.dynamic : true) && <Checkbox key={key} checked={f[key]} label={text} description={hint}
+            onChange={checked => set({ ...f, [key]: checked })} />)}
       </div>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}
     </div>
