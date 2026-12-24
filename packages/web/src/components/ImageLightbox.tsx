@@ -30,7 +30,6 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
@@ -57,17 +56,6 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
     };
   }, []);
 
-  function clampOffset(nextScale: number, x: number, y: number) {
-    const image = imageRef.current;
-    const stage = stageRef.current;
-    if (image === null || stage === null || image.offsetWidth === 0 || image.offsetHeight === 0) return { x, y };
-    const width = image.offsetWidth * nextScale;
-    const height = image.offsetHeight * nextScale;
-    const maxX = Math.max(0, (width - stage.clientWidth) / 2);
-    const maxY = Math.max(0, (height - stage.clientHeight) / 2);
-    return { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
-  }
-
   function setView(nextScale: number, nextOffset: { x: number; y: number }) {
     scaleRef.current = nextScale;
     offsetRef.current = nextOffset;
@@ -90,7 +78,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
       x = cx - (cx - previous.x) * factor;
       y = cy - (cy - previous.y) * factor;
     }
-    setView(next, clampOffset(next, x, y));
+    setView(next, { x, y });
   }
 
   function resetView() {
@@ -187,7 +175,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
     if (drag === null || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    setView(scaleRef.current, clampOffset(scaleRef.current, drag.originX + dx, drag.originY + dy));
+    setView(scaleRef.current, { x: drag.originX + dx, y: drag.originY + dy });
   }
 
   function onPointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
@@ -247,7 +235,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
               <ImageFileIcon aria-hidden="true" className="size-10 opacity-50" />
               <p>Could not load this image.</p>
             </div>
-          : <img ref={imageRef} key={current.src} src={current.src} alt={current.alt ?? ""} draggable={false}
+          : <img key={current.src} src={current.src} alt={current.alt ?? ""} draggable={false}
               onLoad={() => setLoading(false)} onError={() => { setLoading(false); setFailed(true); }}
               style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})` }}
               className={`max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl will-change-transform ${
