@@ -123,6 +123,8 @@ export interface NodeDefinition {
   readonly portType?: (node: NodeView, port: string) => PortType | undefined;
   /** Default skip policy; omitted means skip when any wired input is missing. */
   readonly skip?: NodeSkip;
+  /** A pure flow delay: downstream steps see the same previous output this node received. */
+  readonly passthrough?: boolean;
 }
 
 /**

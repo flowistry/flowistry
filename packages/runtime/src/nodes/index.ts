@@ -20,6 +20,7 @@ import { manual } from "./manual.js";
 import { memory } from "./memory.js";
 import { merge } from "./merge.js";
 import { sink } from "./sink.js";
+import { sleep } from "./sleep.js";
 import { stage } from "./stage.js";
 import { ticketComment, ticketComments } from "./ticket-comments.js";
 import { ticketDetails } from "./ticket-details.js";
@@ -73,6 +74,7 @@ export const nodeHandlers: Record<NodeKind, NodeHandler> = {
   "loop.for": forEachLoop,
   "loop.result": forEachOutput,
   "loop.while": whileLoop,
+  sleep,
   stage,
   lowercase,
   trim,

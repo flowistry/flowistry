@@ -35,6 +35,7 @@ import { resolveSecretValue } from "../secrets/service.js";
 import { ensureDefaultBoard, resolveBoard } from "../tickets/boards.js";
 import { boardVocabulary } from "../tickets/vocabulary.js";
 import { onTicketEvent } from "../pipelines/dispatch.js";
+import { prunePipelineRuns } from "../pipelines/retention.js";
 import { graphRequiresDind } from "../agents/service.js";
 import { listPipelineToolDefinitions } from "../pipelines/tool-presets.js";
 import { syncRepository } from "../repositories/service.js";
@@ -673,6 +674,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         entityType: "project", entityId: ctx.project.id, type: "pipeline.run_finished",
         payload: { pipelineId: ctx.pipeline.id, runId, status: input.status },
       });
+      await prunePipelineRuns(tx, ctx.pipeline);
       return { ok: true as const, status: input.status, alreadyFinished: false };
     });
   });

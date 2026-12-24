@@ -295,7 +295,16 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
     if (nodeOutputs(node).includes(JSON_INPUT) && step.outputs[JSON_INPUT] === undefined && failure === undefined) {
       step.outputs[JSON_INPUT] = JSON.stringify(packedOutputs(node, step.outputs));
     }
-    const context = failure === undefined ? publishContext(node, step.outputs) : undefined;
+    let context: ResultContext | undefined;
+    if (failure === undefined) {
+      if (spec.passthrough === true && prev !== undefined) {
+        context = { ...prev, node, seq: ++seq };
+        contexts.set(node.id, context);
+        upstream[node.label] = { ...prev.top, json: prev.jsonVal };
+      } else {
+        context = publishContext(node, step.outputs);
+      }
+    }
     storeStep(step);
     await progress?.finished?.(step);
     return { step, context, error: failure };

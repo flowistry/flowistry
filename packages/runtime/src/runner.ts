@@ -135,6 +135,7 @@ export async function runJob(spec: JobSpec): Promise<RunJobResult> {
       log: (text, level) => {
         if (currentNode !== null) reporter.emit("log.chunk", { nodeId: currentNode, stream: "log", level: level ?? "info", text });
       },
+      signal: cancellation.signal,
       cloneRepository: async input => {
         cancellation.throwIfCancelled();
         return workspace!.cloneRepository(input);

@@ -5,6 +5,7 @@ import { AuthError, getAuthContext } from "../auth/service.js";
 import type { Db } from "../db/client.js";
 import { pipelines, pipelineRuns, projects } from "../db/schema/index.js";
 import { emit } from "../events/repository.js";
+import { prunePipelineRuns } from "./retention.js";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type PipelineRow = typeof pipelines.$inferSelect;
@@ -31,6 +32,7 @@ export async function enqueueRun(tx: Transaction, pipeline: PipelineRow, run: {
     await emit(tx, { entityType: "project", entityId: pipeline.projectId, type: "pipeline.run_queued",
       payload: { pipelineId: pipeline.id, runId: run.id, ...(sourceEvent && { trigger: sourceEvent, ticketId: run.values?.ticketId }) } });
     await tx.execute(sql`select pg_notify(${RUN_QUEUE_CHANNEL}, ${run.id})`);
+    await prunePipelineRuns(tx, pipeline);
   }
   return created;
 }

@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createPipelineSchema, editPipelineSchema, executionOrder, favoritePipelineSchema, grants, isTicketSource, migrateGraph, movePipelineSchema, normalizeRunValues, positionPipelineSchema, resolveInputNodeRef, runEntry, sampleGraph, startRunSchema, triggerFields, z, type BoardLookupKind, type Graph, type GraphNode, type LatestRun, type PipelineRunDetail } from "@flowistry/core";
+import { cleanupUnreferencedFiles, fileIdsIn } from "../files/references.js";
+import { prunePipelineRuns } from "./retention.js";
 import { isDeepStrictEqual } from "node:util";
 import { runTokenUsage, ticketSnapshotGraph } from "@flowistry/core";
 import { enqueueRun } from "./dispatch.js";
@@ -16,7 +18,7 @@ import { listPipelineToolDefinitions, validatePipelineToolPresets } from "./tool
 
 const base = "/api/orgs/:org/projects/:project/pipelines";
 const detail = `${base}/:id`;
-const summary = { id: pipelines.id, name: pipelines.name, icon: pipelines.icon, color: pipelines.color, revision: pipelines.revision, state: pipelines.state, folderId: pipelines.folderId, favorite: pipelines.favorite, sortOrder: pipelines.sortOrder };
+const summary = { id: pipelines.id, name: pipelines.name, icon: pipelines.icon, color: pipelines.color, revision: pipelines.revision, state: pipelines.state, folderId: pipelines.folderId, favorite: pipelines.favorite, sortOrder: pipelines.sortOrder, runRetention: pipelines.runRetention };
 const runFields = {
   id: pipelineRuns.id, number: pipelineRuns.number, revision: pipelineRuns.revision, input: pipelineRuns.input,
   values: pipelineRuns.values, inputNodeId: pipelineRuns.inputNodeId,
@@ -81,7 +83,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
   });
 
   app.post(base, write, async req => {
-    const { name, state, folderId, icon, color } = createPipelineSchema.parse(req.body);
+    const { name, state, folderId, icon, color, runRetention } = createPipelineSchema.parse(req.body);
     const owner = await projectId(req.params);
     return db.transaction(async tx => {
       const targetFolder = folderId ?? null;
@@ -95,7 +97,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
       const sortOrder = siblings.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
       const [row] = await tx.insert(pipelines).values({
         name, state, projectId: owner, folderId: targetFolder, sortOrder, graph: sampleGraph(),
-        icon: icon ?? "zap", color: color ?? "indigo",
+        icon: icon ?? "zap", color: color ?? "indigo", runRetention: runRetention ?? 0,
       }).returning();
       await emit(tx, { entityType: "project", entityId: owner, type: "pipeline.created", payload: { pipelineId: row!.id } });
       return row;
@@ -108,7 +110,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
   });
   app.patch(detail, write, async req => {
     const parsed = editPipelineSchema.parse(req.body);
-    const { name, revision, state, icon, color, toolPresets } = parsed;
+    const { name, revision, state, icon, color, runRetention, toolPresets } = parsed;
     const graph = parsed.graph === undefined ? undefined : migrateGraph(parsed.graph);
     const auth = authOf(req);
     const changesExecution = graph !== undefined || state !== undefined;
@@ -170,10 +172,12 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
         }
       }
       const [row] = await tx.update(pipelines).set({ name, graph, state, icon, color, toolPresets,
+        ...(runRetention !== undefined && { runRetention }),
         ...(changesExecution && { automatedBy: auth.user.id }), revision: sql`${pipelines.revision} + 1` })
         .where(and(where, eq(pipelines.revision, revision))).returning();
       if (!row) throw new AuthError(409, "Pipeline changed or was removed. Reload before saving.");
       if (changesExecution) validateAutomaticTrigger(row, auth.permissions);
+      if (runRetention !== undefined) await prunePipelineRuns(tx, row);
       await emit(tx, { entityType: "project", entityId: row.projectId, type: "pipeline.updated", payload: { pipelineId: row.id, revision: row.revision } });
       return row;
     });
@@ -268,8 +272,15 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
     const { revision } = z.object({ revision: z.number().int().positive() }).parse(req.body);
     const where = await scope(req.params);
     return db.transaction(async tx => {
+      const [existing] = await tx.select({ id: pipelines.id, graph: pipelines.graph }).from(pipelines).where(where).limit(1);
+      if (!existing) throw new AuthError(409, "Pipeline changed or was removed. Reload before deleting.");
+      const runs = await tx.select({ input: pipelineRuns.input, values: pipelineRuns.values }).from(pipelineRuns)
+        .where(eq(pipelineRuns.pipelineId, existing.id));
       const [row] = await tx.delete(pipelines).where(and(where, eq(pipelines.revision, revision))).returning();
       if (!row) throw new AuthError(409, "Pipeline changed or was removed. Reload before deleting.");
+      const candidates = fileIdsIn(JSON.stringify(existing.graph),
+        ...runs.flatMap(run => [run.input, run.values === null ? "" : JSON.stringify(run.values)]));
+      await cleanupUnreferencedFiles(tx, row.projectId, candidates);
       await emit(tx, { entityType: "project", entityId: row.projectId, type: "pipeline.deleted", payload: { pipelineId: row.id } });
       return { status: "ok" };
     });
@@ -386,7 +397,8 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
     const { runId } = z.object({ runId: z.uuid() }).parse(req.params);
     const where = await scope(req.params);
     return db.transaction(async tx => {
-      const [row] = await tx.select({ id: pipelines.id, projectId: pipelines.projectId }).from(pipelines).where(where).limit(1);
+      const [row] = await tx.select({ id: pipelines.id, projectId: pipelines.projectId, runRetention: pipelines.runRetention })
+        .from(pipelines).where(where).limit(1);
       if (!row) throw new AuthError(404, "Pipeline not found.");
       const [run] = await tx.select().from(pipelineRuns)
         .where(and(eq(pipelineRuns.pipelineId, row.id), eq(pipelineRuns.id, runId))).for("update");
@@ -401,6 +413,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
           entityType: "project", entityId: row.projectId, type: "pipeline.run_finished",
           payload: { pipelineId: row.id, runId: run.id, status: "cancelled" },
         });
+        await prunePipelineRuns(tx, row);
         return { status: "cancelled" as const, cancelRequested: false };
       }
       if (run.status === "running") {

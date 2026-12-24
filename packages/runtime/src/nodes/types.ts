@@ -240,6 +240,8 @@ export interface RunData {
   runCommand?: (request: CommandRequest) => Promise<CommandResult>;
   /** Writes a line (or block) to the run log from a logging node. */
   log?: (text: string, level?: "debug" | "info" | "warn" | "error") => void;
+  /** Aborted when the job is cancelled or loses its lease, so long waits stop promptly. */
+  signal?: AbortSignal | undefined;
   /** Clones a connected repository's local mirror into the workspace. */
   cloneRepository?: (input: GitCloneInput) => Promise<GitCloneResult>;
   /** Stages and commits workspace changes, optionally on a new or existing branch. */

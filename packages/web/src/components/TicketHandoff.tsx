@@ -6,7 +6,7 @@ import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
 import { ZoomableImage } from "./ImageLightbox.js";
-import { FileIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
+import { FileIcon, PackageIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
 import FieldGroupAccordion from "./FieldGroupAccordion.js";
@@ -124,7 +124,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
 export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, base, error }: Omit<Props, "settings"> & {
   base: string; error: string | null;
 }) {
-  const [upload, setUpload] = useState(false);
+  const [upload, setUpload] = useState<{ key?: string } | null>(null);
   const [preview, setPreview] = useState<TicketArtifact>();
   const [removing, setRemoving] = useState<TicketArtifact>();
   const [deleting, setDeleting] = useState(false);
@@ -144,7 +144,7 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
   return <section className={card}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 font-semibold"><PackageIcon className="size-4" />Artifacts <span className={muted}>{groups.size}</span></h2>
-      {canWrite && <button className={action} onClick={() => setUpload(true)}><PlusIcon className="size-4" />Upload</button>}
+      {canWrite && <button className={action} onClick={() => setUpload({})}><PlusIcon className="size-4" />Upload</button>}
     </div>
     {error ? <Alert variant="error">{error}</Alert> : !groups.size && <p className={`mt-2 ${muted}`}>Upload a file or publish one from a pipeline.</p>}
     {[...groups].map(([key, versions]) => {
@@ -166,6 +166,9 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
         </div>
         <button className={action} onClick={() => setPreview(item)}>Details</button>
         <a className={action} href={`${base}/${item.id}`} download={item.name}>Download</a>
+        {canWrite && <button type="button" className={action} onClick={() => setUpload({ key })}>
+          <UploadIcon aria-hidden="true" className="size-3.5" />Upload new version
+        </button>}
         {canWrite && <button type="button" title="Delete artifact" aria-label={`Delete ${key} version ${item.version}`}
           className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-500 dark:text-neutral-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
           onClick={() => { setDeleteError(""); setRemoving(item); }}>
@@ -176,7 +179,8 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
         {versions.length > 1 && <details className="pl-6"><summary className={`${muted} cursor-pointer`}>Previous versions ({versions.length - 1})</summary>
           {versions.slice(1).map(row)}</details>}</div>;
     })}
-    {upload && <ArtifactUploadDialog api={api} number={ticket.number} keys={[...groups.keys()]} close={() => setUpload(false)} reload={reload} />}
+    {upload !== null && <ArtifactUploadDialog api={api} number={ticket.number} fixedKey={upload.key}
+      close={() => setUpload(null)} reload={reload} />}
     {preview && <ArtifactPreview item={preview} url={`${base}/${preview.id}`} close={() => setPreview(undefined)} />}
     {removing && <Modal title="Delete artifact?" description="This permanently deletes this version from the ticket. Other versions will be kept."
       onClose={() => { if (!deleting) setRemoving(undefined); }}
@@ -202,20 +206,25 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
   </section>;
 }
 
-function ArtifactUploadDialog({ api, number, keys, close, reload }: {
-  api: Api; number: number; keys: string[]; close: () => void; reload: () => void;
+function artifactKeyFromName(name: string): string {
+  return name.replace(/[^\w.-]+/g, "-").replace(/^[^a-zA-Z0-9]+/, "").slice(0, 120);
+}
+
+function ArtifactUploadDialog({ api, number, fixedKey, close, reload }: {
+  api: Api; number: number; fixedKey?: string | undefined; close: () => void; reload: () => void;
 }) {
-  const [key, setKey] = useState("");
   const [file, setFile] = useState<File>();
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const key = fixedKey ?? (file === undefined ? "" : artifactKeyFromName(file.name));
+  const keyValid = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(key);
+  const uploadingVersion = fixedKey !== undefined;
   async function publish() {
-    if (!file) return;
+    if (!file || !keyValid) return;
     setBusy(true); setError("");
     try {
       if (file.size > artifactLimit) throw new Error("Choose a file no larger than 50 MiB.");
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(key)) throw new Error("Use letters, digits, periods, underscores and hyphens for the key.");
       const data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
@@ -226,18 +235,24 @@ function ArtifactUploadDialog({ api, number, keys, close, reload }: {
       reload(); close();
     } catch (e) { setError(apiErrorMessage(e)); setBusy(false); }
   }
-  return <Modal title="Upload artifact" description="Reuse a key to publish a new version. Maximum file size: 50 MiB."
+  return <Modal title={uploadingVersion ? "Upload new version" : "Upload artifact"} width="max-w-2xl"
+    description={uploadingVersion
+      ? `Upload a new version of “${fixedKey}”. Maximum file size: 50 MiB.`
+      : "Upload a file to this ticket. The artifact key is derived from the file name; the same name publishes a new version. Maximum file size: 50 MiB."}
     onClose={() => { if (!busy) close(); }} footer={<><button className={btnSecondary} disabled={busy} onClick={close}>Cancel</button>
-      <button className={btnPrimary} disabled={busy || !file || !key} onClick={publish}>{busy ? "Uploading…" : keys.includes(key) ? "Publish version" : "Upload"}</button></>}>
-    <div className="space-y-3 text-sm">
-      <label className="block">File<input type="file" className={`${inputCls} mt-1 py-2`} onChange={e => {
-        const selected = e.target.files?.[0]; setFile(selected);
-        if (selected && !key) setKey(selected.name.replace(/[^\w.-]+/g, "-").replace(/^[^a-zA-Z0-9]+/, "").slice(0, 120));
-      }} /></label>
-      <label className="block">Artifact key<input list="artifact-keys" className={`${inputCls} mt-1 font-mono`} value={key} onChange={e => setKey(e.target.value)} /></label>
-      <datalist id="artifact-keys">{keys.map(k => <option key={k} value={k} />)}</datalist>
+      <button className={btnPrimary} disabled={busy || !file || !keyValid} onClick={publish}>
+        {busy ? "Uploading…" : uploadingVersion ? "Upload new version" : "Upload"}
+      </button></>}>
+    <div className="space-y-4 text-sm">
+      <label className="block">File
+        <input type="file" className="mt-1.5 block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-l-lg file:border-0 file:border-r file:border-slate-200 file:bg-slate-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 dark:border-neutral-700 dark:bg-neutral-950/50 dark:text-neutral-300 dark:file:border-neutral-700 dark:file:bg-neutral-800 dark:file:text-neutral-200"
+          onChange={e => { setFile(e.target.files?.[0]); setError(""); }} />
+        {file !== undefined && !keyValid && <span role="alert" className="mt-1 block text-xs text-red-600 dark:text-red-400">
+          The file name must start with a letter or digit.
+        </span>}
+      </label>
       <div>Description
-        <div className="mt-1"><MarkdownEditor label="Description" body={description}
+        <div className="mt-1.5"><MarkdownEditor label="Description" body={description}
           limit={1000} onChange={setDescription} /></div></div>
       {error && <Alert variant="error">{error}</Alert>}
     </div>

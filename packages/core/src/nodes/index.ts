@@ -17,6 +17,7 @@ import { manualNode } from "./manual.js";
 import { memoryNode } from "./memory.js";
 import { mergeNode } from "./merge.js";
 import { sinkNode } from "./sink.js";
+import { sleepNode } from "./sleep.js";
 import { joinNode, lowercaseNode, stageNode, trimNode } from "./text.js";
 import { handoffNodes, pipelineOutputNode, ticketActionNodes } from "./handoff.js";
 import { fieldsChangedNode } from "./ticket-source.js";
@@ -59,6 +60,7 @@ export const nodeDefinitions = [
   forNode,
   loopResultNode,
   whileNode,
+  sleepNode,
   stageNode,
   lowercaseNode,
   trimNode,
@@ -130,6 +132,7 @@ export * from "./manual.js";
 export * from "./memory.js";
 export * from "./merge.js";
 export * from "./sink.js";
+export * from "./sleep.js";
 export * from "./text.js";
 export * from "./ticket-comments.js";
 export * from "./ticket-details.js";

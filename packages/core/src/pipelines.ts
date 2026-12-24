@@ -749,22 +749,28 @@ export const positionPipelineSchema = z.object({
 }).refine(v => !(v.beforeId != null && v.afterId != null), "Supply beforeId or afterId, not both.");
 export const favoritePipelineSchema = z.object({ favorite: z.boolean() });
 
+export const PIPELINE_RUN_RETENTION_MAX = 100_000;
+/** Number of newest runs to keep per pipeline; 0 keeps every run. */
+export const pipelineRunRetentionSchema = z.number().int().min(0).max(PIPELINE_RUN_RETENTION_MAX);
+
 export const createPipelineSchema = z.object({
   name: pipelineName, state: pipelineStateSchema.optional(),
   /** The folder this pipeline starts in; null or omitted means Unfiled. */
   folderId: z.uuid().nullable().optional(),
   icon: pipelineIconSchema.optional(),
   color: pipelineColorSchema.optional(),
+  runRetention: pipelineRunRetentionSchema.optional(),
 });
 export const editPipelineSchema = z.object({
   revision: z.number().int().positive(), name: pipelineName.optional(), graph: graphSchema.optional(),
   state: pipelineStateSchema.optional(),
   icon: pipelineIconSchema.optional(),
   color: pipelineColorSchema.optional(),
+  runRetention: pipelineRunRetentionSchema.optional(),
   toolPresets: z.array(pipelineToolPresetSchema).max(PIPELINE_TOOL_PRESETS_LIMIT).optional(),
 }).refine(v => v.name !== undefined || v.graph !== undefined || v.state !== undefined || v.icon !== undefined
-  || v.color !== undefined || v.toolPresets !== undefined,
-  "Supply a name, graph, state, icon, color or tool presets.");
+  || v.color !== undefined || v.runRetention !== undefined || v.toolPresets !== undefined,
+  "Supply a name, graph, state, icon, color, run retention or tool presets.");
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 export const startRunSchema = z.object({
   requestId: z.uuid(), revision: z.number().int().positive(),
@@ -791,6 +797,8 @@ export interface PipelineSummary {
   favorite: boolean;
   /** Manual order within the pipeline's folder (lower comes first). */
   sortOrder: number;
+  /** How many newest runs to keep; 0 keeps all runs. */
+  runRetention: number;
   /** Only the list endpoint fills this in; single-pipeline reads leave it out. */
   latestRun?: LatestRun | null;
 }

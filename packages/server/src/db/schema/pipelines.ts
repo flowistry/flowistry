@@ -36,6 +36,8 @@ export const pipelines = pgTable("pipelines", {
   state: pipelineState("state").notNull().default("disabled"),
   favorite: boolean("favorite").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Number of newest runs to retain; 0 keeps every run. */
+  runRetention: integer("run_retention").notNull().default(0),
   automatedBy: uuid("automated_by"),
   graph: jsonb("graph").$type<Graph>().notNull(),
   toolPresets: jsonb("tool_presets").$type<PipelineToolPreset[]>().notNull().default([]),

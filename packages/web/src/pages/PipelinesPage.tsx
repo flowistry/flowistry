@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dis
 import { createPortal } from "react-dom";
 import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
-  DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON, reasoningEfforts, type ReasoningEffort,
+  DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON, PIPELINE_RUN_RETENTION_MAX, reasoningEfforts, type ReasoningEffort,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
   BUILTIN_TEMPLATE_VARIABLES, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
   branchConditionsFor, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, fieldText, flowEdgeActive,
@@ -1129,6 +1129,9 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
   const [icon, setIcon] = useState<TicketStatusIcon>(pipeline.icon);
   const [color, setColor] = useState<TicketStatusColor>(pipeline.color);
   const [state, setState] = useState(pipeline.state);
+  const [runRetention, setRunRetention] = useState(pipeline.runRetention.toString());
+  const retentionNumber = runRetention.trim() === "" ? 0 : Number(runRetention);
+  const retentionValid = Number.isInteger(retentionNumber) && retentionNumber >= 0 && retentionNumber <= PIPELINE_RUN_RETENTION_MAX;
   const [toolPresets, setToolPresets] = useState<PipelineToolPreset[]>(() =>
     (pipeline.toolPresets ?? []).map(preset => ({ ...preset, icon: pipelineToolIcon(preset.icon) })));
   const [presetModal, setPresetModal] = useState<{ preset: PipelineToolPreset; isNew: boolean } | null>(null);
@@ -1150,7 +1153,7 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
   })));
   const presetProblem = useMemo(() => pipelineToolPresetProblem(toolPresets, inputNodeIds), [toolPresets, inputNodeIds]);
   const generalDirty = name.trim() !== "" && (name.trim() !== pipeline.name || state !== pipeline.state
-    || icon !== pipeline.icon || color !== pipeline.color);
+    || icon !== pipeline.icon || color !== pipeline.color || retentionNumber !== pipeline.runRetention);
   const presetsDirty = currentPresets !== savedPresets;
 
   function openNewPreset() {
@@ -1180,7 +1183,7 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
     setBusy(true); setError("");
     try {
       await api.update(pipeline.id, {
-        name: name.trim(), revision: pipeline.revision, icon, color,
+        name: name.trim(), revision: pipeline.revision, icon, color, runRetention: retentionNumber,
         ...(state !== pipeline.state ? { state } : {}),
       });
       onSaved();
@@ -1268,12 +1271,27 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
             </div>
             <p id="pipeline-state-help" className="mt-1.5 text-xs text-slate-600 dark:text-neutral-400">{stateHelp[state]}</p>
           </div>
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/55 px-3 py-3 text-sm dark:border-neutral-800 dark:bg-neutral-950/25">
+            <label className="flex flex-wrap items-center justify-between gap-3">
+              <span className="font-medium">Runs to keep</span>
+              <input aria-label="Runs to keep" className={`${inputCls} h-9 w-32 tabular-nums`} type="number" min={0}
+                max={PIPELINE_RUN_RETENTION_MAX} step={1} disabled={!canWrite || busy} value={runRetention}
+                onChange={event => setRunRetention(event.target.value.replace(/[^\d]/g, ""))} />
+            </label>
+            <p className="mt-1.5 text-xs leading-5 text-slate-600 dark:text-neutral-400">
+              Keep only the newest runs; older finished runs and their artifacts and logs are deleted automatically.
+              Set 0 to keep every run.
+            </p>
+            {!retentionValid && <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+              Enter a whole number from 0 to {PIPELINE_RUN_RETENTION_MAX}.
+            </p>}
+          </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-500 dark:text-neutral-400">Revision</span>
             <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{pipeline.revision}</span>
           </div>
           {canWrite && <div className="flex justify-end pt-1">
-            <button className={btnPrimary} disabled={!generalDirty || busy} onClick={() => void saveGeneral()}>
+            <button className={btnPrimary} disabled={!generalDirty || !retentionValid || busy} onClick={() => void saveGeneral()}>
               {busy ? "Saving…" : "Save changes"}
             </button>
           </div>}
@@ -2162,6 +2180,18 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const filesApi = useMemo(() => client.files(org.slug, project.id), [client, org.slug, project.id]);
+  const uploadedIds = useRef<string[]>([]);
+  function discardUploads() {
+    const ids = uploadedIds.current;
+    uploadedIds.current = [];
+    for (const id of ids) void filesApi.remove(id).catch(() => undefined);
+  }
+  useEffect(() => () => {
+    const ids = uploadedIds.current;
+    uploadedIds.current = [];
+    for (const id of ids) void filesApi.remove(id).catch(() => undefined);
+  }, [filesApi]);
   const ticketChoices = useResource(async () => {
     if (!ticketMode) return [];
     const boards = await client.boards(org.slug, project.id).list();
@@ -2184,6 +2214,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     setInputNodeId(id);
     setValues(seedRunValues(triggerFields(nextNode)));
     setFileNames({});
+    discardUploads();
     setError("");
     setRequestId(crypto.randomUUID());
   }
@@ -2207,11 +2238,17 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     if (file === undefined) return;
     setUploading(field.name); setError("");
     try {
-      const uploaded = await uploadProjectImage(client.files(org.slug, project.id), file);
+      const uploaded = await uploadProjectImage(filesApi, file);
+      uploadedIds.current.push(uploaded.id);
       change(field.name, uploaded.url);
       setFileNames(names => ({ ...names, [field.name]: uploaded.name }));
     } catch (err) { setError(apiErrorMessage(err)); }
     finally { setUploading(""); }
+  }
+  function closeDialog() {
+    if (busy) return;
+    discardUploads();
+    onClose();
   }
   async function submit() {
     setBusy(true); setError("");
@@ -2220,6 +2257,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
       const created = fields.length > 0
         ? await api.run(pipelineId, { requestId, revision, values, ...inputNodePatch })
         : await api.run(pipelineId, { requestId, revision, input: values.text ?? "", ...inputNodePatch });
+      discardUploads();
       window.dispatchEvent(new Event("flowistry:runs-changed"));
       onQueued(created.id);
     } catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
@@ -2229,7 +2267,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     footer={<button className={btnSecondary} onClick={onClose}>Close</button>}>
     <p className="text-sm">This pipeline starts automatically from a matching ticket approval decision while enabled.</p>
   </Modal>;
-  return <Modal title="Run pipeline" width="max-w-2xl" onClose={() => { if (!busy) onClose(); }}
+  return <Modal title="Run pipeline" width="max-w-2xl" onClose={closeDialog}
     description={ticketMode
       ? `Run the saved graph at revision ${revision} for the selected ticket. Its title, number, column, type and board seed the ticket trigger.`
       : fields.length > 0
@@ -2817,6 +2855,7 @@ function inputPlaceholder(port: string): string | undefined {
     metadata: '{"commit": "..."}', fieldValue: "Choose or enter a value",
     fieldKey: "e.g. priority",
     body: "e.g. {{ $json.summary }}",
+    seconds: "60 — max 3600",
   };
   return hints[port];
 }
@@ -3592,6 +3631,9 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         {!addsAction && genericInputs.length > 0 && <div className="space-y-3">
           <p className="text-sm text-slate-500 dark:text-neutral-400">Inputs
             <span className="text-slate-400 dark:text-neutral-500"> — plain text or {"{{ expressions }}"}{!isHandoff && "; empty inherits the previous step's output"}</span></p>
+          {node.kind === "sleep" && <p className="text-xs leading-5 text-slate-500 dark:text-neutral-400">
+            Pauses the flow for the given number of seconds before continuing. The maximum is 3600 seconds; a larger or invalid value fails the run immediately, including values computed by expressions.
+          </p>}
           {genericInputs.map(port => {
             if (node.kind === "approval.item" && (port === "required" || port === "allowCustomAnswer")) {
               const saved = fieldText(inputValues[port]).trim();
