@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor,
   type TicketStatusIcon } from "@flowistry/core";
@@ -9,6 +8,7 @@ import {
   HourglassIcon, LightbulbIcon, MicroscopeIcon, PackageIcon, PencilRulerIcon, RocketIcon, SearchIcon,
   SendIcon, ShieldCheckIcon, SparklesIcon, StarIcon, SuccessIcon, TimerIcon, ZapIcon,
 } from "./icons.js";
+import Popover, { type PopoverPosition } from "./Popover.js";
 
 /** Maps the core icon vocabulary to components; keys must cover `ticketStatusIcons`. */
 const STATUS_ICONS: Record<TicketStatusIcon, LucideIcon> = {
@@ -107,7 +107,7 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const [pos, setPos] = useState<PopoverPosition | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
 
@@ -126,36 +126,13 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     setOpen(true);
   }
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!root.current?.contains(target) && !popover.current?.contains(target)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    const close = (e: Event) => { if (!(e.target instanceof Node) || !popover.current?.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, [open]);
-
   return <div ref={root} className="relative shrink-0">
     <button type="button" aria-label={label} aria-expanded={open} disabled={disabled}
       onClick={toggle}
-      className="grid size-8 cursor-pointer place-items-center rounded-md border border-transparent hover:border-slate-200 hover:bg-slate-100 disabled:cursor-default dark:hover:border-neutral-700 dark:hover:bg-neutral-800">
+      className="grid size-8 cursor-pointer place-items-center rounded-md border border-transparent outline-none hover:border-slate-200 hover:bg-slate-100 focus:outline-none focus-visible:outline-none disabled:cursor-default dark:hover:border-neutral-700 dark:hover:bg-neutral-800">
       <StatusIcon name={name} color={color} />
     </button>
-    {open && pos !== null && createPortal(
-      <div ref={popover}
-        style={{ left: pos.left, ...(pos.top !== undefined ? { top: pos.top } : { bottom: pos.bottom }) }}
-        className="fixed z-[80] max-h-[80vh] w-[17rem] overflow-auto rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-black/5 dark:border-neutral-700 dark:bg-neutral-900 dark:ring-white/5">
+    <Popover open={open} position={pos} anchorRef={root} panelRef={popover} onClose={() => setOpen(false)} className="w-[17rem]">
         <section aria-label="Icon" className={pickerSection}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className={pickerTitle}>Icon</span>
@@ -204,8 +181,6 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
             </button>)}
           </div>
         </section>
-      </div>,
-      document.body,
-    )}
+    </Popover>
   </div>;
 }
