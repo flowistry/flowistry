@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dis
 import { createPortal } from "react-dom";
 import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
+  DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
   BUILTIN_TEMPLATE_VARIABLES, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
   branchConditionsFor, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, fieldText, flowEdgeActive,
@@ -21,7 +22,9 @@ import {
   DOCKER_NETWORK_LABELS, DOCKER_WORKSPACE_ACCESS_LABELS, dockerNetworkModes, dockerWorkspaceAccessModes, httpMethods,
   type DockerNetworkMode, type DockerWorkspaceAccess, type HttpMethod,
   type AuthContext, type Board, type BranchCompareType, type BranchCondition, type DynamicFieldKey, type DynamicText, type LogLevel,
-  type Graph, type GraphNode, type JsonField, type JsonFieldItem, type LlmProviderCatalog, type FlowistryClient, type NodeResult, type Organization, type Pipeline, type PipelineFolder, type PipelineFolderColor, type PipelineRun, type PipelineRunDetail, type Repository, type GitDiffMode,
+  type Graph, type GraphNode, type JsonField, type JsonFieldItem, type LlmProviderCatalog, type FlowistryClient, type NodeResult, type Organization,
+  type Pipeline, type PipelineFolder, type PipelineFolderColor, type PipelineRun, type PipelineRunDetail, type PipelineState, type Repository, type GitDiffMode,
+  type TicketStatusColor, type TicketStatusIcon,
   type MemoryRequirement, type PipelineSummary, type PipelineToolDefinition, type PipelineToolPreset, type PortType, type Project, type PromptTemplate, type StructuredItemType, type TicketTrigger,
   type ToolKind, type ToolSettings, type TriggerField,
 } from "@flowistry/core";
@@ -45,6 +48,7 @@ import { DynamicField, NodeInputs, NodePreview, type NodeInputEntry, type NodeIn
 import { useDescriptionImages } from "../components/useDescriptionImages.js";
 import { AgentToolsModal, AgentToolsSummary } from "../components/AgentTools.js";
 import { NODE_ICONS } from "../components/NodePicker.js";
+import { StatusIcon, StatusStylePicker, statusChipClass } from "../components/StatusIcon.js";
 import { iconFor } from "../components/iconMap.js";
 import EmptyState from "../components/EmptyState.js";
 import { ActivityIcon, ArrowLeftIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleMinusIcon, CirclePauseIcon, CopyIcon, ErrorIcon, EyeIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, HistoryIcon, InterruptedIcon,
@@ -97,6 +101,26 @@ const PIPELINE_STATE = {
   enabled: { label: "Enabled", icon: ZapIcon, color: "text-green-600 dark:text-green-400" },
   disabled: { label: "Disabled", icon: CirclePauseIcon, color: "text-red-600 dark:text-red-400" },
 };
+
+const stateHelp = {
+  disabled: "Pause new runs and ticket triggers. Tool presets stay available to Agents.",
+  enabled: "Run on demand or when a ticket trigger in the saved Flow matches an event in this project.",
+};
+
+/** Shared on/off switch used by pipeline creation and pipeline settings. */
+function PipelineStateToggle({ state, disabled, onChange, describedBy }: {
+  state: PipelineState; disabled: boolean; onChange: (state: PipelineState) => void; describedBy?: string | undefined;
+}) {
+  return <button type="button" role="switch" aria-label="Enable pipeline" aria-checked={state === "enabled"}
+    disabled={disabled} aria-describedby={describedBy}
+    className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md text-sm font-medium disabled:cursor-default disabled:opacity-60"
+    onClick={() => onChange(state === "enabled" ? "disabled" : "enabled")}>
+    {PIPELINE_STATE[state].label}
+    <span className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${state === "enabled" ? "bg-indigo-600" : "bg-slate-400 dark:bg-neutral-600"}`}>
+      <span className={`size-4 rounded-full bg-white shadow transition-transform ${state === "enabled" ? "translate-x-4" : ""}`} />
+    </span>
+  </button>;
+}
 
 const FOLDER_FILTER_LABELS: Record<PipelineFilter, string> = {
   all: "All pipelines",
@@ -240,6 +264,9 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
   const list = useResource(api.list, [api]);
   const folders = useResource(api.folders, [api]);
   const [name, setName] = useState("");
+  const [newIcon, setNewIcon] = useState<TicketStatusIcon>(DEFAULT_PIPELINE_ICON);
+  const [newColor, setNewColor] = useState<TicketStatusColor>(DEFAULT_PIPELINE_COLOR);
+  const [newState, setNewState] = useState<PipelineState>("disabled");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState<{ folderId: string | null } | null>(null);
@@ -333,12 +360,17 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
     await mutate(async () => {
       const trimmed = name.trim();
       if (trimmed === "") return;
-      const created = await api.create(trimmed, { folderId: createFolderId === "" ? null : createFolderId });
+      const created = await api.create(trimmed, {
+        folderId: createFolderId === "" ? null : createFolderId,
+        icon: newIcon, color: newColor, state: newState,
+      });
       navigate(openPath(created.id));
     });
   }
   function openCreate(folderId: string | null) {
-    setName(""); setCreateFolderId(folderId ?? ""); setError(""); setCreating({ folderId });
+    setName(""); setCreateFolderId(folderId ?? ""); setError("");
+    setNewIcon(DEFAULT_PIPELINE_ICON); setNewColor(DEFAULT_PIPELINE_COLOR); setNewState("disabled");
+    setCreating({ folderId });
   }
   function openFolderModal(parentId: string | null, folder?: PipelineFolder) {
     setError("");
@@ -586,22 +618,38 @@ function PipelineList({ api, canWrite, crumbs, project, openPath }: {
         </div>}
       </>}
     </div>
-    {creating !== null && <Modal title="New pipeline" description="New pipelines start disabled. Set up the flow, then enable it in Settings."
+    {creating !== null && <Modal title="New pipeline" description="Set up its name, folder and appearance. You can enable it now or after building the flow." width="max-w-lg"
       onClose={() => { if (!busy) { setCreating(null); setError(""); } }}
       footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={() => { setCreating(null); setError(""); }}>Cancel</button>
         <button type="button" className={btnPrimary} disabled={busy || !name.trim()} onClick={() => void create()}>{busy ? "Creating…" : "Create pipeline"}</button></>}>
-      <div className="space-y-3">
-        <label className="block text-sm">Name
+      <div className="space-y-4 text-sm">
+        <label className="block">Name
           <input className={`${inputCls} mt-1`} autoFocus placeholder="Release checks" required maxLength={120}
             value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void create(); }} />
         </label>
-        <label className="block text-sm">Folder
+        <div>Icon & color
+          <div className="mt-1">
+            <StatusStylePicker name={newIcon} color={newColor} disabled={busy} label="Choose pipeline icon and color"
+              onChange={({ icon: nextIcon, color: nextColor }) => {
+                if (nextIcon !== undefined) setNewIcon(nextIcon);
+                if (nextColor !== undefined) setNewColor(nextColor);
+              }} />
+          </div>
+        </div>
+        <label className="block">Folder
           <Select className="mt-1" label="Folder" value={createFolderId} onChange={setCreateFolderId}
             options={[
               { value: "", label: "Root (no folder)" },
               ...folderOptions(folderList).map(option => ({ value: option.id, label: option.label })),
             ]} />
         </label>
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200/80 bg-slate-50/55 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950/25">
+          <div className="min-w-0">
+            <p className="font-medium">Pipeline state</p>
+            <p id="new-pipeline-state-help" className="mt-0.5 text-xs text-slate-500 dark:text-neutral-400">{stateHelp[newState]}</p>
+          </div>
+          <PipelineStateToggle state={newState} disabled={busy} onChange={setNewState} describedBy="new-pipeline-state-help" />
+        </div>
         {error && <Alert variant="error">{error}</Alert>}
       </div>
     </Modal>}
@@ -704,7 +752,7 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
     return <section key={node.id} data-folder-drop={node.id}
       className={`${group} transition-opacity ${draggingFolderId === node.id ? "opacity-45" : ""}`}>
       <div
-        className={`flex items-center gap-1 ${depth === 0 ? "px-2 @xl:px-3" : "pl-1 pr-2 @xl:pl-1 @xl:pr-3"} ${colors.panel} ${expanded ? "rounded-t-xl border-b" : "rounded-xl"}
+        className={`flex items-center gap-1 px-2 @xl:px-3 ${colors.panel} ${expanded ? "rounded-t-xl border-b" : "rounded-xl"}
           ${dragOver === node.id && (draggingId !== null || draggingFolderId !== null) ? "ring-2 ring-indigo-500 ring-inset" : ""}`}>
         {canWrite && <button type="button" aria-label={`Drag folder ${node.name}`} title="Drag to move folder"
           onPointerDown={event => { event.stopPropagation(); onFolderDragStart(node, event); }}
@@ -788,8 +836,10 @@ function PipelineCardRow({ item, slot, openPath, canWrite, dragging, favoriteBus
         className="hidden size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing @xl:inline-flex dark:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-300">
         <GripIcon aria-hidden="true" className="size-4" />
       </button>}
-      <span role="img" aria-label={state.label} title={state.label} className={`shrink-0 ${state.color}`}>
-        <state.icon aria-hidden="true" className="size-4" strokeWidth={2.25} />
+      <span role="img" aria-label={`${state.label} pipeline`} title={state.label}
+        className={`relative grid size-6 shrink-0 place-items-center rounded-md ${statusChipClass(item.color)}`}>
+        <StatusIcon name={item.icon} color={item.color} className="size-3.5" />
+        <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-white dark:ring-neutral-900 ${item.state === "enabled" ? "bg-emerald-500" : "bg-red-500"}`} />
       </span>
       <Link to={openPath(item.id)} draggable={false} title={`${item.name} · Revision ${item.revision}`}
         className="truncate text-sm font-medium text-slate-900 hover:underline group-hover:text-indigo-700 dark:text-neutral-100 dark:group-hover:text-indigo-300">{item.name}</Link>
@@ -1010,11 +1060,6 @@ function PipelineRail({ org, project, pipeline, tab, listPath }: {
   </aside>;
 }
 
-const stateHelp = {
-  disabled: "Pause new runs and ticket triggers. Tool presets stay available to Agents.",
-  enabled: "Run on demand or when a ticket trigger in the saved Flow matches an event in this project.",
-};
-
 const presetFieldLabelCls = "block text-[13px] font-medium text-slate-700 dark:text-neutral-200";
 const presetFieldHelpCls = "mt-1.5 block text-[11px] leading-4 text-slate-500 dark:text-neutral-400";
 
@@ -1080,6 +1125,8 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
 }) {
   const canWrite = grants(ctx.permissions, "project:write");
   const [name, setName] = useState(pipeline.name);
+  const [icon, setIcon] = useState<TicketStatusIcon>(pipeline.icon);
+  const [color, setColor] = useState<TicketStatusColor>(pipeline.color);
   const [state, setState] = useState(pipeline.state);
   const [toolPresets, setToolPresets] = useState<PipelineToolPreset[]>(() =>
     (pipeline.toolPresets ?? []).map(preset => ({ ...preset, icon: pipelineToolIcon(preset.icon) })));
@@ -1101,7 +1148,8 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
     ...preset, icon: pipelineToolIcon(preset.icon),
   })));
   const presetProblem = useMemo(() => pipelineToolPresetProblem(toolPresets, inputNodeIds), [toolPresets, inputNodeIds]);
-  const generalDirty = name.trim() !== "" && (name.trim() !== pipeline.name || state !== pipeline.state);
+  const generalDirty = name.trim() !== "" && (name.trim() !== pipeline.name || state !== pipeline.state
+    || icon !== pipeline.icon || color !== pipeline.color);
   const presetsDirty = currentPresets !== savedPresets;
 
   function openNewPreset() {
@@ -1131,7 +1179,7 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
     setBusy(true); setError("");
     try {
       await api.update(pipeline.id, {
-        name: name.trim(), revision: pipeline.revision,
+        name: name.trim(), revision: pipeline.revision, icon, color,
         ...(state !== pipeline.state ? { state } : {}),
       });
       onSaved();
@@ -1203,19 +1251,22 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
           <label className="block text-sm">Name
             <input className={`${inputCls} mt-1`} maxLength={120} disabled={!canWrite || busy} value={name}
                onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && generalDirty) void saveGeneral(); }} /></label>
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200/80 bg-slate-50/55 px-3 py-2.5 text-sm dark:border-neutral-800 dark:bg-neutral-950/25">
-            <span className="font-medium">Pipeline state</span>
-            <button type="button" role="switch" aria-label="Enable pipeline" aria-checked={state === "enabled"}
-              disabled={!canWrite || busy} aria-describedby="pipeline-state-help"
-              className="flex cursor-pointer items-center gap-2 rounded-md disabled:opacity-60"
-              onClick={() => setState(state === "enabled" ? "disabled" : "enabled")}>
-              {PIPELINE_STATE[state].label}
-              <span className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${state === "enabled" ? "bg-indigo-600" : "bg-slate-400 dark:bg-neutral-600"}`}>
-                <span className={`size-4 rounded-full bg-white shadow transition-transform ${state === "enabled" ? "translate-x-4" : ""}`} />
-              </span>
-            </button>
+          <div className="text-sm">Icon & color
+            <div className="mt-1">
+              <StatusStylePicker name={icon} color={color} disabled={!canWrite || busy} label="Choose pipeline icon and color"
+                onChange={({ icon: nextIcon, color: nextColor }) => {
+                  if (nextIcon !== undefined) setIcon(nextIcon);
+                  if (nextColor !== undefined) setColor(nextColor);
+                }} />
+            </div>
           </div>
-          <p id="pipeline-state-help" className="text-xs text-slate-600 dark:text-neutral-400">{stateHelp[state]}</p>
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50/55 px-3 py-2.5 text-sm dark:border-neutral-800 dark:bg-neutral-950/25">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-medium">Pipeline state</span>
+              <PipelineStateToggle state={state} disabled={!canWrite || busy} onChange={setState} describedBy="pipeline-state-help" />
+            </div>
+            <p id="pipeline-state-help" className="mt-1.5 text-xs text-slate-600 dark:text-neutral-400">{stateHelp[state]}</p>
+          </div>
           <div className="flex items-center justify-between text-sm">
             <span className="text-slate-500 dark:text-neutral-400">Revision</span>
             <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{pipeline.revision}</span>

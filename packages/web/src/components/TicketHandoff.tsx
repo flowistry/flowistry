@@ -5,10 +5,10 @@ import { appliesTo, artifactLimit, fieldKey, type FieldDefinition, type FieldSet
 import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
-import { StatusIcon } from "./StatusIcon.js";
 import { FileIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
+import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import CommentBody from "./CommentBody.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
@@ -39,6 +39,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
   if (!settings) return null;
   const groups = new Map<string, FieldDefinition[]>();
   for (const f of settings.fields) {
@@ -72,15 +73,13 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
   }
   return <>
     {orderedGroups.map(([name, fields]) => {
-      const meta = settings.groups.find(g => g.name === name);
-      return <section key={name} className={sidebar ? "min-w-0 text-sm" : card}>
-      <details open={!meta?.collapsed}>
-        <summary className="flex cursor-pointer items-center gap-2 break-words font-semibold">
-          <StatusIcon name={meta?.icon ?? "clipboard-check"} color={meta?.color ?? "slate"} className="size-4 shrink-0" />
-          <span>{name}</span>
-        </summary>
-        {meta?.description.trim() && <p className={`${muted} mt-1 whitespace-pre-line`}>{meta.description}</p>}
-        <dl className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">{fields.map(f => {
+      const meta = settings.groups.find(g => g.name === name) ?? { name, description: "", icon: "clipboard-check" as const, color: "slate" as const, sidebar: false, collapsed: false };
+      const expanded = expandedOverrides[name] ?? !meta.collapsed;
+      return <FieldGroupAccordion key={name} group={meta} expanded={expanded}
+        onToggle={() => setExpandedOverrides(current => ({ ...current, [name]: !expanded }))}
+        countLabel={`${fields.length} field${fields.length === 1 ? "" : "s"}`}
+        className={sidebar ? "text-sm" : undefined}>
+        <dl className="divide-y divide-slate-200/70 dark:divide-neutral-800">{fields.map(f => {
           const v = ticket.fields?.[f.key];
           const isFile = f.type === "artifact" || f.type === "artifacts";
           const editable = canWrite && f.human;
@@ -102,8 +101,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
             </dd>
           </div>;
         })}</dl>
-      </details>
-    </section>;
+      </FieldGroupAccordion>;
     })}
     {settings.dynamic && !sidebar && canWrite && !dirty && <button className={action} onClick={() => {
       setCreating(true); setKey(""); setRaw(""); setRevision(ticket.fieldRevision ?? 0); setError("");

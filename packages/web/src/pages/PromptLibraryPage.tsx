@@ -137,7 +137,7 @@ function NewTemplateModal({ onClose, onCreate }: {
     catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
   }
   return <Modal title="New prompt" description="Slots read the values wired into whichever node inserts this text."
-    onClose={() => { if (!busy) onClose(); }}
+    width="max-w-2xl" onClose={() => { if (!busy) onClose(); }}
     footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={onClose}>Cancel</button>
       <button type="button" className={btnPrimary} disabled={busy || !name.trim() || !text.trim()} onClick={() => void save()}>
         {busy ? "Saving…" : "Add prompt"}</button></>}>

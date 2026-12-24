@@ -9,6 +9,7 @@ import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
 import Modal from "./Modal.js";
 import RowActions from "./RowActions.js";
+import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import { Select } from "./Select.js";
 import Tooltip from "./Tooltip.js";
 import { ArchiveIcon, AsteriskIcon, ChevronDownIcon, ChevronRightIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
@@ -33,19 +34,7 @@ const defaultGroupMeta = (name: string): GroupMeta => ({
 const dropLine = "pointer-events-none absolute -left-2 -right-2 z-10 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]";
 const dragHandle = "inline-flex cursor-grab touch-none items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-default disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300";
 const typeBadge = "inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300";
-const groupHeaderTint: Record<TicketStatusColor, string> = {
-  slate: "bg-slate-100/80 dark:bg-neutral-800/60",
-  red: "bg-red-50/90 dark:bg-red-500/10",
-  orange: "bg-orange-50/90 dark:bg-orange-500/10",
-  amber: "bg-amber-50/90 dark:bg-amber-500/10",
-  green: "bg-green-50/90 dark:bg-green-500/10",
-  teal: "bg-teal-50/90 dark:bg-teal-500/10",
-  cyan: "bg-cyan-50/90 dark:bg-cyan-500/10",
-  blue: "bg-blue-50/90 dark:bg-blue-500/10",
-  indigo: "bg-indigo-50/90 dark:bg-indigo-500/10",
-  violet: "bg-violet-50/90 dark:bg-violet-500/10",
-  pink: "bg-pink-50/90 dark:bg-pink-500/10",
-};
+
 
 function FieldFlagIcons({ field }: { field: FieldDefinition }) {
   const flags = [
@@ -357,49 +346,33 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
           const groupSlot = drop?.kind === "group-slot" && drop.name === name ? drop : null;
           const groupEnd = drop?.kind === "group-end" && drop.group === name;
           const expanded = needle !== "" || !collapsedGroups.has(name);
-          return <section key={group.id ?? name} data-drag-group={name} aria-label={`Group ${name}`}
-            className={`relative rounded-xl border bg-white transition-[border-color,background-color,box-shadow] dark:bg-neutral-900 ${
-              groupSlot ? "border-indigo-300 dark:border-indigo-500/50"
-                : groupEnd ? "border-indigo-400 dark:border-indigo-500/70"
-                  : "border-slate-200 dark:border-neutral-800"} ${draggingGroup ? "opacity-45" : ""}`}>
-            {groupSlot && <span aria-hidden="true" className={`${dropLine} ${groupSlot.position === "before" ? "-top-[2px]" : "-bottom-[2px]"}`} />}
-            <div className={`flex flex-wrap items-start gap-2 rounded-t-[11px] px-3 py-2.5 transition-colors ${groupHeaderTint[group.color] ?? groupHeaderTint.slate} ${
-              expanded ? "border-b border-slate-200/80 dark:border-neutral-800" : ""
-            }`}>
-              <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} ${name}`} aria-expanded={expanded}
-                onClick={() => setCollapsedGroups(current => {
-                  const next = new Set(current);
-                  if (next.has(name)) next.delete(name); else next.add(name);
-                  return next;
-                })}
-                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 transition-colors hover:bg-white/80 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100">
-                {expanded ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
-              </button>
-              {canWrite && <button type="button" title="Drag to reorder group" aria-label={`Drag group ${name}`} disabled={busy}
-                onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} py-0.5 hover:bg-white/80 dark:hover:bg-white/10`}>
-                <GripIcon className="size-4" aria-hidden="true" />
-              </button>}
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-white/80 shadow-xs ring-1 ring-black/[0.04] dark:bg-neutral-900/50 dark:ring-white/5">
-                <StatusIcon name={group.icon} color={group.color} className="size-3.5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-semibold">{name}</h3>
-                  <span className={muted}>{activeCount} field{activeCount === 1 ? "" : "s"}</span>
-                  {group.sidebar && <span className="rounded-full border border-slate-200/70 bg-white/75 px-2 py-0.5 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300">Sidebar</span>}
-                  {group.collapsed && <span className="rounded-full border border-slate-200/70 bg-white/75 px-2 py-0.5 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300">Collapsed</span>}
-                </div>
-                {group.description.trim() !== "" && <p className={`${muted} mt-0.5 whitespace-pre-line break-words`}>{group.description}</p>}
-              </div>
-              {canWrite && <div className="ml-auto">
-                <RowActions label={`Group actions for ${name}`} disabled={busy} actions={[
-                  ...(href !== undefined ? [{ label: "New ticket", icon: PlusIcon, run: () => navigate(href) }] : []),
-                  { label: "Edit group", icon: RenameIcon, run: () => { setGroupDialog(group); setError(""); } },
-                  { label: "Delete group", icon: TrashIcon, danger: true, run: () => { setDeletingGroup(group); setError(""); } },
-                ]} />
-              </div>}
-            </div>
-            {!expanded ? null : <div className="rounded-b-xl bg-slate-50/55 px-3 pb-1 dark:bg-neutral-950/25">
+          return <FieldGroupAccordion key={group.id ?? name} group={group} dragGroup={name} ariaLabel={`Group ${name}`}
+            expanded={expanded}
+            onToggle={() => setCollapsedGroups(current => {
+              const next = new Set(current);
+              if (next.has(name)) next.delete(name); else next.add(name);
+              return next;
+            })}
+            countLabel={`${activeCount} field${activeCount === 1 ? "" : "s"}`}
+            badges={<>
+              {group.sidebar && <span className="rounded-full border border-slate-200/70 bg-white/75 px-2 py-0.5 text-[11px] font-normal text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300">Sidebar</span>}
+              {group.collapsed && <span className="rounded-full border border-slate-200/70 bg-white/75 px-2 py-0.5 text-[11px] font-normal text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300">Collapsed</span>}
+            </>}
+            leading={canWrite ? <button type="button" title="Drag to reorder group" aria-label={`Drag group ${name}`} disabled={busy}
+              onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} mt-0.5 hover:bg-white/80 dark:hover:bg-white/10`}>
+              <GripIcon className="size-4" aria-hidden="true" />
+            </button> : undefined}
+            actions={canWrite ? <RowActions label={`Group actions for ${name}`} disabled={busy} actions={[
+              ...(href !== undefined ? [{ label: "New ticket", icon: PlusIcon, run: () => navigate(href) }] : []),
+              { label: "Edit group", icon: RenameIcon, run: () => { setGroupDialog(group); setError(""); } },
+              { label: "Delete group", icon: TrashIcon, danger: true, run: () => { setDeletingGroup(group); setError(""); } },
+            ]} /> : undefined}
+            borderClassName={groupSlot ? "border-indigo-300 dark:border-indigo-500/50"
+              : groupEnd ? "border-indigo-400 dark:border-indigo-500/70"
+                : "border-slate-200 dark:border-neutral-800"}
+            className={draggingGroup ? "opacity-45" : undefined}
+            overlay={groupSlot ? <span aria-hidden="true" className={`${dropLine} ${groupSlot.position === "before" ? "-top-[2px]" : "-bottom-[2px]"}`} /> : undefined}
+            footer={groupEnd ? <div aria-hidden="true" className="mx-3 mb-1 mt-1 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]" /> : undefined}>
             {groupFields.length === 0
               ? <p className={`${muted} py-3`}>No fields in this group yet.</p>
               : <ul className="divide-y divide-slate-200/70 dark:divide-neutral-800">
@@ -434,9 +407,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                 </li>;
               })}
             </ul>}
-            {groupEnd && <div aria-hidden="true" className="mx-1 mb-1 mt-1 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]" />}
-            </div>}
-          </section>;
+          </FieldGroupAccordion>;
         })}
       </div>}
 

@@ -16,7 +16,7 @@ import { listPipelineToolDefinitions, validatePipelineToolPresets } from "./tool
 
 const base = "/api/orgs/:org/projects/:project/pipelines";
 const detail = `${base}/:id`;
-const summary = { id: pipelines.id, name: pipelines.name, revision: pipelines.revision, state: pipelines.state, folderId: pipelines.folderId, favorite: pipelines.favorite, sortOrder: pipelines.sortOrder };
+const summary = { id: pipelines.id, name: pipelines.name, icon: pipelines.icon, color: pipelines.color, revision: pipelines.revision, state: pipelines.state, folderId: pipelines.folderId, favorite: pipelines.favorite, sortOrder: pipelines.sortOrder };
 const runFields = {
   id: pipelineRuns.id, number: pipelineRuns.number, revision: pipelineRuns.revision, input: pipelineRuns.input,
   values: pipelineRuns.values, inputNodeId: pipelineRuns.inputNodeId,
@@ -81,7 +81,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
   });
 
   app.post(base, write, async req => {
-    const { name, state, folderId } = createPipelineSchema.parse(req.body);
+    const { name, state, folderId, icon, color } = createPipelineSchema.parse(req.body);
     const owner = await projectId(req.params);
     return db.transaction(async tx => {
       const targetFolder = folderId ?? null;
@@ -95,6 +95,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
       const sortOrder = siblings.reduce((max, row) => Math.max(max, row.sortOrder), -1) + 1;
       const [row] = await tx.insert(pipelines).values({
         name, state, projectId: owner, folderId: targetFolder, sortOrder, graph: sampleGraph(),
+        icon: icon ?? "zap", color: color ?? "indigo",
       }).returning();
       await emit(tx, { entityType: "project", entityId: owner, type: "pipeline.created", payload: { pipelineId: row!.id } });
       return row;
@@ -107,7 +108,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
   });
   app.patch(detail, write, async req => {
     const parsed = editPipelineSchema.parse(req.body);
-    const { name, revision, state, toolPresets } = parsed;
+    const { name, revision, state, icon, color, toolPresets } = parsed;
     const graph = parsed.graph === undefined ? undefined : migrateGraph(parsed.graph);
     const auth = authOf(req);
     const changesExecution = graph !== undefined || state !== undefined;
@@ -168,7 +169,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
           }
         }
       }
-      const [row] = await tx.update(pipelines).set({ name, graph, state, toolPresets,
+      const [row] = await tx.update(pipelines).set({ name, graph, state, icon, color, toolPresets,
         ...(changesExecution && { automatedBy: auth.user.id }), revision: sql`${pipelines.revision} + 1` })
         .where(and(where, eq(pipelines.revision, revision))).returning();
       if (!row) throw new AuthError(409, "Pipeline changed or was removed. Reload before saving.");

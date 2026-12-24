@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor, type TicketStatusIcon } from "./appearance.js";
 import type { RunArtifactSummary, RunnerMetricSample } from "./runner.js";
 import type { TokenUsage } from "./token-usage.js";
 import { checkTemplate, dynamicTextSchema, templateNodeRefs, templateVariables, type DynamicText } from "./dynamic.js";
@@ -693,6 +694,10 @@ export const pipelineName = z.string().trim().min(1).max(120);
 export const pipelineStates = ["enabled", "disabled"] as const;
 export const pipelineStateSchema = z.enum(pipelineStates);
 export type PipelineState = z.infer<typeof pipelineStateSchema>;
+export const DEFAULT_PIPELINE_ICON: TicketStatusIcon = "zap";
+export const DEFAULT_PIPELINE_COLOR: TicketStatusColor = "indigo";
+export const pipelineIconSchema = z.enum(ticketStatusIcons);
+export const pipelineColorSchema = z.enum(ticketStatusColors);
 
 /** Folder accents shown in the pipeline browser. */
 export const pipelineFolderColors = ["slate", "indigo", "violet", "fuchsia", "rose", "amber", "emerald", "cyan", "sky"] as const;
@@ -746,13 +751,18 @@ export const createPipelineSchema = z.object({
   name: pipelineName, state: pipelineStateSchema.optional(),
   /** The folder this pipeline starts in; null or omitted means Unfiled. */
   folderId: z.uuid().nullable().optional(),
+  icon: pipelineIconSchema.optional(),
+  color: pipelineColorSchema.optional(),
 });
 export const editPipelineSchema = z.object({
   revision: z.number().int().positive(), name: pipelineName.optional(), graph: graphSchema.optional(),
   state: pipelineStateSchema.optional(),
+  icon: pipelineIconSchema.optional(),
+  color: pipelineColorSchema.optional(),
   toolPresets: z.array(pipelineToolPresetSchema).max(PIPELINE_TOOL_PRESETS_LIMIT).optional(),
-}).refine(v => v.name !== undefined || v.graph !== undefined || v.state !== undefined || v.toolPresets !== undefined,
-  "Supply a name, graph, state or tool presets.");
+}).refine(v => v.name !== undefined || v.graph !== undefined || v.state !== undefined || v.icon !== undefined
+  || v.color !== undefined || v.toolPresets !== undefined,
+  "Supply a name, graph, state, icon, color or tool presets.");
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 export const startRunSchema = z.object({
   requestId: z.uuid(), revision: z.number().int().positive(),
@@ -773,6 +783,7 @@ export interface LatestRun {
 }
 export interface PipelineSummary {
   id: string; name: string; revision: number; state: PipelineState;
+  icon: TicketStatusIcon; color: TicketStatusColor;
   /** Folder the pipeline belongs to; null means root level. */
   folderId: string | null;
   favorite: boolean;

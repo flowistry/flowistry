@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { pipelineStates, type Graph, type NodeResult, type PipelineRun, type PipelineToolPreset, type TicketTrigger } from "@flowistry/core";
+import { pipelineStates, type Graph, type NodeResult, type PipelineRun, type PipelineToolPreset, type TicketTrigger,
+  type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { projects } from "./projects.js";
 import type { TicketAction } from "@flowistry/core";
 import { boards, tickets } from "./tickets.js";
@@ -29,6 +30,8 @@ export const pipelines = pgTable("pipelines", {
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   folderId: uuid("folder_id").references(() => pipelineFolders.id, { onDelete: "set null" }),
   name: text("name").notNull(),
+  icon: text("icon").$type<TicketStatusIcon>().notNull().default("zap"),
+  color: text("color").$type<TicketStatusColor>().notNull().default("indigo"),
   revision: integer("revision").notNull().default(1),
   state: pipelineState("state").notNull().default("disabled"),
   favorite: boolean("favorite").notNull().default(false),

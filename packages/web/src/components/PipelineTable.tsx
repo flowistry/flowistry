@@ -3,6 +3,7 @@ import type { PipelineSummary } from "@flowistry/core";
 import Link from "./Link.js";
 import { CirclePauseIcon, FolderIcon, StarIcon, TrashIcon, ZapIcon } from "./icons.js";
 import { formatRelative, runStatusIconCls, RUN_STATUS, runDuration } from "./ui.js";
+import { StatusIcon, statusChipClass } from "./StatusIcon.js";
 
 /**
  * Pipelines as a flat, Azure-DevOps-style table: no card, one row per pipeline,
@@ -81,6 +82,9 @@ function Row({ item, openPath, onDelete, onMove, onFavorite, favoriteBusy, dragg
     <td className="py-2.5 pr-4">
       <span className="flex min-w-0 max-w-[34rem] items-center gap-1.5">
         {draggable && <span aria-hidden="true" className="shrink-0 cursor-grab text-[10px] leading-none tracking-tighter text-slate-300 dark:text-neutral-600">⋮⋮</span>}
+        <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-md ${statusChipClass(item.color)}`}>
+          <StatusIcon name={item.icon} color={item.color} className="size-3.5" />
+        </span>
         {onFavorite !== undefined && <button type="button" disabled={favoriteBusy}
           aria-label={item.favorite ? `Unpin ${item.name}` : `Pin ${item.name}`}
           aria-pressed={item.favorite}

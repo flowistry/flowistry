@@ -1,10 +1,10 @@
 import MarkdownEditor from "./MarkdownEditor.js";
+import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldGroupDefinition,
   type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
 import { useResource } from "../useResource.js";
 import Checkbox from "./Checkbox.js";
-import { StatusIcon } from "./StatusIcon.js";
 import { Select, type SelectOption } from "./Select.js";
 import { inputCls, textareaCls } from "./ui.js";
 
@@ -178,6 +178,7 @@ export function FieldInputs({ fields, draft, change, values, artifacts = [], gro
   fields: FieldDefinition[]; draft: Draft; change: (draft: Draft) => void; values?: FieldValues; artifacts?: TicketArtifact[];
   groups?: FieldGroupDefinition[];
 }) {
+  const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
   if (fields.length === 0) return null;
   const groupName = (field: FieldDefinition) => field.group.trim() || DEFAULT_FIELD_GROUP;
   const names: string[] = [];
@@ -190,20 +191,19 @@ export function FieldInputs({ fields, draft, change, values, artifacts = [], gro
     .map(name => ({ name, meta: groups.find(group => group.name === name), fields: fields.filter(field => groupName(field) === name) }))
     .filter(entry => entry.fields.length > 0);
   return <div className="space-y-3">
-    {ordered.map(({ name, meta, fields: groupFields }) => <section key={name} aria-label={`Fields in ${name}`}
-      className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-neutral-800">
-      <header className="flex items-start gap-2">
-        {meta !== undefined && <StatusIcon name={meta.icon} color={meta.color} className="mt-0.5 size-4 shrink-0" />}
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{name}</h3>
-          {meta?.description.trim() && <p className="mt-0.5 text-xs text-slate-500 dark:text-neutral-400">{meta.description}</p>}
+    {ordered.map(({ name, meta, fields: groupFields }) => {
+      const group = meta ?? { name, description: "", icon: "clipboard-check" as const, color: "slate" as const, sidebar: false, collapsed: false };
+      const expanded = expandedOverrides[name] ?? !group.collapsed;
+      return <FieldGroupAccordion key={name} group={group} expanded={expanded}
+        onToggle={() => setExpandedOverrides(current => ({ ...current, [name]: !expanded }))}
+        countLabel={`${groupFields.length} field${groupFields.length === 1 ? "" : "s"}`}
+        ariaLabel={`Fields in ${name}`} bodyClassName="pt-2 pb-3">
+        <div className="space-y-3">
+          {groupFields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts}
+            value={draft[f.key] ?? displayValue(values ? values[f.key] : f.defaultValue, f.type === "json")}
+            change={raw => change({ ...draft, [f.key]: raw })} />)}
         </div>
-      </header>
-      <div className="space-y-3">
-        {groupFields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts}
-          value={draft[f.key] ?? displayValue(values ? values[f.key] : f.defaultValue, f.type === "json")}
-          change={raw => change({ ...draft, [f.key]: raw })} />)}
-      </div>
-    </section>)}
+      </FieldGroupAccordion>;
+    })}
   </div>;
 }
