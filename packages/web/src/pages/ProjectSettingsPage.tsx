@@ -52,7 +52,8 @@ export default function ProjectSettingsPage({ client, ctx, org, project }: Props
     <div className="px-4 py-6 sm:px-8">
       {tab === "general" && <GeneralCard client={client} org={org} project={project} canWrite={canWrite} />}
       {tab === "fields" && <ReferenceProvider client={client} ctx={ctx} org={org.slug} project={project.id}>
-        <FieldSettingsPanel client={client} org={org.slug} project={project.id} canWrite={canWrite} />
+        <FieldSettingsPanel client={client} org={org.slug} project={project.id} canWrite={canWrite}
+          productSlug={project.productSlug} projectSlug={project.slug} />
       </ReferenceProvider>}
       {tab === "runner" && <AgentPoolSettings client={client} org={org} project={project} canWrite={canWrite} />}
       {tab === "prompts" && <PromptLibrary client={client} org={org} project={project} canWrite={canWrite} />}

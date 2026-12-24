@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor, type TicketStatusIcon } from "./appearance.js";
 import { fieldValues, type FieldSnapshot } from "./handoff.js";
+
+export { ticketStatusColors, ticketStatusIcons, type TicketStatusColor, type TicketStatusIcon } from "./appearance.js";
 
 // Boards belong to a project; each board owns its status columns and ticket
 // types (seeded with defaults on first use), so workflows and item kinds differ
@@ -15,21 +18,6 @@ export interface Board {
   createdAt?: string;
   updatedAt?: string;
 }
-
-/** Icon vocabulary shared by boards, board columns and ticket types; web maps names to components. */
-export const ticketStatusIcons = [
-  "kanban", "circle-dashed", "circle-dot", "circle-play", "circle-pause", "circle-check", "circle-x",
-  "rocket", "eye", "hourglass", "archive", "flag", "zap", "star",
-  "search", "microscope", "flask", "lightbulb", "book", "clipboard-check", "pencil-ruler",
-  "file-text", "timer", "send", "package", "shield-check", "sparkles", "bug", "gauge", "check-check",
-] as const;
-export type TicketStatusIcon = (typeof ticketStatusIcons)[number];
-
-/** Fixed palette shared by boards, board columns and ticket types; names map to Tailwind classes in web. */
-export const ticketStatusColors = [
-  "slate", "red", "orange", "amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink",
-] as const;
-export type TicketStatusColor = (typeof ticketStatusColors)[number];
 
 export const boardNameSchema = z.string().trim().min(1).max(60);
 export const boardDescriptionSchema = z.string().trim().max(2000);

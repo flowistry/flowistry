@@ -2,12 +2,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { grants, ownsTicket, TICKET_EVENT_LABELS, type AuthContext, type FlowistryClient,
   type Organization, type Project, type Ticket, type TicketLock, type TicketRun, type TicketStatus, type TicketType } from "@flowistry/core";
 import { paths, navigate } from "../router.js";
-import { appliesTo, type FieldDefinition } from "@flowistry/core";
+import { appliesTo, DEFAULT_FIELD_GROUP, validFieldValue, type FieldDefinition } from "@flowistry/core";
 import { Artifacts, TicketFields } from "../components/TicketHandoff.js";
 import TicketApprovals from "../components/TicketApprovals.js";
 import { TicketActions } from "../components/TicketActions.js";
 import { TicketTokenUsage } from "../components/RunTokenUsage.js";
-import { displayValue, FieldInputs, parseDraft, ReferenceProvider, type Draft } from "../components/FieldInputs.js";
+import { displayValue, FieldInputs, parseDraft, parseFieldDraftRaw, ReferenceProvider, type Draft } from "../components/FieldInputs.js";
 import { FieldValue } from "../components/FieldValue.js";
 import { useResource } from "../useResource.js";
 import CommentBody from "../components/CommentBody.js";
@@ -80,6 +80,12 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
   const settings = useResource(api.fieldSettings, [api]);
   // Column that the create dialog is opened from; its status is preselected.
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
+  const [createGroup, setCreateGroup] = useState("");
+  // A group's "+" on the project settings page deep-links here with ?newTicket=1&group=…
+  const [pendingCreateGroup, setPendingCreateGroup] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("newTicket") === "1" ? (params.get("group") ?? "") : null;
+  });
   // A drop moves the card at once and the PATCH follows; fresh server data rules again.
   const [moves, setMoves] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -91,6 +97,14 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
   const error = statuses.error ?? types.error ?? list.error ?? (moveError === "" ? null : moveError);
 
   useEffect(() => { setMoves({}); }, [list.data]);
+
+  useEffect(() => {
+    if (pendingCreateGroup === null || statuses.data === undefined) return;
+    setCreatingFor(statuses.data[0]?.id ?? "");
+    setCreateGroup(pendingCreateGroup);
+    setPendingCreateGroup(null);
+    window.history.replaceState(null, "", paths.board(org.slug, project.productSlug, project.slug, boardId));
+  }, [pendingCreateGroup, statuses.data, org.slug, project.productSlug, project.slug, boardId]);
 
   useEffect(() => {
     window.addEventListener("focus", list.reload);
@@ -137,7 +151,7 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
         <Link to={paths.boardSettings(org.slug, project.productSlug, project.slug, boardId)} className={btnSecondary}>
           <SettingsIcon aria-hidden="true" className="size-4" />Board settings
         </Link>
-        {canWrite && <button className={btnPrimary} onClick={() => setCreatingFor(statuses.data?.[0]?.id ?? "")}>
+        {canWrite && <button className={btnPrimary} onClick={() => { setCreateGroup(""); setCreatingFor(statuses.data?.[0]?.id ?? ""); }}>
           <PlusIcon aria-hidden="true" className="size-4" />New ticket
         </button>}
       </div>} />
@@ -173,7 +187,7 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
                 type="button"
                 aria-label={`New ticket in ${status.name}`}
                 title={`New ticket in ${status.name}`}
-                onClick={() => setCreatingFor(status.id)}
+                onClick={() => { setCreateGroup(""); setCreatingFor(status.id); }}
                 className="grid size-6 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
                 <PlusIcon aria-hidden="true" className="size-4" />
               </button>}
@@ -206,9 +220,9 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
       runPath={(pipeline, run) => paths.pipelineRun(org.slug, project.productSlug, project.slug, pipeline, run)}
       menu={{ anchor: actionMenu.anchor, onClose: () => setActionMenu(null) }} reload={list.reload} />}
     {creatingFor !== null && <TicketFormModal files={files} org={org} project={project} api={api} boardId={boardId} statuses={statuses.data ?? []} types={types.data ?? []}
-      initialStatusId={creatingFor === "" ? undefined : creatingFor}
-      onClose={() => setCreatingFor(null)} onSaved={() => {
-        setCreatingFor(null);
+      initialStatusId={creatingFor === "" ? undefined : creatingFor} initialGroup={createGroup}
+      onClose={() => { setCreatingFor(null); setCreateGroup(""); }} onSaved={() => {
+        setCreatingFor(null); setCreateGroup("");
         list.reload();
         window.dispatchEvent(new Event("flowistry:boards-changed"));
       }} />}
@@ -616,10 +630,10 @@ function TicketLabels({ labels, pending, setPending, onChange, disabled, inline 
   </div>;
 }
 
-function TicketFormModal({ api, boardId, statuses, types, initialStatusId, onClose, onSaved, files, org, project }: {
+function TicketFormModal({ api, boardId, statuses, types, initialStatusId, initialGroup, onClose, onSaved, files, org, project }: {
   files: ProjectFiles; org: Organization; project: Project;
   api: Api; boardId: string; statuses: TicketStatus[]; types: TicketType[];
-  initialStatusId?: string | undefined; onClose: () => void; onSaved: () => void;
+  initialStatusId?: string | undefined; initialGroup?: string | undefined; onClose: () => void; onSaved: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -627,8 +641,16 @@ function TicketFormModal({ api, boardId, statuses, types, initialStatusId, onClo
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const settings = useResource(api.fieldSettings, [api]);
   const [draft, setDraft] = useState<Draft>({});
+  const [groupFilter, setGroupFilter] = useState(initialGroup ?? "");
   const fields = settings.data?.fields.filter(f => f.human && appliesTo(f, { boardId, typeId })
     && !["artifact", "artifacts"].includes(f.type)) ?? [];
+  const fieldGroups = settings.data?.groups ?? [];
+  const groupOf = (field: FieldDefinition) => field.group.trim() || DEFAULT_FIELD_GROUP;
+  const selectedGroupMeta = fieldGroups.find(group => group.name === groupFilter);
+  const selectedGroupName = selectedGroupMeta?.name ?? "";
+  const tabGroups = fieldGroups.filter(group =>
+    fields.some(field => groupOf(field) === group.name) || group.name === selectedGroupName);
+  const shownFields = selectedGroupName === "" ? fields : fields.filter(field => groupOf(field) === selectedGroupName);
   const [labels, setLabels] = useState<string[]>([]);
   const [labelDraft, setLabelDraft] = useState("");
   const [statusId, setStatusId] = useState(initialStatusId ?? statuses[0]?.id ?? "");
@@ -638,6 +660,21 @@ function TicketFormModal({ api, boardId, statuses, types, initialStatusId, onClo
   const canSave = !busy && !!title.trim() && description.length <= DESCRIPTION_LIMIT;
   async function save() {
     if (!canSave) return;
+    const missing = fields.find(field => {
+      if (!field.required) return false;
+      const raw = Object.hasOwn(draft, field.key)
+        ? draft[field.key]!
+        : field.defaultValue != null ? displayValue(field.defaultValue, field.type === "json") : "";
+      try { return !validFieldValue(field, parseFieldDraftRaw(field, raw)); }
+      catch { return true; }
+    });
+    if (missing) {
+      const missingGroup = groupOf(missing);
+      const hidden = selectedGroupName !== "" && missingGroup !== selectedGroupName;
+      if (hidden) setGroupFilter("");
+      setError(`${missing.label} is required${hidden ? ` (in ${missingGroup})` : ""}.`);
+      return;
+    }
     setBusy(true); setError("");
     const payload = {
       title, statusId,
@@ -681,7 +718,27 @@ function TicketFormModal({ api, boardId, statuses, types, initialStatusId, onClo
         {images.progress && <p role="status" className="text-xs">{images.progress}</p>}
       </div>
       {settings.error && <Alert variant="error">{settings.error}</Alert>}
-      <FieldInputs fields={fields} draft={draft} change={setDraft} />
+      {fields.length > 0 && (tabGroups.length > 1 || selectedGroupName !== "") && <div role="tablist" aria-label="Field groups"
+        className="flex flex-wrap items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-neutral-700 dark:bg-neutral-800/60">
+        <button type="button" role="tab" aria-selected={selectedGroupName === ""} onClick={() => setGroupFilter("")}
+          className={`cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            selectedGroupName === "" ? "bg-white text-slate-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100"
+              : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"}`}>
+          All fields
+        </button>
+        {tabGroups.map(group => <button key={group.id ?? group.name} type="button" role="tab" aria-selected={selectedGroupName === group.name}
+          onClick={() => setGroupFilter(group.name)}
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            selectedGroupName === group.name ? "bg-white text-slate-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100"
+              : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"}`}>
+          <StatusIcon name={group.icon} color={group.color} className="size-3.5 shrink-0" />{group.name}
+        </button>)}
+      </div>}
+      {fields.length > 0 && shownFields.length === 0 && selectedGroupName !== "" &&
+        <p className="text-sm text-slate-500 dark:text-neutral-400">
+          No fields in {selectedGroupName} yet{selectedGroupMeta?.description.trim() ? ` — ${selectedGroupMeta.description}` : "."}
+        </p>}
+      <FieldInputs fields={shownFields} draft={draft} change={setDraft} groups={fieldGroups} />
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;

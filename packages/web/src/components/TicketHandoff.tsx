@@ -7,6 +7,7 @@ import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
 import { Select } from "./Select.js";
+import { StatusIcon } from "./StatusIcon.js";
 import { FileIcon, HistoryIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
@@ -106,9 +107,15 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
     finally { setBusy(false); }
   }
   return <>
-    {orderedGroups.map(([name, fields]) => <section key={name} className={sidebar ? "min-w-0 text-sm" : card}>
-      <details open={!settings.groups.find(g => g.name === name)?.collapsed}>
-        <summary className="cursor-pointer break-words font-semibold">{name}</summary>
+    {orderedGroups.map(([name, fields]) => {
+      const meta = settings.groups.find(g => g.name === name);
+      return <section key={name} className={sidebar ? "min-w-0 text-sm" : card}>
+      <details open={!meta?.collapsed}>
+        <summary className="flex cursor-pointer items-center gap-2 break-words font-semibold">
+          <StatusIcon name={meta?.icon ?? "clipboard-check"} color={meta?.color ?? "slate"} className="size-4 shrink-0" />
+          <span>{name}</span>
+        </summary>
+        {meta?.description.trim() && <p className={`${muted} mt-1 whitespace-pre-line`}>{meta.description}</p>}
         <dl className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">{fields.map(f => {
           const v = ticket.fields?.[f.key];
           const isFile = f.type === "artifact" || f.type === "artifacts";
@@ -132,7 +139,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
           </div>;
         })}</dl>
       </details>
-    </section>)}
+    </section>;
+    })}
     {settings.dynamic && !sidebar && canWrite && !dirty && !history && <button className={action} onClick={() => {
       setCreating(true); setKey(""); setRaw(""); setRevision(ticket.fieldRevision ?? 0); setError("");
     }}><PlusIcon className="size-4" />Add dynamic field</button>}

@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { ticketStatusColors, ticketStatusIcons } from "./appearance.js";
 
+export const DEFAULT_FIELD_GROUP = "Custom fields";
 export const fieldTypes = ["text", "markdown", "number", "boolean", "date", "datetime", "enum", "multi",
   "json", "url", "user", "ticket", "repository", "branch", "artifact", "artifacts"] as const;
 export const fieldKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Use letters, digits and underscores, starting with a letter.")
@@ -17,13 +19,22 @@ export const fieldDefinition = z.object({
   defaultValue: z.json().optional(),
 });
 export type FieldDefinition = z.infer<typeof fieldDefinition>;
+/** Groups are first-class entities: fields reference them by name, edits keep their stable id. */
+export const fieldGroupDefinition = z.object({
+  id: z.uuid().optional(),
+  name: z.string().trim().min(1).max(60),
+  description: z.string().max(500).default(""),
+  icon: z.enum(ticketStatusIcons).default("clipboard-check"),
+  color: z.enum(ticketStatusColors).default("slate"),
+  sidebar: z.boolean().default(false),
+  collapsed: z.boolean().default(false),
+});
+export type FieldGroupDefinition = z.infer<typeof fieldGroupDefinition>;
 export const fieldSettings = z.object({
   revision: z.number().int().nonnegative().default(0),
   dynamic: z.boolean().default(false),
   keepVersions: z.number().int().min(0).max(1000).default(0),
-  groups: z.array(z.object({
-    name: z.string().trim().min(1).max(60), sidebar: z.boolean(), collapsed: z.boolean(),
-  })).max(150).default([]),
+  groups: z.array(fieldGroupDefinition).max(150).default([]),
   fields: z.array(fieldDefinition).max(150).default([]),
 });
 export type FieldSettings = z.infer<typeof fieldSettings>;

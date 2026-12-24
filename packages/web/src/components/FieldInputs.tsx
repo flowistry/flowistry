@@ -1,7 +1,9 @@
 import MarkdownField from "./MarkdownField.js";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
+import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldGroupDefinition,
+  type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
 import { useResource } from "../useResource.js";
+import { StatusIcon } from "./StatusIcon.js";
 import { Select, type SelectOption } from "./Select.js";
 import { inputCls, textareaCls } from "./ui.js";
 
@@ -166,10 +168,36 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   </div>;
 }
 
-export function FieldInputs({ fields, draft, change, values, artifacts = [] }: {
+export function FieldInputs({ fields, draft, change, values, artifacts = [], groups = [] }: {
   fields: FieldDefinition[]; draft: Draft; change: (draft: Draft) => void; values?: FieldValues; artifacts?: TicketArtifact[];
+  groups?: FieldGroupDefinition[];
 }) {
-  return fields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts}
-    value={draft[f.key] ?? displayValue(values ? values[f.key] : f.defaultValue, f.type === "json")}
-    change={raw => change({ ...draft, [f.key]: raw })} />);
+  if (fields.length === 0) return null;
+  const groupName = (field: FieldDefinition) => field.group.trim() || DEFAULT_FIELD_GROUP;
+  const names: string[] = [];
+  for (const group of groups) if (!names.includes(group.name)) names.push(group.name);
+  for (const field of fields) {
+    const name = groupName(field);
+    if (!names.includes(name)) names.push(name);
+  }
+  const ordered = names
+    .map(name => ({ name, meta: groups.find(group => group.name === name), fields: fields.filter(field => groupName(field) === name) }))
+    .filter(entry => entry.fields.length > 0);
+  return <div className="space-y-3">
+    {ordered.map(({ name, meta, fields: groupFields }) => <section key={name} aria-label={`Fields in ${name}`}
+      className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-neutral-800">
+      <header className="flex items-start gap-2">
+        {meta !== undefined && <StatusIcon name={meta.icon} color={meta.color} className="mt-0.5 size-4 shrink-0" />}
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold">{name}</h3>
+          {meta?.description.trim() && <p className="mt-0.5 text-xs text-slate-500 dark:text-neutral-400">{meta.description}</p>}
+        </div>
+      </header>
+      <div className="space-y-3">
+        {groupFields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts}
+          value={draft[f.key] ?? displayValue(values ? values[f.key] : f.defaultValue, f.type === "json")}
+          change={raw => change({ ...draft, [f.key]: raw })} />)}
+      </div>
+    </section>)}
+  </div>;
 }

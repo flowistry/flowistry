@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  appliesTo, fieldDefinition, fieldSettings, fieldSettingsMigrations, validFieldValue,
-  type FieldDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations, type FieldValues,
-  type FieldUsage, type TicketAuthor,
+  appliesTo, DEFAULT_FIELD_GROUP, fieldDefinition, fieldSettings, fieldSettingsMigrations, validFieldValue,
+  type FieldDefinition, type FieldGroupDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations,
+  type FieldValues, type FieldUsage, type TicketAuthor,
 } from "@flowistry/core";
 import { AuthError } from "../auth/service.js";
 import type { Db } from "../db/client.js";
@@ -19,7 +19,8 @@ type Query = Pick<Db, "execute">;
 
 export async function readSettings(q: Pick<Db, "select">, projectId: string) {
   const [row] = await q.select().from(ticketFieldSettings).where(eq(ticketFieldSettings.projectId, projectId));
-  return row?.settings ?? fieldSettings.parse({});
+  const parsed = row === undefined ? fieldSettings.parse({}) : fieldSettings.parse(row.settings);
+  return normalizeGroups(parsed, parsed.fields);
 }
 
 async function lockSettings(tx: Tx, projectId: string) {
@@ -28,22 +29,38 @@ async function lockSettings(tx: Tx, projectId: string) {
 }
 
 async function storeSettings(tx: Tx, projectId: string, input: FieldSettings) {
-  const settings = fieldSettings.parse({ ...input, revision: input.revision + 1 });
+  const parsed = fieldSettings.parse({ ...input, revision: input.revision + 1 });
+  const normalized = normalizeGroups(parsed, parsed.fields);
+  // Legacy rows (or groups created by a dynamic field) get a stable id on every write.
+  const groups = normalized.groups.map(group => group.id ? group : { ...group, id: randomUUID() });
+  const settings = fieldSettings.parse({ ...normalized, groups });
   await tx.insert(ticketFieldSettings).values({ projectId, settings })
     .onConflictDoUpdate({ target: ticketFieldSettings.projectId, set: { settings } });
   return settings;
 }
 
-const groupName = (field: FieldDefinition) => field.group.trim() || "Custom fields";
+const groupName = (field: FieldDefinition) => field.group.trim() || DEFAULT_FIELD_GROUP;
+const defaultGroup = (name: string): FieldGroupDefinition => ({
+  name, description: "", icon: "clipboard-check", color: "slate", sidebar: false, collapsed: false,
+});
 
-/** Keep group metadata in field order terms, pruning empty groups and seeding unnamed ones. */
+/** Groups are independent entities: keep empty groups, normalize field references and seed missing ones. */
 function normalizeGroups(settings: FieldSettings, fields: FieldDefinition[]): FieldSettings {
-  const names = new Set(fields.map(groupName));
-  const groups = settings.groups.filter(group => names.has(group.name));
-  for (const name of names) {
-    if (!groups.some(group => group.name === name)) groups.push({ name, sidebar: false, collapsed: false });
+  const nextFields = fields.map(field => {
+    const group = groupName(field);
+    return group === field.group ? field : { ...field, group };
+  });
+  const groups: FieldGroupDefinition[] = [];
+  for (const group of settings.groups) {
+    const name = group.name.trim();
+    if (!name || groups.some(item => item.name.toLowerCase() === name.toLowerCase())) continue;
+    groups.push({ ...group, name });
   }
-  return { ...settings, fields, groups };
+  for (const field of nextFields) {
+    if (!groups.some(group => group.name === field.group)) groups.push(defaultGroup(field.group));
+  }
+  if (groups.length === 0) groups.push(defaultGroup(DEFAULT_FIELD_GROUP));
+  return { ...settings, fields: nextFields, groups };
 }
 
 async function readOptionUsage(q: Query, projectId: string, key: string, type: "enum" | "multi") {
@@ -103,6 +120,34 @@ export async function saveSettings(
     const legacy = priorByKey.get(field.key);
     return { ...field, id: legacy?.id ?? randomUUID() };
   });
+
+  const priorGroups: FieldGroupDefinition[] = prior.groups.map(group => group.id ? group : { ...group, id: randomUUID() });
+  const priorGroupById = new Map(priorGroups.map(group => [group.id!, group]));
+  const priorGroupByName = new Map(priorGroups.map(group => [group.name.toLowerCase(), group]));
+  const nextGroups: FieldGroupDefinition[] = settings.groups.map(group => {
+    if (group.id) return { ...group };
+    const legacy = priorGroupByName.get(group.name.toLowerCase());
+    return { ...group, id: legacy?.id ?? randomUUID() };
+  });
+  if (new Set(nextGroups.map(group => group.id)).size !== nextGroups.length)
+    throw new AuthError(400, "Group ids must be unique.");
+  const groupNames = new Set<string>();
+  for (const group of nextGroups) {
+    const name = group.name.toLowerCase();
+    if (groupNames.has(name)) throw new AuthError(400, `Group “${group.name}” is defined more than once.`);
+    groupNames.add(name);
+  }
+  // A renamed group keeps its identity, so fields still pointing at the old name follow it.
+  const groupRenames = new Map<string, string>();
+  for (const group of nextGroups) {
+    const old = priorGroupById.get(group.id!);
+    if (old && old.name !== group.name) groupRenames.set(old.name, group.name);
+  }
+  for (const field of nextFields) {
+    const current = groupName(field);
+    const renamed = groupRenames.get(current) ?? current;
+    if (renamed !== field.group) field.group = renamed;
+  }
 
   if (new Set(nextFields.map(field => field.id)).size !== nextFields.length)
     throw new AuthError(400, "Field ids must be unique.");
@@ -277,7 +322,7 @@ export async function saveSettings(
     }
   }
 
-  return storeSettings(tx, projectId, normalizeGroups(settings, nextFields));
+  return storeSettings(tx, projectId, { ...settings, groups: nextGroups, fields: nextFields });
 }
 
 export function visibleFields(config: FieldSettings, ticket: Pick<TicketRow, "fields" | "typeId" | "boardId">) {

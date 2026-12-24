@@ -1,54 +1,49 @@
 import { useMemo, useState } from "react";
-import { fieldDefinition, fieldTypes, type FieldDefinition, type FieldSettings, type FieldSettingsMigrations, type FieldUsage,
-  type FlowistryClient } from "@flowistry/core";
+import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldTypes, type FieldDefinition, type FieldGroupDefinition,
+  type FieldSettings, type FieldSettingsMigrations, type FieldUsage, type FlowistryClient,
+  type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
+import { paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
+import Link from "./Link.js";
 import Modal from "./Modal.js";
 import { ArchiveIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
-import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading } from "./ui.js";
+import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
+import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
 
-type Props = { client: FlowistryClient; org: string; project: string; canWrite: boolean };
-type GroupMeta = FieldSettings["groups"][number];
+type Props = {
+  client: FlowistryClient; org: string; project: string; canWrite: boolean;
+  productSlug?: string; projectSlug?: string;
+};
+type GroupMeta = FieldGroupDefinition;
 const muted = "text-xs text-slate-500 dark:text-neutral-400";
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900";
-const DEFAULT_GROUP = "Custom fields";
+const DEFAULT_GROUP = DEFAULT_FIELD_GROUP;
+const iconButton = "inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900";
+const indigoIconButton = `${iconButton} text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-indigo-500 dark:text-indigo-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10`;
+const neutralIconButton = `${iconButton} text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-indigo-500 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300`;
+const dangerIconButton = `${iconButton} text-red-700 hover:border-red-300 hover:bg-red-50 focus-visible:outline-red-500 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10`;
 const fieldGroup = (field: FieldDefinition) => field.group.trim() || DEFAULT_GROUP;
 const sameField = (item: FieldDefinition, field: FieldDefinition) => field.id ? item.id === field.id : item.key === field.key;
+const sameGroup = (item: GroupMeta, group: GroupMeta) => group.id ? item.id === group.id : item.name === group.name;
+const defaultGroupMeta = (name: string): GroupMeta => ({
+  name, description: "", icon: "clipboard-check", color: "slate", sidebar: false, collapsed: false,
+});
 
-function orderedGroupNames(settings: FieldSettings, fields: FieldDefinition[]) {
-  const names: string[] = [];
-  for (const group of settings.groups) {
-    if (fields.some(field => fieldGroup(field) === group.name) && !names.includes(group.name)) names.push(group.name);
+function normalizeGroups(groups: GroupMeta[], fields: FieldDefinition[]) {
+  const next: GroupMeta[] = [];
+  for (const group of groups) {
+    const name = group.name.trim();
+    if (!name || next.some(item => item.name.toLowerCase() === name.toLowerCase())) continue;
+    next.push({ ...group, name });
   }
   for (const field of fields) {
     const name = fieldGroup(field);
-    if (!names.includes(name)) names.push(name);
+    if (!next.some(group => group.name === name)) next.push(defaultGroupMeta(name));
   }
-  return names;
-}
-
-function normalizeGroups(groups: GroupMeta[], fields: FieldDefinition[]) {
-  const names = new Set(fields.map(fieldGroup));
-  const next = groups.filter(group => names.has(group.name));
-  for (const name of names) if (!next.some(group => group.name === name)) next.push({ name, sidebar: false, collapsed: false });
+  if (next.length === 0) next.push(defaultGroupMeta(DEFAULT_GROUP));
   return next;
-}
-
-function groupedFields(settings: FieldSettings, fields: FieldDefinition[]) {
-  const names = orderedGroupNames(settings, fields);
-  return names.map(name => ({
-    name,
-    meta: settings.groups.find(group => group.name === name) ?? { name, sidebar: false, collapsed: false },
-    fields: fields.filter(field => fieldGroup(field) === name),
-  }));
-}
-
-function replaceGroupedFields(settings: FieldSettings, groupNames: string[], fieldsByGroup: Map<string, FieldDefinition[]>,
-  archivedFields: FieldDefinition[]) {
-  const fields = [...groupNames.flatMap(name => fieldsByGroup.get(name) ?? []), ...archivedFields];
-  const groups = groupNames.map(name => settings.groups.find(group => group.name === name) ?? { name, sidebar: false, collapsed: false });
-  return { ...settings, fields, groups: normalizeGroups(groups, fields) };
 }
 
 function moveField(settings: FieldSettings, draggedKey: string, targetGroup: string,
@@ -57,12 +52,11 @@ function moveField(settings: FieldSettings, draggedKey: string, targetGroup: str
   const archived = settings.fields.filter(field => field.archived);
   const dragged = active.find(field => field.key === draggedKey);
   if (!dragged) return settings;
-  const groupNames = orderedGroupNames(settings, active);
-  const fieldsByGroup = new Map(groupNames.map(name => [name, active.filter(field => fieldGroup(field) === name)]));
-  if (!fieldsByGroup.has(targetGroup)) fieldsByGroup.set(targetGroup, []);
-  const oldGroup = fieldGroup(dragged);
-  fieldsByGroup.set(oldGroup, (fieldsByGroup.get(oldGroup) ?? []).filter(field => field.key !== draggedKey));
-  const moved = { ...dragged, group: targetGroup === DEFAULT_GROUP ? "" : targetGroup };
+  const groupNames = normalizeGroups(settings.groups, active).map(group => group.name);
+  if (!groupNames.includes(targetGroup)) groupNames.push(targetGroup);
+  const fieldsByGroup = new Map(groupNames.map(name =>
+    [name, active.filter(field => fieldGroup(field) === name && field.key !== draggedKey)]));
+  const moved = { ...dragged, group: targetGroup };
   const targetFields = [...(fieldsByGroup.get(targetGroup) ?? [])];
   let index = targetFields.length;
   if (anchor) {
@@ -71,15 +65,13 @@ function moveField(settings: FieldSettings, draggedKey: string, targetGroup: str
   }
   targetFields.splice(index, 0, moved);
   fieldsByGroup.set(targetGroup, targetFields);
-  const nextNames = groupNames.filter(name => name !== oldGroup || (fieldsByGroup.get(oldGroup)?.length ?? 0) > 0);
-  if (!nextNames.includes(targetGroup)) nextNames.push(targetGroup);
-  return replaceGroupedFields(settings, nextNames, fieldsByGroup, archived);
+  const nextFields = [...groupNames.flatMap(name => fieldsByGroup.get(name) ?? []), ...archived];
+  return { ...settings, fields: nextFields, groups: normalizeGroups(settings.groups, nextFields) };
 }
 
 function reorderGroups(settings: FieldSettings, dragged: string, target: string): FieldSettings {
-  const active = settings.fields.filter(field => !field.archived);
-  const archived = settings.fields.filter(field => field.archived);
-  const names = orderedGroupNames(settings, active);
+  const groups = normalizeGroups(settings.groups, settings.fields);
+  const names = groups.map(group => group.name);
   const from = names.indexOf(dragged);
   const to = names.indexOf(target);
   if (from < 0 || to < 0 || from === to) return settings;
@@ -87,11 +79,18 @@ function reorderGroups(settings: FieldSettings, dragged: string, target: string)
   const [moved] = next.splice(from, 1);
   const targetIndex = next.indexOf(target);
   next.splice(targetIndex < 0 ? next.length : targetIndex, 0, moved!);
-  const fieldsByGroup = new Map(next.map(name => [name, active.filter(field => fieldGroup(field) === name)]));
-  return replaceGroupedFields(settings, next, fieldsByGroup, archived);
+  const active = settings.fields.filter(field => !field.archived);
+  const archived = settings.fields.filter(field => field.archived);
+  const nextGroups = next.map(name => groups.find(group => group.name === name)!);
+  const nextFields = [
+    ...next.flatMap(name => active.filter(field => fieldGroup(field) === name)),
+    ...active.filter(field => !next.includes(fieldGroup(field))),
+    ...archived,
+  ];
+  return { ...settings, groups: nextGroups, fields: nextFields };
 }
 
-export default function FieldSettingsPanel({ client, org, project, canWrite }: Props) {
+export default function FieldSettingsPanel({ client, org, project, canWrite, productSlug, projectSlug }: Props) {
   const api = useMemo(() => client.tickets(org, project), [client, org, project]);
   const config = useResource(api.fieldSettings, [api]);
   const usageResource = useResource(api.fieldUsage, [api]);
@@ -99,7 +98,8 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
   const [editing, setEditing] = useState<FieldDefinition | null>(null);
   const [deleting, setDeleting] = useState<FieldDefinition | null>(null);
   const [archiving, setArchiving] = useState<FieldDefinition | null>(null);
-  const [editingGroup, setEditingGroup] = useState<string | null>(null);
+  const [groupDialog, setGroupDialog] = useState<GroupMeta | "new" | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState<GroupMeta | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "archived">("all");
   const [drag, setDrag] = useState<{ kind: "field"; key: string } | { kind: "group"; name: string } | null>(null);
@@ -121,7 +121,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
         ...(migrations?.clearOptions && Object.keys(migrations.clearOptions).length > 0 ? { clearOptions: migrations.clearOptions } : {}),
       });
       setSaved(result);
-      setEditing(null); setDeleting(null); setArchiving(null); setEditingGroup(null);
+      setEditing(null); setDeleting(null); setArchiving(null); setGroupDialog(null); setDeletingGroup(null);
       setDrag(null); setOver(null);
       usageResource.reload();
     } catch (err) { setError(apiErrorMessage(err)); }
@@ -129,12 +129,19 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
   }
 
   const fields = settings.fields;
+  const groupList = normalizeGroups(settings.groups, fields);
   const needle = query.trim().toLowerCase();
-  const matches = (field: FieldDefinition) => !needle
+  const groupMatches = (group: GroupMeta) => !needle || `${group.name} ${group.description}`.toLowerCase().includes(needle);
+  const fieldMatches = (field: FieldDefinition) => !needle
     || `${field.label} ${field.key} ${field.description} ${field.type} ${fieldGroup(field)}`.toLowerCase().includes(needle);
-  const activeFields = fields.filter(field => !field.archived && matches(field));
-  const archivedFields = fields.filter(field => field.archived && matches(field));
-  const groups = groupedFields(settings, activeFields);
+  const activeFields = fields.filter(field => !field.archived);
+  const archivedFields = fields.filter(field => field.archived && fieldMatches(field));
+  const groups = groupList.map(group => {
+    const groupFields = activeFields.filter(field => fieldGroup(field) === group.name);
+    const groupHit = groupMatches(group);
+    const visibleFields = !needle || groupHit ? groupFields : groupFields.filter(fieldMatches);
+    return { group, fields: visibleFields, activeCount: groupFields.length, show: !needle || groupHit || visibleFields.length > 0 };
+  }).filter(entry => entry.show);
   const usageFor = (field: FieldDefinition) => usage?.tickets[field.key] ?? 0;
   const showActive = filter !== "archived";
   const showArchived = filter !== "active";
@@ -149,16 +156,30 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
   function remove(field: FieldDefinition) {
     void save({ ...settings!, fields: fields.filter(item => !sameField(item, field)) });
   }
+  function newTicketHref(group: GroupMeta) {
+    if (!productSlug || !projectSlug) return undefined;
+    const board = boards.data?.[0];
+    if (!board) return undefined;
+    return `${paths.board(org, productSlug, projectSlug, board.id)}?newTicket=1&group=${encodeURIComponent(group.name)}`;
+  }
 
   return <div className="max-w-5xl space-y-4 text-sm">
     <section className={card}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="text-lg font-semibold">Ticket fields</h2>
           <p className={muted}>Share structured values across tickets, pipelines and agents.</p></div>
-        {canWrite && <button className={btnPrimary} disabled={busy} onClick={() => edit(fieldDefinition.parse({ label: "New field", key: "new_field", type: "text" }))}>
-          <PlusIcon className="size-4" />Add field</button>}
+        {canWrite && <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btnSecondary} disabled={busy} onClick={() => { setGroupDialog("new"); setError(""); }}>
+            <PlusIcon className="size-4" />Add group
+          </button>
+          <button type="button" className={btnPrimary} disabled={busy || groupList.length === 0}
+            title={groupList.length === 0 ? "Add a group first" : undefined}
+            onClick={() => edit(fieldDefinition.parse({ label: "New field", key: "new_field", type: "text", group: groupList[0]?.name ?? DEFAULT_GROUP }))}>
+            <PlusIcon className="size-4" />Add field
+          </button>
+        </div>}
       </div>
-      {fields.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-2">
+      {(fields.length > 0 || groupList.length > 0) && <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1">
           <SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400 dark:text-neutral-500" />
           <input aria-label="Search ticket fields" className={`${inputCls} pl-8`} placeholder="Search fields, keys or groups…"
@@ -174,16 +195,18 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
           </button>)}
         </div>
       </div>}
-      {error !== "" && !editing && !deleting && !archiving && !editingGroup && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+      {error !== "" && !editing && !deleting && !archiving && !groupDialog && !deletingGroup && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
       {!fields.length && <p className="mt-5 rounded-lg border border-dashed border-slate-300 p-5 text-center text-slate-500 dark:border-neutral-700 dark:text-neutral-400">
-        No custom fields yet. Add a field such as Implementation plan or QA passed.</p>}
-      {fields.length > 0 && showActive && groups.length === 0 && filter !== "all" && <p className={`mt-5 ${muted}`}>No active fields match your search.</p>}
-      {fields.length > 0 && filter === "all" && groups.length === 0 && archivedFields.length === 0 && <p className={`mt-5 ${muted}`}>No fields match your search.</p>}
-      {fields.length > 0 && filter === "archived" && archivedFields.length === 0 && <p className={`mt-5 ${muted}`}>No archived fields match your search.</p>}
+        No custom fields yet. Add a group, then add a field such as Implementation plan or QA passed.</p>}
+      {showActive && groups.length === 0 && needle !== "" && (filter !== "all" || archivedFields.length === 0) &&
+        <p className={`mt-5 ${muted}`}>No fields or groups match your search.</p>}
+      {filter === "archived" && archivedFields.length === 0 && <p className={`mt-5 ${muted}`}>No archived fields match your search.</p>}
 
       {showActive && <div className="mt-4 space-y-3">
-        {groups.map(({ name, meta, fields: groupFields }) => {
-          return <section key={name}
+        {groups.map(({ group, fields: groupFields, activeCount }) => {
+          const name = group.name;
+          const href = newTicketHref(group);
+          return <section key={group.id ?? name}
           aria-label={`Group ${name}`}
           onDragOver={e => {
             if (!canWrite || busy) return;
@@ -204,22 +227,38 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
             over === `group:${name}` || over === `group-body:${name}`
               ? "border-indigo-400 bg-indigo-50/60 dark:border-indigo-500/70 dark:bg-indigo-500/10"
               : "border-slate-200 dark:border-neutral-800"}`}>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-start gap-2">
             {canWrite && <span draggable={!busy} title="Drag to reorder group" aria-label={`Drag group ${name}`}
               onDragStart={e => { e.stopPropagation(); setDrag({ kind: "group", name }); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); }}
               onDragEnd={() => { setDrag(null); setOver(null); }}
-              className="inline-flex cursor-grab items-center text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>}
-            <h3 className="font-semibold">{name}</h3>
-            <span className={muted}>{groupFields.length} field{groupFields.length === 1 ? "" : "s"}</span>
-            {meta.sidebar && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Sidebar</span>}
-            {meta.collapsed && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Collapsed</span>}
-            {canWrite && <div className="ml-auto flex items-center gap-1">
-              <button type="button" className={btnSecondary} aria-label={`Edit group ${name}`} onClick={() => { setEditingGroup(name); setError(""); }}>
-                <RenameIcon className="size-4" />Group
+              className="inline-flex cursor-grab items-center py-0.5 text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>}
+            <StatusIcon name={group.icon} color={group.color} className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold">{name}</h3>
+                <span className={muted}>{activeCount} field{activeCount === 1 ? "" : "s"}</span>
+                {group.sidebar && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Sidebar</span>}
+                {group.collapsed && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Collapsed</span>}
+              </div>
+              {group.description.trim() !== "" && <p className={`${muted} mt-0.5 whitespace-pre-line break-words`}>{group.description}</p>}
+            </div>
+            {canWrite && <div className="ml-auto flex shrink-0 items-center gap-1">
+              {href !== undefined && <Link to={href} className={indigoIconButton} aria-label={`New ticket in ${name}`} title="New ticket in this group">
+                <PlusIcon className="size-4" aria-hidden="true" />
+              </Link>}
+              <button type="button" className={neutralIconButton} aria-label={`Edit group ${name}`} title="Edit group" disabled={busy}
+                onClick={() => { setGroupDialog(group); setError(""); }}>
+                <RenameIcon className="size-4" aria-hidden="true" />
+              </button>
+              <button type="button" className={dangerIconButton} aria-label={`Delete group ${name}`} title="Delete group" disabled={busy}
+                onClick={() => { setDeletingGroup(group); setError(""); }}>
+                <TrashIcon className="size-4" aria-hidden="true" />
               </button>
             </div>}
           </div>
-          <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
+          {groupFields.length === 0
+            ? <p className={`${muted} mt-3`}>No fields in this group yet.</p>
+            : <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
             {groupFields.map(field => <li key={field.id ?? field.key}
               onDragOver={e => {
                 if (drag?.kind !== "field" || !canWrite || busy) return;
@@ -249,19 +288,17 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
                 {usageFor(field)} ticket{usageFor(field) === 1 ? "" : "s"}</span>}
               {canWrite && <div className="flex shrink-0 items-center gap-1">
                 <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
-                <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"
-                  aria-label={`Archive ${field.label}`} title="Archive field" disabled={busy}
+                <button type="button" className={neutralIconButton} aria-label={`Archive ${field.label}`} title="Archive field" disabled={busy}
                   onClick={() => { setError(""); setArchiving(field); }}>
                   <ArchiveIcon className="size-4" aria-hidden="true" />
                 </button>
-                <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10"
-                  aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
+                <button type="button" className={dangerIconButton} aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
                   onClick={() => { setError(""); setDeleting(field); }}>
                   <TrashIcon className="size-4" aria-hidden="true" />
                 </button>
               </div>}
             </li>)}
-          </ul>
+          </ul>}
         </section>;
         })}
       </div>}
@@ -280,13 +317,11 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
               <p className={`${muted} truncate`}><code>{field.key}</code> · {field.type} · {fieldGroup(field)}</p>
             </div>
             {canWrite && <div className="flex shrink-0 items-center gap-1">
-              <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"
-                aria-label={`Unarchive ${field.label}`} title="Unarchive field" disabled={busy} onClick={() => restoreField(field)}>
+              <button type="button" className={neutralIconButton} aria-label={`Unarchive ${field.label}`} title="Unarchive field" disabled={busy} onClick={() => restoreField(field)}>
                 <RefreshIcon className="size-4" aria-hidden="true" />
               </button>
               <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
-              <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10"
-                aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
+              <button type="button" className={dangerIconButton} aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
                 onClick={() => { setError(""); setDeleting(field); }}>
                 <TrashIcon className="size-4" aria-hidden="true" />
               </button>
@@ -313,8 +348,13 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
 
     {editing && <DefinitionDialog field={editing} settings={settings} usage={usage} boards={boards.data ?? []} api={api} busy={busy} error={error}
       close={() => { setEditing(null); setError(""); }} save={save} />}
-    {editingGroup && <GroupDialog name={editingGroup} settings={settings} busy={busy} error={error}
-      close={() => { setEditingGroup(null); setError(""); }} save={save} />}
+    {groupDialog !== null && <GroupDialog group={groupDialog === "new" ? undefined : groupDialog} settings={settings}
+      busy={busy} error={error} close={() => { if (!busy) { setGroupDialog(null); setError(""); } }} save={save} />}
+    {deletingGroup && <DeleteGroupDialog group={deletingGroup}
+      fieldCount={fields.filter(field => fieldGroup(field) === deletingGroup.name).length}
+      onlyGroup={groupList.length <= 1}
+      busy={busy} error={error} close={() => { if (!busy) { setDeletingGroup(null); setError(""); } }}
+      remove={() => { void save({ ...settings, groups: settings.groups.filter(group => !sameGroup(group, deletingGroup)) }); }} />}
     {archiving && <ArchiveFieldDialog field={archiving} usage={usage?.tickets[archiving.key] ?? 0}
       busy={busy} error={error} close={() => { if (!busy) { setArchiving(null); setError(""); } }}
       archive={() => archiveField(archiving)} />}
@@ -362,39 +402,80 @@ function DeleteFieldDialog({ field, usage, busy, error, close, remove }: {
   </Modal>;
 }
 
-function GroupDialog({ name: oldName, settings, busy, error, close, save }: {
-  name: string; settings: FieldSettings; busy: boolean; error: string; close: () => void;
+function DeleteGroupDialog({ group, fieldCount, onlyGroup, busy, error, close, remove }: {
+  group: GroupMeta; fieldCount: number; onlyGroup: boolean; busy: boolean; error: string; close: () => void; remove: () => void;
+}) {
+  const blocked = fieldCount > 0 || onlyGroup;
+  return <Modal title={`Delete group “${group.name}”?`} width="max-w-md" onClose={close}
+    description={fieldCount > 0 ? "This group still contains fields."
+      : onlyGroup ? "Keep at least one group."
+        : "The group is removed from Ticket fields. Fields and their values are not affected."}
+    footer={<>
+      <button type="button" className={btnSecondary} disabled={busy} onClick={close}>Keep group</button>
+      {!blocked && <button type="button" className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-red-600 px-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-500 disabled:cursor-default disabled:opacity-50"
+        disabled={busy} onClick={remove}>{busy ? "Deleting…" : "Delete group"}</button>}
+    </>}>
+    {fieldCount > 0 && <Alert variant="warning">Move or delete the {fieldCount} field{fieldCount === 1 ? "" : "s"} in this group first.</Alert>}
+    {onlyGroup && fieldCount === 0 && <Alert variant="warning">Ticket fields need at least one group. Create another group before deleting this one.</Alert>}
+    {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+  </Modal>;
+}
+
+function GroupDialog({ group, settings, busy, error, close, save }: {
+  group: GroupMeta | undefined; settings: FieldSettings; busy: boolean; error: string; close: () => void;
   save: (settings: FieldSettings, migrations?: Partial<FieldSettingsMigrations>) => Promise<void>;
 }) {
-  const meta = settings.groups.find(group => group.name === oldName) ?? { name: oldName, sidebar: false, collapsed: false };
-  const [name, setName] = useState(oldName);
-  const [sidebar, setSidebar] = useState(meta.sidebar);
-  const [collapsed, setCollapsed] = useState(meta.collapsed);
+  const existing = group !== undefined;
+  const [name, setName] = useState(group?.name ?? "");
+  const [description, setDescription] = useState(group?.description ?? "");
+  const [icon, setIcon] = useState<TicketStatusIcon>(group?.icon ?? "clipboard-check");
+  const [color, setColor] = useState<TicketStatusColor>(group?.color ?? "slate");
+  const [sidebar, setSidebar] = useState(group?.sidebar ?? false);
+  const [collapsed, setCollapsed] = useState(group?.collapsed ?? false);
   const [problem, setProblem] = useState("");
   function submit() {
     setProblem("");
     const trimmed = name.trim();
     if (!trimmed) { setProblem("Group name is required."); return; }
-    if (trimmed !== oldName && orderedGroupNames(settings, settings.fields).includes(trimmed)) {
+    if (settings.groups.some(item => (!group || !sameGroup(item, group)) && item.name.toLowerCase() === trimmed.toLowerCase())) {
       setProblem("A group with this name already exists."); return;
     }
-    const fields = settings.fields.map(field => fieldGroup(field) === oldName
-      ? { ...field, group: trimmed === DEFAULT_GROUP ? "" : trimmed } : field);
-    const hasMeta = settings.groups.some(group => group.name === oldName);
-    const groups = settings.groups.map(group => group.name === oldName ? { ...group, name: trimmed, sidebar, collapsed } : group);
-    if (!hasMeta) groups.push({ name: trimmed, sidebar, collapsed });
-    const deduped = groups.filter((group, index, all) => all.findIndex(item => item.name === group.name) === index);
-    void save({ ...settings, fields, groups: normalizeGroups(deduped, fields) });
+    const oldName = group?.name ?? "";
+    const fields = existing
+      ? settings.fields.map(field => fieldGroup(field) === oldName ? { ...field, group: trimmed } : field)
+      : settings.fields;
+    const groups = existing
+      ? settings.groups.map(item => sameGroup(item, group) ? { ...item, name: trimmed, description: description.trim(), icon, color, sidebar, collapsed } : item)
+      : [...settings.groups, { name: trimmed, description: description.trim(), icon, color, sidebar, collapsed }];
+    void save({ ...settings, fields, groups: normalizeGroups(groups, fields) });
   }
-  return <Modal title={`Edit group “${oldName}”`} width="max-w-md" onClose={() => { if (!busy) close(); }}
+  return <Modal title={existing ? `Edit group “${group.name}”` : "Add group"} width="max-w-lg" onClose={() => { if (!busy) close(); }}
     footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={close}>Cancel</button>
-      <button type="button" className={btnPrimary} disabled={busy || !name.trim()} onClick={submit}>{busy ? "Saving…" : "Save group"}</button></>}>
+      <button type="button" className={btnPrimary} disabled={busy || !name.trim()} onClick={submit}>{busy ? "Saving…" : existing ? "Save group" : "Create group"}</button></>}>
     <div className="space-y-3 text-sm">
       <label className="block">Group name<input autoFocus className={`${inputCls} mt-1`} maxLength={60} value={name}
         onChange={e => { setName(e.target.value); setProblem(""); }} /></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />Group in sidebar</label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />Group starts collapsed</label>
-      <p className={muted}>Renaming a group updates all fields in it. Field order inside the group is kept.</p>
+      <label className="block">Description<textarea rows={3} className={`${textareaCls} mt-1`} maxLength={500} placeholder="What belongs in this group?"
+        value={description} onChange={e => setDescription(e.target.value)} /></label>
+      <div className="flex flex-wrap items-end gap-3">
+        <span className="block">Icon & color
+          <span className="mt-1 block"><StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
+            onChange={({ icon: nextIcon, color: nextColor }) => {
+              if (nextIcon !== undefined) setIcon(nextIcon);
+              if (nextColor !== undefined) setColor(nextColor);
+            }} /></span></span>
+        <span className="flex items-center gap-2 pb-2 text-slate-600 dark:text-neutral-300">
+          <StatusIcon name={icon} color={color} className="size-4 shrink-0" />
+          <span className="font-medium">{name.trim() || "Group preview"}</span>
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-4">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />Group in sidebar</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />Group starts collapsed</label>
+      </div>
+      <p className={muted}>{existing
+        ? "Renaming a group updates all fields in it and keeps their order."
+        : "After creating the group, add fields to it or move existing ones."}</p>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}
     </div>
   </Modal>;
@@ -410,17 +491,18 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
 }) {
   const existing = field.id !== undefined ? settings.fields.some(item => item.id === field.id) : settings.fields.includes(field);
   const original = existing ? settings.fields.find(item => sameField(item, field)) ?? field : undefined;
-  const [f, set] = useState<FieldDefinition>(existing ? { ...field } : { ...field, key: "", label: "" });
+  const groupNames = settings.groups.length > 0 ? settings.groups.map(item => item.name) : [DEFAULT_GROUP];
+  const initialGroup = groupNames.includes(fieldGroup(field)) ? fieldGroup(field) : groupNames[0]!;
+  const [f, set] = useState<FieldDefinition>(existing
+    ? { ...field, group: initialGroup }
+    : { ...field, key: "", label: "", group: initialGroup });
   const [keyEdited, setKeyEdited] = useState(existing);
   const [optionRows, setOptionRows] = useState<OptionRow[]>(() =>
     f.options.map((value, index) => ({ rowId: `option-${index}-${value}`, value, original: existing ? value : undefined })));
   const [initial, setInitial] = useState(displayValue(f.defaultValue, f.type === "json"));
   const [problem, setProblem] = useState("");
-  const [groups, setGroups] = useState(settings.groups);
   const [clearRemoved, setClearRemoved] = useState(false);
   const [optionDrag, setOptionDrag] = useState<string | null>(null);
-  const groupName = f.group.trim() || DEFAULT_GROUP;
-  const group = groups.find(item => item.name === groupName) ?? { name: groupName, sidebar: false, collapsed: false };
   const types = useResource(() => f.boardId ? api.types(f.boardId) : Promise.resolve([]), [api, f.boardId]);
   const isChoice = f.type === "enum" || f.type === "multi";
   const typeEditable = !existing || field.dynamic === true;
@@ -435,11 +517,6 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
   function addOption() {
     setOptionRows(rows => [...rows, { rowId: `option-${Date.now()}-${Math.random().toString(36).slice(2)}`, value: "" }]);
   }
-  function updateGroup(patch: Partial<GroupMeta>) {
-    const next = { ...group, ...patch, name: groupName };
-    setGroups(current => current.some(item => item.name === groupName)
-      ? current.map(item => item.name === groupName ? next : item) : [...current, next]);
-  }
   function submit() {
     setProblem("");
     try {
@@ -453,14 +530,12 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         throw new Error("Rename removed choices to migrate values or confirm clearing saved values.");
       if (renamedUsed.some(item => item.to === "")) throw new Error("A renamed choice cannot be empty.");
       const promoted = existing && original !== undefined && original.type !== f.type;
-      const next = { ...f, group: f.group.trim(), options, ...(promoted ? { dynamic: false } : {}), defaultValue: undefined };
+      const group = groupNames.includes(f.group) ? f.group : groupNames[0]!;
+      const next = { ...f, group, options, ...(promoted ? { dynamic: false } : {}), defaultValue: undefined };
       const defaultValue = initial ? parseDraft([{ ...next, id: next.id } as FieldDefinition], { [f.key]: initial })[f.key] : undefined;
       if (!existing && settings.fields.some(item => item.key === f.key)) throw new Error("This field key is already taken.");
       const def = fieldDefinition.safeParse({ ...next, defaultValue });
       if (!def.success) throw new Error(def.error.issues[0]?.message);
-      const nextGroups = groups.some(item => item.name === groupName)
-        ? groups.map(item => item.name === groupName ? { ...item, name: groupName } : item)
-        : [...groups, group];
       const nextFields = existing
         ? settings.fields.map(item => sameField(item, field) ? def.data : item)
         : [...settings.fields, def.data];
@@ -472,7 +547,7 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
       }
       const clearOptions: Record<string, string[]> = {};
       if (isChoice && existing && removedUsed.length > 0 && clearRemoved) clearOptions[f.key] = removedOptions;
-      void save({ ...settings, groups: normalizeGroups(nextGroups, nextFields), fields: nextFields },
+      void save({ ...settings, fields: nextFields },
         { ...(Object.keys(optionRenames).length > 0 ? { optionRenames } : {}), ...(Object.keys(clearOptions).length > 0 ? { clearOptions } : {}) });
     } catch (err) { setProblem(err instanceof Error ? err.message : "Invalid field settings."); }
   }
@@ -551,18 +626,16 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
       </div>}
       <label className="block">Description<input className={`${inputCls} mt-1`} value={f.description} maxLength={500} onChange={e => set({ ...f, description: e.target.value })} /></label>
       {!["artifact", "artifacts"].includes(f.type) && <FieldInput label="Default for new tickets" field={{ ...f, options: isChoice ? optionRows.map(row => row.value.trim()).filter(Boolean) : [] }} value={initial} change={setInitial} />}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label>Group<select className={`${inputCls} mt-1`} value={f.group} onChange={e => set({ ...f, group: e.target.value })}>
+          {groupNames.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
         <label>Board<select className={`${inputCls} mt-1`} value={f.boardId ?? ""} onChange={e => set({ ...f, boardId: e.target.value || undefined, typeId: undefined })}>
           <option value="">All boards</option>{boards.map(board => <option key={board.id} value={board.id}>{board.name}</option>)}</select></label>
         <label>Ticket type<select className={`${inputCls} mt-1`} disabled={!f.boardId} value={f.typeId ?? ""} onChange={e => set({ ...f, typeId: e.target.value || undefined })}>
           <option value="">All types</option>{types.data?.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
       </div>
-      <label className="block">Group<input list="ticket-field-groups" placeholder={DEFAULT_GROUP} className={`${inputCls} mt-1`} value={f.group} onChange={e => set({ ...f, group: e.target.value })} /></label>
-      <datalist id="ticket-field-groups">{[...new Set([...settings.groups.map(item => item.name), ...settings.fields.map(item => fieldGroup(item))])].map(name => <option key={name} value={name} />)}</datalist>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(["sidebar", "collapsed"] as const).map(key => <label key={key} className="flex items-center gap-2">
-          <input type="checkbox" checked={group[key]} onChange={e => updateGroup({ [key]: e.target.checked })} />
-          {key === "sidebar" ? "Group in sidebar" : "Group starts collapsed"}</label>)}
+      <p className={muted}>Choose one of the existing groups. Create and edit groups from the Ticket fields page.</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
         {([["required", "Required"], ["card", "Show on cards"], ["human", "People can edit"], ["pipeline", "Pipelines can edit"],
           ["dynamic", "Dynamic field"]] as const).map(([key, text]) =>
           (key === "dynamic" ? field.dynamic : true) && <label key={key} className="flex items-center gap-2">
