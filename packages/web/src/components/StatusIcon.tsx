@@ -95,9 +95,12 @@ export function StatusIcon({ name, color, className = "size-4" }: {
   return <Icon aria-hidden="true" className={`${className} ${statusTextClass(color)}`} />;
 }
 
-const PICKER_WIDTH = 224;
+const PICKER_WIDTH = 272;
+const PICKER_HEIGHT = 404;
+const pickerSection = "rounded-lg border border-slate-200/80 bg-slate-50/70 p-2 dark:border-neutral-800 dark:bg-neutral-950/40";
+const pickerTitle = "text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400";
 
-/** Button opening a popover with the icon grid and a color swatch row. */
+/** Button opening a popover with separate icon and color sections. */
 export function StatusStylePicker({ name, color, disabled, label = "Choose column icon and color", onChange }: {
   name: TicketStatusIcon; color: TicketStatusColor; disabled: boolean; label?: string;
   onChange: (patch: { icon?: TicketStatusIcon; color?: TicketStatusColor }) => void;
@@ -114,10 +117,9 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     if (rect === undefined) return;
     const margin = 8;
     setQuery("");
-    const height = 292;
     const left = Math.max(margin, Math.min(rect.left, window.innerWidth - PICKER_WIDTH - margin));
-    const openUp = rect.bottom + 4 + height > window.innerHeight - margin &&
-      rect.top - 4 - height > margin;
+    const openUp = rect.bottom + 4 + PICKER_HEIGHT > window.innerHeight - margin &&
+      rect.top - 4 - PICKER_HEIGHT > margin;
     setPos(openUp
       ? { left, bottom: window.innerHeight - rect.top + 4 }
       : { left, top: rect.bottom + 4 });
@@ -153,29 +155,55 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     {open && pos !== null && createPortal(
       <div ref={popover}
         style={{ left: pos.left, ...(pos.top !== undefined ? { top: pos.top } : { bottom: pos.bottom }) }}
-        className="fixed z-[80] max-h-[80vh] w-56 overflow-auto rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-        <input className="mb-1 w-full rounded-md bg-slate-100 px-2 py-1.5 text-xs dark:bg-neutral-800" placeholder="Search icons"
-          aria-label="Search icons" value={query} onChange={e => setQuery(e.target.value)} />
-        <div className="grid grid-cols-6 gap-0.5">
-          {ticketStatusIcons.filter(n => n.includes(query.toLowerCase().trim().replaceAll(" ", "-"))).map(n => {
-            const Icon = STATUS_ICONS[n];
-            return <button key={n} type="button" aria-label={n.replace(/-/g, " ")} aria-pressed={n === name}
-              onClick={() => onChange({ icon: n })}
-              className={`grid size-8 cursor-pointer place-items-center rounded-md text-slate-600 hover:bg-slate-100 dark:text-neutral-300 dark:hover:bg-neutral-800 ${
-                n === name ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400" : ""}`}>
-              <Icon aria-hidden="true" className="size-4" />
-            </button>;
-          })}
-        </div>
-        <div className="mt-1.5 grid grid-cols-6 gap-0.5 border-t border-slate-100 pt-1.5 dark:border-neutral-800">
-          {ticketStatusColors.map(c => <button key={c} type="button"
-            aria-label={c} aria-pressed={c === color} title={c}
-            onClick={() => { onChange({ color: c }); setOpen(false); }}
-            className={`grid size-6 cursor-pointer place-items-center rounded-md hover:bg-slate-100 dark:hover:bg-neutral-800 ${
-              c === color ? "ring-2 ring-indigo-400" : ""}`}>
-            <span aria-hidden="true" className={`size-3 rounded-full ${SWATCH_BG[c]}`} />
-          </button>)}
-        </div>
+        className="fixed z-[80] max-h-[80vh] w-[17rem] overflow-auto rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl ring-1 ring-black/5 dark:border-neutral-700 dark:bg-neutral-900 dark:ring-white/5">
+        <section aria-label="Icon" className={pickerSection}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className={pickerTitle}>Icon</span>
+            <span className="truncate text-[11px] capitalize text-slate-500 dark:text-neutral-400">{name.replaceAll("-", " ")}</span>
+          </div>
+          <div className="relative mb-2">
+            <SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400 dark:text-neutral-500" />
+            <input className="h-8 w-full rounded-md border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-indigo-400"
+              placeholder="Search icons" aria-label="Search icons" value={query} onChange={e => setQuery(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-6 gap-1.5">
+            {ticketStatusIcons.filter(n => n.includes(query.toLowerCase().trim().replaceAll(" ", "-"))).map(n => {
+              const Icon = STATUS_ICONS[n];
+              return <button key={n} type="button" aria-label={n.replace(/-/g, " ")} aria-pressed={n === name} title={n.replaceAll("-", " ")}
+                onClick={() => onChange({ icon: n })}
+                className={`grid size-8 cursor-pointer place-items-center rounded-lg border transition-colors ${
+                  n === name
+                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200 hover:bg-indigo-600 hover:text-white dark:border-indigo-500 dark:bg-indigo-500 dark:ring-indigo-500/30 dark:hover:bg-indigo-500"
+                    : "border-transparent text-slate-600 hover:border-slate-300 hover:bg-white hover:text-slate-900 dark:text-neutral-300 dark:hover:border-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                }`}>
+                <Icon aria-hidden="true" className="size-4" />
+              </button>;
+            })}
+          </div>
+          {ticketStatusIcons.filter(n => n.includes(query.toLowerCase().trim().replaceAll(" ", "-"))).length === 0 &&
+            <p className="py-4 text-center text-xs text-slate-500 dark:text-neutral-400">No matching icons.</p>}
+        </section>
+        <section aria-label="Color" className={`mt-2 ${pickerSection}`}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className={pickerTitle}>Color</span>
+            <span className="inline-flex items-center gap-1.5 truncate text-[11px] capitalize text-slate-500 dark:text-neutral-400">
+              <span aria-hidden="true" className={`size-2.5 rounded-full ring-1 ring-black/10 dark:ring-white/15 ${SWATCH_BG[color]}`} />
+              {color}
+            </span>
+          </div>
+          <div className="grid grid-cols-6 gap-1.5">
+            {ticketStatusColors.map(c => <button key={c} type="button"
+              aria-label={`Color ${c}`} aria-pressed={c === color} title={c}
+              onClick={() => { onChange({ color: c }); setOpen(false); }}
+              className={`grid size-8 cursor-pointer place-items-center rounded-lg border transition-colors ${
+                c === color
+                  ? "border-indigo-400 bg-indigo-50 ring-2 ring-indigo-200 dark:border-indigo-500/60 dark:bg-indigo-500/15 dark:ring-indigo-500/25"
+                  : "border-transparent hover:border-slate-300 hover:bg-white dark:hover:border-neutral-700 dark:hover:bg-neutral-800"
+              }`}>
+              <span aria-hidden="true" className={`size-4 rounded-full shadow-sm ring-1 ring-black/10 dark:ring-white/15 ${SWATCH_BG[c]}`} />
+            </button>)}
+          </div>
+        </section>
       </div>,
       document.body,
     )}
