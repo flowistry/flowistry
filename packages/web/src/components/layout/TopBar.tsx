@@ -53,20 +53,20 @@ export default function TopBar({
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-12 items-center gap-1 bg-slate-900 dark:bg-neutral-900 pr-3 text-slate-200 shadow-md">
+    <header className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b border-slate-200 bg-white pr-3 text-slate-700 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:text-slate-200">
       <Link
         to={paths.orgs()}
-        className="flex items-center gap-2.5 rounded-md px-3 py-1.5 hover:bg-white/5"
+        className="flex items-center gap-2.5 rounded-md px-3 py-1.5 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:hover:bg-white/5"
         title="Flowistry — all organizations"
       >
-        <LogoIcon className="h-7 w-7 text-white" />
-        <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:block">
+        <LogoIcon className="h-7 w-7 text-slate-900 dark:text-white" />
+        <span className="hidden text-[15px] font-semibold tracking-tight text-slate-900 sm:block dark:text-white">
           Flowistry
         </span>
       </Link>
 
       {/* Organization switcher */}
-      <div className="relative ml-1 border-l border-white/10 pl-2">
+      <div className="relative ml-1 border-l border-slate-200 pl-2 dark:border-white/10">
         <button
           onClick={() => {
             setProjectSwitcherOpen(false);
@@ -74,7 +74,7 @@ export default function TopBar({
           }}
           aria-haspopup="menu"
           aria-expanded={switcherOpen}
-          className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm text-slate-200 transition-colors hover:bg-white/10"
+          className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:text-slate-200 dark:hover:bg-white/10"
         >
           <BuildingIcon className="h-4 w-4 text-slate-400" />
           <span className="sr-only sm:not-sr-only sm:max-w-40 sm:truncate">{currentOrg?.name ?? "Select organization"}</span>
@@ -131,7 +131,7 @@ export default function TopBar({
 
       {/* Project switcher — visible inside an organization */}
       {currentOrg !== null && (
-        <div className="relative border-l border-white/10 pl-2">
+        <div className="relative border-l border-slate-200 pl-2 dark:border-white/10">
           <button
             onClick={() => {
               setSwitcherOpen(false);
@@ -139,7 +139,7 @@ export default function TopBar({
             }}
             aria-haspopup="menu"
             aria-expanded={projectSwitcherOpen}
-            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm text-slate-200 transition-colors hover:bg-white/10"
+            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:text-slate-200 dark:hover:bg-white/10"
           >
             <FolderIcon className="h-4 w-4 text-slate-400" />
             <span className={`sr-only sm:not-sr-only sm:max-w-40 sm:truncate ${currentProject === null ? "text-slate-400" : ""}`}>
@@ -204,7 +204,7 @@ export default function TopBar({
           type="search"
           aria-label="Search (coming soon)"
           placeholder="Search tasks, repos, pipelines…"
-          className="h-8 w-full rounded-md border border-white/10 bg-white/10 pl-8 pr-3 text-sm text-slate-100 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-400/60 focus:bg-white/15"
+          className="h-8 w-full rounded-md border border-slate-200 bg-slate-100 pl-8 pr-3 text-sm text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white dark:border-white/10 dark:bg-white/10 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-indigo-400/60 dark:focus:bg-white/15"
         />
       </div>
 
@@ -213,15 +213,15 @@ export default function TopBar({
           onClick={toggleTheme}
           aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
         >
           {theme === "dark" ? <SunIcon className="h-[18px] w-[18px]" /> : <MoonIcon className="h-[18px] w-[18px]" />}
         </button>
         <Link
           to={paths.profile()}
           aria-current={profileActive ? "page" : undefined}
-          className={`flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-white/10 ${
-            profileActive ? "bg-white/10" : ""
+          className={`flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 dark:hover:bg-white/10 ${
+            profileActive ? "bg-slate-100 dark:bg-white/10" : ""
           }`}
           title="Profile"
         >
