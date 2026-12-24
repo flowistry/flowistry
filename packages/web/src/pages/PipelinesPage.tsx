@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dis
 import { createPortal } from "react-dom";
 import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
-  DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON,
+  DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON, reasoningEfforts, type ReasoningEffort,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
   BUILTIN_TEMPLATE_VARIABLES, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
   branchConditionsFor, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, fieldText, flowEdgeActive,
@@ -2626,6 +2626,7 @@ type NodePatch = {
   prompt?: DynamicText | undefined;
   systemPrompt?: DynamicText | undefined;
   temperature?: number | undefined;
+  reasoningEffort?: ReasoningEffort | undefined;
   timeoutSeconds?: number | undefined;
   fields?: TriggerField[] | undefined;
   jsonFields?: JsonField[] | undefined;
@@ -2836,6 +2837,9 @@ function nodeInputPlaceholder(node: GraphNode, port: string): string {
 }
 
 /** Double-click popup: edit the node's inputs, settings, triggers and run-field behaviour. */
+const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
+  none: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max",
+};
 const nodeFieldLabelCls = "flex items-baseline justify-between gap-2 text-[13px] font-medium text-slate-700 dark:text-neutral-200";
 const nodeFieldHintCls = "text-[11px] font-normal tabular-nums text-slate-400 dark:text-neutral-500";
 const nodeFieldHelpCls = "mt-1.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400";
@@ -2888,6 +2892,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [prompt, setPrompt] = useState<DynamicText | undefined>(node.prompt);
   const [systemPrompt, setSystemPrompt] = useState<DynamicText | undefined>(node.systemPrompt);
   const [temperature, setTemperature] = useState(node.temperature?.toString() ?? "");
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort | "">(node.reasoningEffort ?? "");
   const [timeoutSeconds, setTimeoutSeconds] = useState(node.timeoutSeconds?.toString() ?? "");
   const [httpMethod, setHttpMethod] = useState<HttpMethod>(node.method ?? "GET");
   const [httpFailOnError, setHttpFailOnError] = useState(node.failOnError !== false);
@@ -3419,6 +3424,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
       patch.systemPrompt = systemPrompt;
       const parsed = temperature.trim() === "" ? undefined : Number(temperature);
       patch.temperature = parsed !== undefined && Number.isFinite(parsed) ? Math.min(2, Math.max(0, parsed)) : undefined;
+      patch.reasoningEffort = reasoningEffort === "" ? undefined : reasoningEffort;
       const seconds = timeoutSeconds.trim() === "" ? undefined : Number(timeoutSeconds);
       patch.timeoutSeconds = seconds !== undefined && Number.isFinite(seconds)
         ? Math.min(MAX_LLM_TIMEOUT_SECONDS, Math.max(1, Math.round(seconds))) : undefined;
@@ -3978,11 +3984,20 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
             {selectedProvider !== undefined && unavailableModel && <p className="mt-3 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
               The saved model is unavailable on this provider. Choose a configured model.
             </p>}
-            <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <label className="block min-w-0">
                 <span className={nodeFieldLabelCls}>Temperature <span className={nodeFieldHintCls}>0–2</span></span>
                 <input className={`${inputCls} mt-1.5 tabular-nums`} type="number" min={0} max={2} step={0.1} value={temperature}
                   placeholder="Provider default" onChange={e => setTemperature(e.target.value)} />
+              </label>
+              <label className="block min-w-0">
+                <span className={nodeFieldLabelCls}>Reasoning <span className={nodeFieldHintCls}>effort</span></span>
+                <Select className="mt-1.5" label="Reasoning effort" value={reasoningEffort}
+                  onChange={value => setReasoningEffort(value as ReasoningEffort | "")}
+                  options={[
+                    { value: "", label: "Model default", caption: "Use the provider's default" },
+                    ...reasoningEfforts.map(effort => ({ value: effort, label: REASONING_EFFORT_LABELS[effort] })),
+                  ]} />
               </label>
               <label className="block min-w-0">
                 <span className={nodeFieldLabelCls}>Timeout <span className={nodeFieldHintCls}>per model call</span></span>
@@ -3993,6 +4008,9 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
                 </span>
               </label>
             </div>
+            <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400">
+              Reasoning selects the provider’s thinking effort; Off disables reasoning where the model supports toggling. Some reasoning models ignore Temperature.
+            </p>
           </section>
           {node.kind === "agent" && <>
             <section aria-labelledby={`agent-limits-title-${node.id}`}

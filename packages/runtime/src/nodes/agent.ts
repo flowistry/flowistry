@@ -168,6 +168,7 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
   const options = {
     agentNodeId: node.id,
     providerId: node.providerId, model: node.model, temperature: node.temperature,
+    reasoningEffort: node.reasoningEffort,
     timeoutMs: (node.timeoutSeconds ?? DEFAULT_STEP_TIMEOUT_SECONDS) * 1000,
   };
   const maxMessages = node.maxMessages ?? DEFAULT_AGENT_MESSAGE_LIMIT;

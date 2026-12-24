@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dynamicTextSchema } from "../dynamic.js";
-import { MAX_LLM_TIMEOUT_SECONDS } from "../settings.js";
+import { MAX_LLM_TIMEOUT_SECONDS, reasoningEfforts } from "../settings.js";
 import { jsonFieldSchema } from "./fields.js";
 import type { NodeDefinition, NodeView } from "./types.js";
 
@@ -42,6 +42,8 @@ export const llmNode = {
     prompt: dynamicTextSchema.optional(),
     systemPrompt: dynamicTextSchema.optional(),
     temperature: z.number().min(0).max(2).optional(),
+    /** How much the model should reason before answering; omitted uses the provider default. */
+    reasoningEffort: z.enum(reasoningEfforts).optional(),
     /** How long to wait for the provider, in whole seconds (default 30). */
     timeoutSeconds: z.number().int().min(1).max(MAX_LLM_TIMEOUT_SECONDS).optional(),
     /** Output mode switch: plain text, or structured fields (fields + json only). */

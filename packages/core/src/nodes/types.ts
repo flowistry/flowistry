@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { JsonField, PortType, TriggerFieldType } from "./fields.js";
 import type { MemoryRequirement } from "../memory.js";
 import type { ApprovalMode, ReviewItemConfig } from "../approvals.js";
+import type { ReasoningEffort } from "../settings.js";
 
 /** Field names a graph node may configure beyond the shared `id`/`kind`/`label`/position. @internal */
 export const keySchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
@@ -162,6 +163,7 @@ export interface NodeView {
   readonly systemPrompt?: unknown;
   readonly model?: string | undefined;
   readonly temperature?: number | undefined;
+  readonly reasoningEffort?: ReasoningEffort | undefined;
   readonly timeoutSeconds?: number | undefined;
   readonly events?: readonly string[] | undefined;
   readonly typeIds?: readonly string[] | undefined;

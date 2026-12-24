@@ -1,6 +1,6 @@
 import {
   apiBaseUrl,
-  type ChatMessage, type ChatReply, type CompletionReply, type LlmCallOptions, type LlmResponseFormat, type MemoryBundle, type MemoryRequirement, type OpenAiTool,
+  type ChatMessage, type ChatReply, type CompletionReply, type LlmCallOptions, type LlmResponseFormat, type MemoryBundle, type MemoryRequirement, type OpenAiTool, type ReasoningEffort,
   type RunSnapshot, type RunnerEvent, type RunnerFinishRequest, type RunnerFinishResponse,
   type RunnerHeartbeatRequest, type RunnerHeartbeatResponse, type RunnerMetricSample,
   type RunnerMergeBranch, type RunnerRepositoryDescriptor, type RunnerUpstreamPushRequest, type RunnerUpstreamPushResponse,
@@ -166,7 +166,8 @@ export class JobClient {
   }
 
   llmComplete(body: {
-    prompt: string; providerId?: string; model?: string; systemPrompt?: string; temperature?: number; timeoutMs?: number;
+    prompt: string; providerId?: string; model?: string; systemPrompt?: string; temperature?: number;
+    reasoningEffort?: ReasoningEffort; timeoutMs?: number;
     responseFormat?: LlmResponseFormat;
     conversationId?: string;
   }): Promise<CompletionReply> {
@@ -174,7 +175,8 @@ export class JobClient {
   }
 
   llmChat(body: {
-    messages: ChatMessage[]; tools?: readonly OpenAiTool[]; providerId?: string; model?: string; temperature?: number; timeoutMs?: number;
+    messages: ChatMessage[]; tools?: readonly OpenAiTool[]; providerId?: string; model?: string; temperature?: number;
+    reasoningEffort?: ReasoningEffort; timeoutMs?: number;
     agentNodeId?: string;
     responseFormat?: LlmResponseFormat;
     conversationId?: string;
@@ -198,6 +200,7 @@ export function createRemoteLlmClient(
         ...(opts.model !== undefined ? { model: opts.model } : {}),
         ...(opts.systemPrompt !== undefined ? { systemPrompt: opts.systemPrompt } : {}),
         ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+        ...(opts.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
         ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
         ...(opts.responseFormat !== undefined ? { responseFormat: opts.responseFormat } : {}),
       });
@@ -216,6 +219,7 @@ export function createRemoteLlmClient(
         ...(opts.responseFormat !== undefined ? { responseFormat: opts.responseFormat } : {}),
         ...(opts.model !== undefined ? { model: opts.model } : {}),
         ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
+        ...(opts.reasoningEffort !== undefined ? { reasoningEffort: opts.reasoningEffort } : {}),
         ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
       });
       cancellation.throwIfCancelled();

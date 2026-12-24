@@ -4,7 +4,7 @@ import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   assembleMemoryBundle, chatCompletionReply, chatMessages, DEFAULT_AGENT_MESSAGE_LIMIT, DEFAULT_LLM_TIMEOUT_MS, DEFAULT_RUNNER_LIMITS, MAX_LLM_TIMEOUT_SECONDS,
-  createTicketSchema, grants, isValidBranchName, memoryRequirementSchema, migrateGraph, REPOSITORY_DEFAULT_USERNAMES, RUNNER_LEASE_TTL_SECONDS,
+  createTicketSchema, grants, isValidBranchName, memoryRequirementSchema, migrateGraph, reasoningEfforts, REPOSITORY_DEFAULT_USERNAMES, RUNNER_LEASE_TTL_SECONDS,
   runnerArtifactSchema, runnerEventBatchSchema, runnerFinishSchema, runnerHeartbeatSchema, runnerMetricsBatchSchema,
   runnerRunRefPrefix, runnerUpstreamPushRequestSchema, ticketCommentBodySchema, ticketEditFields, ticketLabelsSchema, tokenUsageSchema, z,
   type ChatContentPart, type ChatMessage, type MemoryBundle, type NodeResult, type RepositoryProvider, type RunnerFinishResponse,
@@ -266,6 +266,7 @@ const llmCompleteSchema = z.object({
   model: z.string().max(100).optional(),
   systemPrompt: z.string().max(200_000).optional(),
   temperature: z.number().min(0).max(2).optional(),
+  reasoningEffort: z.enum(reasoningEfforts).optional(),
   timeoutMs: z.number().int().min(100).max(MAX_LLM_TIMEOUT_SECONDS * 1_000).optional(),
   responseFormat: llmResponseFormatSchema.optional(),
 });
@@ -279,6 +280,7 @@ const llmChatSchema = z.object({
   conversationId: z.uuid().optional(),
   model: z.string().max(100).optional(),
   temperature: z.number().min(0).max(2).optional(),
+  reasoningEffort: z.enum(reasoningEfforts).optional(),
   timeoutMs: z.number().int().min(100).max(MAX_LLM_TIMEOUT_SECONDS * 1_000).optional(),
 });
 
@@ -919,6 +921,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.systemPrompt !== undefined ? { systemPrompt: input.systemPrompt } : {}),
         ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+        ...(input.reasoningEffort !== undefined ? { reasoningEffort: input.reasoningEffort } : {}),
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
         fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id),
@@ -946,6 +949,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         preserveReasoning: cfg.kind === "opencode-go" && model?.startsWith("deepseek-") === true,
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+        ...(input.reasoningEffort !== undefined ? { reasoningEffort: input.reasoningEffort } : {}),
         ...(input.tools !== undefined ? { tools: input.tools } : {}),
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,

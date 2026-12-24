@@ -5,7 +5,7 @@ import type { NodeContext, Ports } from "./types.js";
 export async function llm({ node, inputs, llm: call, trace }: NodeContext): Promise<Ports> {
   const structured = structuredOutput(node);
   const options: LlmCallOptions = {
-    providerId: node.providerId, model: node.model, temperature: node.temperature,
+    providerId: node.providerId, model: node.model, temperature: node.temperature, reasoningEffort: node.reasoningEffort,
     timeoutMs: node.timeoutSeconds === undefined ? undefined : node.timeoutSeconds * 1000,
     systemPrompt: structured
       ? [inputs.systemPrompt?.trim(), structured.instructions].filter(Boolean).join("\n\n")

@@ -17,6 +17,7 @@ import {
 } from "./loops.js";
 import { structuredFieldsProblem } from "./structured.js";
 import { PIPELINE_TOOL_PRESETS_LIMIT, pipelineToolPresetSchema, type PipelineToolPreset } from "./pipeline-tools.js";
+import type { ReasoningEffort } from "./settings.js";
 
 export function isTicketTrigger(kind: string): kind is TicketTrigger {
   return isApprovalTrigger(kind) || ticketTriggers.some(event => event === kind);
@@ -74,6 +75,7 @@ export interface GraphNode {
   prompt?: DynamicText | undefined;
   systemPrompt?: DynamicText | undefined;
   temperature?: number | undefined;
+  reasoningEffort?: ReasoningEffort | undefined;
   timeoutSeconds?: number | undefined;
   fields?: TriggerField[] | undefined;
   jsonFields?: JsonField[] | undefined;

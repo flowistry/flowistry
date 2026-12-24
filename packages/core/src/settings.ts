@@ -78,12 +78,18 @@ export type LlmResponseFormat =
   | "json"
   | { type: "json_schema"; name: string; strict: boolean; schema: Record<string, unknown> };
 
+/** Provider-neutral reasoning effort choices sent as OpenAI's `reasoning_effort`. */
+export const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type ReasoningEffort = (typeof reasoningEfforts)[number];
+
 /** Per-node selection and request options. Omitting providerId uses the default preset. */
 export interface LlmCallOptions {
   providerId?: string | undefined;
   model?: string | undefined;
   systemPrompt?: string | undefined;
   temperature?: number | undefined;
+  /** How much the model should reason before answering; omitted uses the provider's default. */
+  reasoningEffort?: ReasoningEffort | undefined;
   /** How long to wait for the provider; a node sets this through `timeoutSeconds`. */
   timeoutMs?: number | undefined;
   /** Ask an OpenAI-compatible provider for JSON output (`response_format`). */
@@ -192,6 +198,7 @@ export async function chatMessages(
         body: JSON.stringify({
           model,
           ...(opts.temperature !== undefined && { temperature: opts.temperature }),
+          ...(opts.reasoningEffort !== undefined && { reasoning_effort: opts.reasoningEffort }),
           messages: providerMessages,
           ...(opts.tools !== undefined && opts.tools.length > 0 && { tools: opts.tools, tool_choice: "auto" }),
           ...(payload !== undefined && { response_format: payload }),

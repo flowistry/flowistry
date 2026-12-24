@@ -97,7 +97,7 @@ function layoutFor(context: SidebarContext): { groups: NavGroup[]; footer: NavIt
     case "org":
       return {
         groups: [{
-          key: "organization", label: "Organization",
+          key: "workspace", label: "Workspace",
           items: [
             { key: "overview", label: "Overview", to: paths.org(context.org.slug), icon: HomeIcon },
             { key: "projects", label: "Products", to: paths.org(context.org.slug, "projects"), icon: PackageIcon },
@@ -494,12 +494,6 @@ export default function Sidebar({ context, active, boards = [], activeBoardId, u
             <p className="mt-2 truncate text-sm font-semibold text-slate-900 dark:text-neutral-100">{context.userName}</p>
           </div>
         )}
-        {context.kind === "global" && !rail && (
-          <p className="hidden px-4 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-500 md:block dark:text-neutral-400">
-            Workspace
-          </p>
-        )}
-
         <nav className={`mt-3 flex flex-col gap-4 ${rail ? "px-1.5" : "px-1.5 md:px-2"}`} aria-label="Primary">
           {groups.map(renderGroup)}
         </nav>
