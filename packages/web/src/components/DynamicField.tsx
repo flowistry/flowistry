@@ -171,7 +171,7 @@ export function DynamicField({
         style={controlStyle} maxLength={8000} value={text} placeholder={placeholder}
         onScroll={e => syncScroll(e.currentTarget)}
         onChange={e => handleChange(e.target.value)} />;
-  const field = multiline && !code && markdown && !expression
+  const field = multiline && !code && markdown
     ? <div onFocus={onFocusField}><MarkdownEditor label={label} body={text} placeholder={placeholder}
         limit={8000} addImage={addImage} resolve={resolve} onChange={handleChange} /></div>
     : expression

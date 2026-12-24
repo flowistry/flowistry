@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldDisplayColor, fieldDisplayIcon, fieldTypes, type FieldDefinition,
   type FieldGroupDefinition, type FieldSettings, type FieldSettingsMigrations, type FieldUsage, type FlowistryClient,
   type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
-import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
@@ -19,7 +18,6 @@ import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
 
 type Props = {
   client: FlowistryClient; org: string; project: string; canWrite: boolean;
-  productSlug?: string; projectSlug?: string;
 };
 type GroupMeta = FieldGroupDefinition;
 const muted = "text-xs text-slate-500 dark:text-neutral-400";
@@ -147,7 +145,7 @@ function reorderGroups(settings: FieldSettings, dragged: string, target: string,
   return { ...settings, groups: nextGroups, fields: nextFields };
 }
 
-export default function FieldSettingsPanel({ client, org, project, canWrite, productSlug, projectSlug }: Props) {
+export default function FieldSettingsPanel({ client, org, project, canWrite }: Props) {
   const api = useMemo(() => client.tickets(org, project), [client, org, project]);
   const config = useResource(api.fieldSettings, [api]);
   const usageResource = useResource(api.fieldUsage, [api]);
@@ -259,6 +257,10 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
   const showArchived = filter !== "active";
 
   function edit(field: FieldDefinition) { setEditing(field); setError(""); }
+  function newField(group?: string) {
+    edit(fieldDefinition.parse({ label: "New field", key: "new_field", type: "text",
+      group: group ?? groupList[0]?.name ?? DEFAULT_GROUP }));
+  }
   function archiveField(field: FieldDefinition) {
     void save({ ...settings!, fields: fields.map(item => sameField(item, field) ? { ...item, archived: true } : item) });
   }
@@ -267,12 +269,6 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
   }
   function remove(field: FieldDefinition) {
     void save({ ...settings!, fields: fields.filter(item => !sameField(item, field)) });
-  }
-  function newTicketHref(group: GroupMeta) {
-    if (!productSlug || !projectSlug) return undefined;
-    const board = boards.data?.[0];
-    if (!board) return undefined;
-    return `${paths.board(org, productSlug, projectSlug, board.id)}?newTicket=1&group=${encodeURIComponent(group.name)}`;
   }
   function startDrag(event: ReactPointerEvent, item: DragItem) {
     if (!canWrite || busy || event.button !== 0) return;
@@ -306,12 +302,12 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
           <p className={muted}>Share structured values across tickets, pipelines and agents.</p></div>
         {canWrite && <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={btnSecondary} disabled={busy} onClick={() => { setGroupDialog("new"); setError(""); }}>
-            <PlusIcon className="size-4" />Add group
+            <PlusIcon className="size-4" />New group
           </button>
           <button type="button" className={btnPrimary} disabled={busy || groupList.length === 0}
             title={groupList.length === 0 ? "Add a group first" : undefined}
-            onClick={() => edit(fieldDefinition.parse({ label: "New field", key: "new_field", type: "text", group: groupList[0]?.name ?? DEFAULT_GROUP }))}>
-            <PlusIcon className="size-4" />Add field
+            onClick={() => newField()}>
+            <PlusIcon className="size-4" />New field
           </button>
         </div>}
       </div>
@@ -341,7 +337,6 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
       {showActive && <div className="mt-4 space-y-3">
         {groups.map(({ group, fields: groupFields, activeCount }) => {
           const name = group.name;
-          const href = newTicketHref(group);
           const draggingGroup = drag?.kind === "group" && drag.name === name;
           const groupSlot = drop?.kind === "group-slot" && drop.name === name ? drop : null;
           const groupEnd = drop?.kind === "group-end" && drop.group === name;
@@ -363,7 +358,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
               <GripIcon className="size-4" aria-hidden="true" />
             </button> : undefined}
             actions={canWrite ? <RowActions label={`Group actions for ${name}`} disabled={busy} actions={[
-              ...(href !== undefined ? [{ label: "New ticket", icon: PlusIcon, run: () => navigate(href) }] : []),
+              { label: "New field", icon: PlusIcon, run: () => newField(name) },
               { label: "Edit group", icon: RenameIcon, run: () => { setGroupDialog(group); setError(""); } },
               { label: "Delete group", icon: TrashIcon, danger: true, run: () => { setDeletingGroup(group); setError(""); } },
             ]} /> : undefined}
@@ -577,7 +572,7 @@ function GroupDialog({ group, settings, busy, error, close, save }: {
       : [...settings.groups, { name: trimmed, description: description.trim(), icon, color, sidebar, collapsed }];
     void save({ ...settings, fields, groups: normalizeGroups(groups, fields) });
   }
-  return <Modal title={existing ? `Edit group “${group.name}”` : "Add group"} width="max-w-lg" onClose={() => { if (!busy) close(); }}
+  return <Modal title={existing ? `Edit group “${group.name}”` : "New group"} width="max-w-lg" onClose={() => { if (!busy) close(); }}
     footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={close}>Cancel</button>
       <button type="button" className={btnPrimary} disabled={busy || !name.trim()} onClick={submit}>{busy ? "Saving…" : existing ? "Save group" : "Create group"}</button></>}>
     <div className="space-y-3 text-sm">
@@ -770,7 +765,7 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         { ...(Object.keys(optionRenames).length > 0 ? { optionRenames } : {}), ...(Object.keys(clearOptions).length > 0 ? { clearOptions } : {}) });
     } catch (err) { setProblem(err instanceof Error ? err.message : "Invalid field settings."); }
   }
-  return <Modal title={existing ? "Edit ticket field" : "Add ticket field"} width="max-w-2xl" onClose={() => { if (!busy) close(); }}
+  return <Modal title={existing ? "Edit ticket field" : "New ticket field"} width="max-w-2xl" onClose={() => { if (!busy) close(); }}
     footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={close}>Cancel</button>
       <button type="button" className={btnPrimary} disabled={busy || !f.label.trim() || !f.key} onClick={submit}>{busy ? "Saving…" : "Save field"}</button></>}>
     <div className="space-y-3 text-sm">
