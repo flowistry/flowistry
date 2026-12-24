@@ -27,7 +27,7 @@ import {
 } from "@flowistry/core";
 import { paths, navigate, type PipelineTab, type RunTab } from "../router.js";
 import { useResource } from "../useResource.js";
-import { uploadProjectImage } from "../projectImage.js";
+import { cleanupRemovedProjectImages, uploadProjectImage } from "../projectImage.js";
 import Link from "../components/Link.js";
 import Alert from "../components/Alert.js";
 import Checkbox from "../components/Checkbox.js";
@@ -42,6 +42,7 @@ import { PackedJson } from "../components/JsonTree.js";
 import RunResourceCharts from "../components/RunResourceCharts.js";
 import { NodeTokenUsage, RunTokenUsage, TokenSummary } from "../components/RunTokenUsage.js";
 import { DynamicField, NodeInputs, NodePreview, type NodeInputEntry, type NodeInputGroup } from "../components/DynamicField.js";
+import { useDescriptionImages } from "../components/useDescriptionImages.js";
 import { AgentToolsModal, AgentToolsSummary } from "../components/AgentTools.js";
 import { NODE_ICONS } from "../components/NodePicker.js";
 import { iconFor } from "../components/iconMap.js";
@@ -2239,6 +2240,8 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
 }) {
   const runsPath = paths.pipelineRuns(org.slug, project.productSlug, project.slug, initial.id);
   const [saved, setSaved] = useState(initial);
+  const filesApi = useMemo(() => client.files(org.slug, project.id), [client, org.slug, project.id]);
+  const images = useDescriptionImages(filesApi, org, project);
   const [name, setName] = useState(initial.name);
   const [renameStart, setRenameStart] = useState<string | null>(null);
   const [graphState, dispatchGraph] = useReducer(graphHistoryReducer, initial.graph, seedGraphHistory);
@@ -2299,7 +2302,10 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
   async function save(): Promise<boolean> {
     setError(""); setBusy(true);
     try {
-      const next = await api.update(saved.id, { name, graph, revision: saved.revision });
+      const uploadedGraph = JSON.parse(await images.upload(JSON.stringify(graph))) as Graph;
+      const next = await api.update(saved.id, { name, graph: uploadedGraph, revision: saved.revision });
+      await cleanupRemovedProjectImages(filesApi, [JSON.stringify(saved.graph)], [JSON.stringify(next.graph)]);
+      images.clear();
       setSaved(next); setName(next.name); dispatchGraph({ type: "reset", graph: next.graph });
       onSaved?.(next);
       return true;
@@ -2411,7 +2417,7 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
       {error !== "" && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
     </Modal>}
     {editingNode !== null && <NodeEditorModal
-      node={editingNode} actionResources={{ client, org: org.slug, project: project.id }}
+      node={editingNode} actionResources={{ client, org: org.slug, project: project.id }} images={images}
       pipelines={api} pipelineId={saved.id}
       initialEditingTool={editingNodeTool ?? undefined}
       boardApi={boardApi}
@@ -2703,8 +2709,8 @@ const nodeFieldLabelCls = "flex items-baseline justify-between gap-2 text-[13px]
 const nodeFieldHintCls = "text-[11px] font-normal tabular-nums text-slate-400 dark:text-neutral-500";
 const nodeFieldHelpCls = "mt-1.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400";
 
-function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initialEditingTool, boardApi, boards, preview, upstream, dockerBuilds, pipelineTools, library, repositories, repositoriesLoading, repositoriesError, loops, llmProviders, llmProvidersError, onClose, onSave }: {
-  actionResources: ActionResources; pipelines: Api; pipelineId: string;
+function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId, initialEditingTool, boardApi, boards, preview, upstream, dockerBuilds, pipelineTools, library, repositories, repositoriesLoading, repositoriesError, loops, llmProviders, llmProvidersError, onClose, onSave }: {
+  actionResources: ActionResources; images: ReturnType<typeof useDescriptionImages>; pipelines: Api; pipelineId: string;
   node: GraphNode; initialEditingTool?: string | undefined;
   boardApi: ReturnType<FlowistryClient["tickets"]>; boards: Board[];
   llmProviders: LlmProviderCatalog | undefined; llmProvidersError: string | null;
@@ -3469,6 +3475,7 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               code={port === "reviewCollection"}
               markdown={port === "description" || (node.kind === "ticket.comment" && port === "body")
                 || (node.kind === "fields.set" && selectedField?.type === "markdown" && port === "fieldValue")}
+              addImage={images.stage} resolve={images.resolve}
               multiline={port === "description" || (node.kind === "ticket.comment" && port === "body")
                 || (node.kind === "fields.set" && selectedField?.type === "markdown" && port === "fieldValue")
                 || (node.kind === "approval.request" && ["reviewCollection", "revisedValue", "suggestion"].includes(port))
@@ -3703,10 +3710,12 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
             : node.kind === "ticket.deleted" ? "This event runs after deletion, so there is no ticket left to lock."
             : "Lock ticket edits and approval decisions while this event’s run is queued or running."} />}
         {modelNode && <>
-          <DynamicField label="System prompt" value={systemPrompt} onChange={setSystemPrompt} multiline rows={3}
+          <DynamicField label="System prompt" value={systemPrompt} onChange={setSystemPrompt} multiline markdown
+            addImage={images.stage} resolve={images.resolve}
             placeholder="You are Flowistry, a step inside a software-production pipeline. Answer concisely." library={library}
             onInsert={fn => { inserters.current.systemPrompt = fn; }} onFocusField={() => setActiveKey("systemPrompt")} />
-          <DynamicField label="Prompt" value={prompt} onChange={setPrompt} multiline rows={6} expressionByDefault
+          <DynamicField label="Prompt" value={prompt} onChange={setPrompt} multiline markdown
+            addImage={images.stage} resolve={images.resolve}
             placeholder={"Write acceptance criteria for {{ $title }}."} library={library}
             onInsert={fn => { inserters.current.prompt = fn; }} onFocusField={() => setActiveKey("prompt")} />
           <section aria-labelledby={`llm-output-title-${node.id}`}

@@ -14,8 +14,8 @@ interface DraftImage {
 /**
  * Keep pasted files in the tab until save. Draft references have the same length as
  * persisted URLs, so inserting an image cannot silently exceed the limit on save.
- * Existing files can be shared by other tickets, approvals and runs. Removing a link
- * never deletes the underlying project file.
+ * Existing files can be shared by other tickets, approvals and runs; removed links are
+ * cleaned up after save only when no other saved content still references the file.
  */
 export function useDescriptionImages(files: ProjectFiles, org: Organization, project: Project) {
   const [images] = useState(() => new Map<string, DraftImage>());

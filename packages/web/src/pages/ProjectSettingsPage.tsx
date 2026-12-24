@@ -16,6 +16,7 @@ import FieldSettingsPanel from "../components/FieldSettingsPanel.js";
 import { ReferenceProvider } from "../components/FieldInputs.js";
 import { ExpressionIcon } from "../components/icons.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
+import { cleanupRemovedProjectImages } from "../projectImage.js";
 
 
 
@@ -87,6 +88,7 @@ function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClie
       const body = await images.upload(description);
       if (body.length > 2000) throw new Error("Description exceeds 2,000 characters.");
       await client.updateProject(org.slug, project.slug, { name: name.trim(), description: body });
+      await cleanupRemovedProjectImages(files, [p.description], [body]);
       images.clear();
       resource.reload();
     }

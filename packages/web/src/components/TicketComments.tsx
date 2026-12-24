@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FlowistryClient, TicketComment } from "@flowistry/core";
+import type { FlowistryClient, Organization, Project, TicketComment } from "@flowistry/core";
 import type { ProjectFiles } from "../projectImage.js";
 import Alert from "./Alert.js";
 import Link from "./Link.js";
@@ -13,6 +13,8 @@ import { apiErrorMessage, btnDangerSolid, btnSecondary, formatRelative } from ".
 interface Props {
   api: ReturnType<FlowistryClient["tickets"]>;
   files: ProjectFiles;
+  org: Organization;
+  project: Project;
   ticketNumber: number;
   canWrite: boolean;
   currentUserId: string;
@@ -22,7 +24,7 @@ interface Props {
   runPath: (pipeline: string, run: string) => string;
 }
 
-export default function TicketComments({ api, files, ticketNumber, canWrite, currentUserId, comments, error, reload, runPath }: Props) {
+export default function TicketComments({ api, files, org, project, ticketNumber, canWrite, currentUserId, comments, error, reload, runPath }: Props) {
   const [action, setAction] = useState<{ id: string; type: "edit" | "delete" } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -74,7 +76,7 @@ export default function TicketComments({ api, files, ticketNumber, canWrite, cur
           </div>
           <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2">
             {editing
-              ? <CommentEditor files={files} initial={comment.body} onCancel={() => setAction(null)} onSave={async body => {
+              ? <CommentEditor files={files} org={org} project={project} initial={comment.body} onCancel={() => setAction(null)} onSave={async body => {
                   await api.updateComment(ticketNumber, comment.id, body);
                   setAction(null);
                   reload();
@@ -98,7 +100,7 @@ export default function TicketComments({ api, files, ticketNumber, canWrite, cur
       })}
     </ul>}
     {canWrite
-      ? <CommentEditor files={files} onSave={async body => { await api.addComment(ticketNumber, body); reload(); }} />
+      ? <CommentEditor files={files} org={org} project={project} onSave={async body => { await api.addComment(ticketNumber, body); reload(); }} />
       : <p className="mt-3 text-xs text-slate-500 dark:text-neutral-400">You need project write permission to add a comment.</p>}
   </section>;
 }

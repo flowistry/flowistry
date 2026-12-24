@@ -4,8 +4,9 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Image } from "@tiptap/extension-image";
 import { Paragraph } from "@tiptap/extension-paragraph";
-import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
-import { DESCRIPTION_LIMIT, type ImageSource } from "./useDescriptionImages.js";
+import type { Organization, Project } from "@flowistry/core";
+import { cleanupRemovedProjectImages, isProjectImage, type ProjectFiles } from "../projectImage.js";
+import { DESCRIPTION_LIMIT, useDescriptionImages, type ImageSource } from "./useDescriptionImages.js";
 import Alert from "./Alert.js";
 import CommentBody, { needsSource } from "./CommentBody.js";
 import { BoldIcon, CodeBlockIcon, CodeIcon, HeadingIcon, EyeIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
@@ -14,6 +15,8 @@ import { apiErrorMessage, btnPrimary, btnSecondary, inputCls } from "./ui.js";
 
 interface Props {
   files: ProjectFiles;
+  org: Organization;
+  project: Project;
   initial?: string;
   onCancel?: () => void;
   onSave: (body: string) => Promise<void>;
@@ -23,11 +26,12 @@ const LIMIT = 30000;
 const toolbar = "flex flex-wrap items-center gap-0.5 border-b border-slate-200 bg-slate-50/80 px-2 py-1 text-slate-600 dark:border-neutral-800 dark:bg-white/[0.025] dark:text-neutral-300";
 const tool = "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors hover:bg-slate-200/80 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-700 disabled:cursor-default disabled:opacity-50 dark:hover:bg-white/10 dark:aria-pressed:bg-indigo-500/20 dark:aria-pressed:text-indigo-200";
 
-export default function CommentEditor({ files, initial = "", onCancel, onSave }: Props) {
+export default function CommentEditor({ files, org, project, initial = "", onCancel, onSave }: Props) {
   const [body, setBody] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  const images = useDescriptionImages(files, org, project);
   const label = onCancel ? "Edit comment" : "Add a comment";
   const disabled = busy || body.trim() === "" || body.length > LIMIT || body.trim() === initial;
 
@@ -36,17 +40,21 @@ export default function CommentEditor({ files, initial = "", onCancel, onSave }:
     setBusy(true);
     setError("");
     try {
-      await onSave(body.trim());
+      const savedBody = await images.upload(body.trim());
+      await onSave(savedBody);
+      await cleanupRemovedProjectImages(files, [initial], [savedBody]);
+      images.clear();
       setBody("");
       setVersion(value => value + 1);
     } catch (err) { setError(apiErrorMessage(err)); }
     finally { setBusy(false); }
   }
   return <MarkdownEditor key={version} label={label} body={body} onChange={setBody} busy={busy} limit={LIMIT}
-    autoFocus={!!onCancel} addImage={async file => (await uploadProjectImage(files, file)).url}
+    autoFocus={!!onCancel} addImage={images.stage} resolve={images.resolve}
     onSubmit={submit} hint={onCancel ? "save" : "post"}>
     {error && <Alert variant="error">{error}</Alert>}
-    {onCancel && <button type="button" className={btnSecondary} disabled={busy} onClick={onCancel}>Cancel</button>}
+    {images.progress && <span role="status" className="text-xs text-slate-500 dark:text-neutral-400">{images.progress}</span>}
+    {onCancel && <button type="button" className={btnSecondary} disabled={busy} onClick={() => { images.clear(); onCancel(); }}>Cancel</button>}
     <button type="button" className={btnPrimary} disabled={disabled} onClick={() => void submit()}>
       {!onCancel && <SendIcon aria-hidden="true" className="size-3.5" />}
       {onCancel ? (busy ? "Saving…" : "Save") : (busy ? "Posting…" : "Post comment")}
@@ -147,7 +155,7 @@ interface MarkdownProps {
   body: string;
   onChange: (value: string) => void;
   addImage?: ((file: File) => string | Promise<string>) | undefined;
-  resolve?: ImageSource;
+  resolve?: ImageSource | undefined;
   busy: boolean;
   autoFocus?: boolean | undefined;
   limit?: number | undefined;

@@ -118,10 +118,18 @@ type ProviderCallOptions = LlmCallOptions & {
   preserveReasoning?: boolean;
 };
 
+/** One part of a multimodal chat message in the OpenAI-compatible shape providers accept. */
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
+/** Plain text or a text+image parts array. */
+export type ChatContent = string | ChatContentPart[];
+
 /** One message in a chat exchange, in the shape providers accept. */
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
-  content: string;
+  content: ChatContent;
   /** Set on a `tool` message: which call it answers. */
   tool_call_id?: string;
   /** Set on an assistant message that asked to call tools. */
@@ -249,7 +257,7 @@ export const DEFAULT_SYSTEM_PROMPT =
  * and the settings test use. An unknown requested model falls back to the first configured one.
  */
 export async function chatCompletionReply(
-  cfg: LlmSecrets, prompt: string, opts: ProviderCallOptions = {}
+  cfg: LlmSecrets, prompt: ChatContent, opts: ProviderCallOptions = {}
 ): Promise<CompletionReply> {
   const system = opts.systemPrompt?.trim() !== "" && opts.systemPrompt !== undefined
     ? opts.systemPrompt : DEFAULT_SYSTEM_PROMPT;

@@ -6,7 +6,7 @@ export interface MarkdownEditorProps {
   body: string;
   onChange: (value: string) => void;
   addImage?: ((file: File) => string | Promise<string>) | undefined;
-  resolve?: ImageSource;
+  resolve?: ImageSource | undefined;
   busy?: boolean | undefined;
   autoFocus?: boolean | undefined;
   limit?: number | undefined;

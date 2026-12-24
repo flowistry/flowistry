@@ -1,4 +1,5 @@
 import MarkdownEditor from "./MarkdownEditor.js";
+import type { ImageSource } from "./useDescriptionImages.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   checkTemplate, dynamicField, fieldText, hasSlots, isTemplate, parseTemplate, previewTemplate,
@@ -62,6 +63,10 @@ interface Props {
   multiline?: boolean;
   /** Render a rich Markdown editor for Markdown-formatted content (defaults to a plain text editor). */
   markdown?: boolean;
+  /** Upload/paste a Markdown image. Without this the Markdown editor stays text-only. */
+  addImage?: ((file: File) => string | Promise<string>) | undefined;
+  /** Resolves a Markdown image URL to a preview source (for staged uploads). */
+  resolve?: ImageSource | undefined;
   /** Commands and structured data keep a plain code editor. */
   code?: boolean;
   rows?: number;
@@ -89,7 +94,7 @@ interface Props {
  * reach outside the run, which is why there is no fetch or database call to configure here.
  */
 export function DynamicField({
-  label, value, onChange, multiline = false, markdown = false, code = false, rows = 4, placeholder, library, onInsert, onFocusField,
+  label, value, onChange, multiline = false, markdown = false, addImage, resolve, code = false, rows = 4, placeholder, library, onInsert, onFocusField,
   expressionByDefault = false, hideLabel = false, hideModeSwitch = false,
 }: Props) {
   const text = fieldText(value);
@@ -168,7 +173,7 @@ export function DynamicField({
         onChange={e => handleChange(e.target.value)} />;
   const field = multiline && !code && markdown && !expression
     ? <div onFocus={onFocusField}><MarkdownEditor label={label} body={text} placeholder={placeholder}
-        limit={8000} onChange={handleChange} /></div>
+        limit={8000} addImage={addImage} resolve={resolve} onChange={handleChange} /></div>
     : expression
     ? <div className="relative">
         {fieldControl}

@@ -7,7 +7,7 @@ import {
   createTicketSchema, grants, isValidBranchName, memoryRequirementSchema, migrateGraph, REPOSITORY_DEFAULT_USERNAMES, RUNNER_LEASE_TTL_SECONDS,
   runnerArtifactSchema, runnerEventBatchSchema, runnerFinishSchema, runnerHeartbeatSchema, runnerMetricsBatchSchema,
   runnerRunRefPrefix, runnerUpstreamPushRequestSchema, ticketCommentBodySchema, ticketEditFields, ticketLabelsSchema, tokenUsageSchema, z,
-  type ChatMessage, type MemoryBundle, type NodeResult, type RepositoryProvider, type RunnerFinishResponse,
+  type ChatContentPart, type ChatMessage, type MemoryBundle, type NodeResult, type RepositoryProvider, type RunnerFinishResponse,
   type RunnerHeartbeatResponse, type RunnerMergeBranch, type RunnerRepositoryDescriptor, type RunnerUpstreamPushResponse, type RunSnapshot,
   type TicketComment, type TicketEditField, type WorkspaceSummary,
 } from "@flowistry/core";
@@ -23,7 +23,7 @@ import { createTicket } from "../tickets/create.js";
 import { childResults, startChildren } from "./children.js";
 import type { Db } from "../db/client.js";
 import {
-  agentManagers, boards, memoryEntries, pipelineRuns, pipelines, projects, repositories,
+  agentManagers, boards, files, memoryEntries, pipelineRuns, pipelines, projects, repositories,
   runArtifacts, runMetricSamples, ticketComments, ticketStatuses, ticketTypes, tickets,
   type TicketCommentRow,
 } from "../db/schema/index.js";
@@ -172,6 +172,69 @@ function toTicketComment(row: TicketCommentRow): TicketComment {
 function llmAgentError(err: unknown): Error {
   const message = err instanceof Error && err.message.trim() !== "" ? err.message : "LLM request failed.";
   return new AuthError(/timed out/i.test(message) ? 504 : 502, message);
+}
+
+/** Project image URLs embedded in Markdown or rendered template text. */
+function projectImageFileIds(text: string): string[] {
+  const ids: string[] = [];
+  const re = /\/api\/orgs\/[^/\s)"'<>]+\/projects\/[^/\s)"'<>]+\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi;
+  for (const match of text.matchAll(re)) {
+    const id = match[1]!.toLowerCase();
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** Converts project image URLs in a message into OpenAI-style image parts loaded from the project files. */
+async function messageWithImages(
+  db: Db, projectId: string, text: string, cache: Map<string, ChatContentPart>, extraIds: readonly string[] = [],
+): Promise<string | ChatContentPart[]> {
+  const ids = [...projectImageFileIds(text)];
+  for (const id of extraIds) if (!ids.includes(id)) ids.push(id);
+  if (ids.length === 0) return text;
+  const parts: ChatContentPart[] = text === "" ? [] : [{ type: "text", text }];
+  for (const id of ids) {
+    let part = cache.get(id);
+    if (part === undefined) {
+      const [row] = await db.select({ contentType: files.contentType, data: files.data }).from(files)
+        .where(and(eq(files.id, id), eq(files.projectId, projectId))).limit(1);
+      if (row === undefined) throw new AuthError(400, `Image ${id} was not found in this project.`);
+      part = { type: "image_url", image_url: { url: `data:${row.contentType};base64,${row.data}` } };
+      cache.set(id, part);
+    }
+    parts.push(part);
+  }
+  return parts;
+}
+
+async function chatMessagesWithImages(
+  db: Db, projectId: string, raw: z.infer<typeof chatMessageSchema>[],
+): Promise<ChatMessage[]> {
+  const cache = new Map<string, ChatContentPart>();
+  const systemImageIds: string[] = [];
+  for (const message of raw) {
+    if (message.role !== "system") continue;
+    for (const id of projectImageFileIds(message.content))
+      if (!systemImageIds.includes(id)) systemImageIds.push(id);
+  }
+  let attachedSystemImages = false;
+  const messages: ChatMessage[] = [];
+  for (const message of raw) {
+    const content = message.role === "user"
+      ? await messageWithImages(db, projectId, message.content, cache, attachedSystemImages ? [] : systemImageIds)
+      : message.content;
+    if (message.role === "user") attachedSystemImages = true;
+    messages.push({
+      role: message.role,
+      content,
+      ...(message.reasoning_content !== undefined ? { reasoning_content: message.reasoning_content } : {}),
+      ...(message.tool_call_id !== undefined ? { tool_call_id: message.tool_call_id } : {}),
+      ...(message.tool_calls !== undefined ? { tool_calls: message.tool_calls } : {}),
+    });
+  }
+  if (!attachedSystemImages && systemImageIds.length > 0)
+    throw new AuthError(400, "Images in the system prompt need a user message to attach to.");
+  return messages;
 }
 
 const chatMessageSchema = z.object({
@@ -846,11 +909,13 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
   });
 
   app.post(`${base}/llm/complete`, async (req) => {
-    const { run } = requireRun(req);
+    const { run, project } = requireRun(req);
     const input = llmCompleteSchema.parse(req.body);
     const cfg = await llmProviders.resolve(input.providerId, input.model);
+    const systemImageIds = input.systemPrompt === undefined ? [] : projectImageFileIds(input.systemPrompt);
+    const content = await messageWithImages(db, project.id, input.prompt, new Map(), systemImageIds);
     try {
-      return await chatCompletionReply(cfg, input.prompt, {
+      return await chatCompletionReply(cfg, content, {
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.systemPrompt !== undefined ? { systemPrompt: input.systemPrompt } : {}),
         ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
@@ -862,7 +927,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
   });
 
   app.post(`${base}/llm/chat`, async (req) => {
-    const { run } = requireRun(req);
+    const { run, project } = requireRun(req);
     const input = llmChatSchema.parse(req.body);
     const agent = input.agentNodeId === undefined ? undefined
       : run.graph.nodes.find(node => node.id === input.agentNodeId && node.kind === "agent");
@@ -874,9 +939,10 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
       throw new AuthError(400, "Agent conversation has " + input.messages.length + " messages. Max messages is " + maxMessages + ".");
     }
     const cfg = await llmProviders.resolve(input.providerId, input.model);
+    const messages = await chatMessagesWithImages(db, project.id, input.messages);
     try {
       const model = input.model ?? cfg.models[0];
-      return await chatMessages(cfg, input.messages as ChatMessage[], {
+      return await chatMessages(cfg, messages, {
         preserveReasoning: cfg.kind === "opencode-go" && model?.startsWith("deepseek-") === true,
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),

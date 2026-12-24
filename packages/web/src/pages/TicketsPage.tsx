@@ -13,7 +13,7 @@ import { useResource } from "../useResource.js";
 import CommentBody from "../components/CommentBody.js";
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
-import type { ProjectFiles } from "../projectImage.js";
+import { cleanupRemovedProjectImages, type ProjectFiles } from "../projectImage.js";
 import Link from "../components/Link.js";
 import Alert from "../components/Alert.js";
 import PageHeader from "../components/PageHeader.js";
@@ -177,7 +177,7 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
           className={`flex w-72 shrink-0 flex-col rounded-xl border transition-colors ${
             droppable && over === status.id
               ? "border-indigo-400 bg-indigo-50 dark:border-indigo-500/60 dark:bg-indigo-500/10"
-              : "border-slate-200 bg-slate-100/60 dark:border-neutral-800 dark:bg-neutral-900/60"}`}>
+              : "border-slate-300/80 bg-slate-200/45 shadow-xs dark:border-neutral-800 dark:bg-neutral-900/60 dark:shadow-none"}`}>
           <header className="flex items-center gap-2 px-4 py-3">
             <StatusIcon name={status.icon} color={status.color} />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">{status.name}</h2>
@@ -386,6 +386,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
   const disabled = busy || !editable;
   const canSave = dirty && !disabled && !!current.title.trim() && current.description.length <= DESCRIPTION_LIMIT;
   const creator = t.createdByName?.trim() || (t.createdBy === currentUserId ? "You" : "Unknown user");
+  const previousDescription = t.description;
   async function save() {
     if (!canSave) return;
     setBusy(true); setError("");
@@ -397,6 +398,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
           ...patch, ...(changedFields.length || patch.typeId ? { fields: custom, expectedRevision: current.fieldRevision } : {}),
         });
         ticket.setData(saved);
+        await cleanupRemovedProjectImages(files, [previousDescription], [saved.description]);
       } else {
         const saved = await api.setFields(ticketNumber, { values: custom, expectedRevision: current.fieldRevision });
         ticket.setData({ ...current, ...saved });
@@ -500,7 +502,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
           runState={activeRun ? "running" : summary?.runs[0]?.id}
           reload={handoff.reload} runPath={handoff.runPath} artifacts={handoff.artifacts} artifactBase={artifactBase} />
         <Suspense fallback={<Loading label="Loading comments…" />}>
-          <TicketComments api={api} files={files} ticketNumber={ticketNumber} canWrite={canWrite} currentUserId={currentUserId}
+          <TicketComments api={api} files={files} org={org} project={project} ticketNumber={ticketNumber} canWrite={canWrite} currentUserId={currentUserId}
             comments={comments.data} error={comments.error} reload={comments.reload}
             runPath={(id, run) => paths.pipelineRun(org.slug, project.productSlug, project.slug, id, run)} />
         </Suspense>

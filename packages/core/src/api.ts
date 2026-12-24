@@ -445,6 +445,8 @@ export class FlowistryClient {
     const base = `/orgs/${encodeURIComponent(org)}/projects/${encodeURIComponent(project)}/files`;
     return {
       upload: (input: { name: string; contentType: string; data: string }) => this.request<ProjectFile>("POST", base, input),
+      /** Remove a project image once no Markdown content references it anymore. */
+      remove: (id: string) => this.request<{ status: "ok"; deleted?: boolean }>("DELETE", `${base}/${encodeURIComponent(id)}`),
     };
   }
 
