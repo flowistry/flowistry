@@ -5,6 +5,8 @@ export const fieldTypes = ["text", "markdown", "number", "boolean", "date", "dat
 export const fieldKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Use letters, digits and underscores, starting with a letter.")
   .refine(key => !(key in Object.prototype), "Reserved field key.");
 export const fieldDefinition = z.object({
+  /** Stable identity across key/type/value edits; assigned by the server for new fields. */
+  id: z.uuid().optional(),
   key: fieldKey, label: z.string().trim().min(1).max(80), type: z.enum(fieldTypes),
   description: z.string().max(500).default(""), group: z.string().trim().max(60).default(""),
   options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
@@ -25,6 +27,22 @@ export const fieldSettings = z.object({
   fields: z.array(fieldDefinition).max(150).default([]),
 });
 export type FieldSettings = z.infer<typeof fieldSettings>;
+export const fieldSettingsMigrations = z.object({
+  /** Old choice value -> new choice value, per field key; values are migrated on all tickets. */
+  optionRenames: z.record(fieldKey, z.record(z.string(), z.string())).default({}),
+  /** Removed choice values explicitly confirmed for clearing, per field key. */
+  clearOptions: z.record(fieldKey, z.array(z.string())).default({}),
+});
+export type FieldSettingsMigrations = z.infer<typeof fieldSettingsMigrations>;
+export const fieldSettingsSave = fieldSettings.extend({
+  optionRenames: z.record(fieldKey, z.record(z.string(), z.string())).optional(),
+  clearOptions: z.record(fieldKey, z.array(z.string())).optional(),
+});
+export type FieldSettingsSave = z.input<typeof fieldSettingsSave>;
+export interface FieldUsage {
+  tickets: Record<string, number>;
+  options: Record<string, Record<string, number>>;
+}
 export const fieldValues = z.record(fieldKey, z.json());
 export type FieldValues = z.infer<typeof fieldValues>;
 export function appliesTo(field: FieldDefinition, ticket: { boardId: string; typeId: string }) {

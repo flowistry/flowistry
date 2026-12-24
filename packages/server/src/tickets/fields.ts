@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  appliesTo, fieldDefinition, fieldSettings, validFieldValue, type FieldPatch, type FieldSettings,
-  type FieldValues, type TicketAuthor,
+  appliesTo, fieldDefinition, fieldSettings, fieldSettingsMigrations, validFieldValue,
+  type FieldDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations, type FieldValues,
+  type FieldUsage, type TicketAuthor,
 } from "@flowistry/core";
 import { AuthError } from "../auth/service.js";
 import type { Db } from "../db/client.js";
@@ -13,6 +15,7 @@ import {
 import { onTicketEvent } from "../pipelines/dispatch.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Query = Pick<Db, "execute">;
 
 export async function readSettings(q: Pick<Db, "select">, projectId: string) {
   const [row] = await q.select().from(ticketFieldSettings).where(eq(ticketFieldSettings.projectId, projectId));
@@ -31,39 +34,250 @@ async function storeSettings(tx: Tx, projectId: string, input: FieldSettings) {
   return settings;
 }
 
-export async function saveSettings(tx: Tx, projectId: string, settings: FieldSettings) {
+const groupName = (field: FieldDefinition) => field.group.trim() || "Custom fields";
+
+/** Keep group metadata in field order terms, pruning empty groups and seeding unnamed ones. */
+function normalizeGroups(settings: FieldSettings, fields: FieldDefinition[]): FieldSettings {
+  const names = new Set(fields.map(groupName));
+  const groups = settings.groups.filter(group => names.has(group.name));
+  for (const name of names) {
+    if (!groups.some(group => group.name === name)) groups.push({ name, sidebar: false, collapsed: false });
+  }
+  return { ...settings, fields, groups };
+}
+
+async function readOptionUsage(q: Query, projectId: string, key: string, type: "enum" | "multi") {
+  const rows = type === "enum"
+    ? await q.execute(sql`
+        SELECT t.fields ->> (${key}::text) AS choice, count(*)::int AS count
+        FROM tickets t
+        WHERE t.project_id = ${projectId}
+          AND jsonb_exists(t.fields, ${key}::text)
+          AND jsonb_typeof(t.fields -> (${key}::text)) = 'string'
+        GROUP BY 1`)
+    : await q.execute(sql`
+        SELECT opt AS choice, count(*)::int AS count
+        FROM tickets t
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(t.fields -> (${key}::text)) = 'array' THEN t.fields -> (${key}::text) ELSE '[]'::jsonb END
+        ) AS opt
+        WHERE t.project_id = ${projectId} AND jsonb_exists(t.fields, ${key}::text)
+        GROUP BY 1`);
+  const counts: Record<string, number> = {};
+  for (const row of rows.rows as { choice: string | null; count: number }[]) {
+    if (row.choice !== null) counts[row.choice] = Number(row.count);
+  }
+  return counts;
+}
+
+/** Ticket and option usage for the settings UI and safe deletion prompts. */
+export async function fieldUsage(q: Query, projectId: string, config: FieldSettings): Promise<FieldUsage> {
+  const rows = await q.execute(sql`
+    SELECT entry.key AS key, count(*)::int AS count
+    FROM tickets t
+    CROSS JOIN LATERAL jsonb_each(t.fields) AS entry(key, value)
+    WHERE t.project_id = ${projectId} AND jsonb_typeof(entry.value) <> 'null'
+    GROUP BY entry.key`);
+  const ticketsByKey: Record<string, number> = {};
+  for (const row of rows.rows as { key: string; count: number }[]) ticketsByKey[row.key] = Number(row.count);
+  const options: Record<string, Record<string, number>> = {};
+  for (const field of config.fields) {
+    if (field.type === "enum" || field.type === "multi")
+      options[field.key] = await readOptionUsage(q, projectId, field.key, field.type);
+  }
+  return { tickets: ticketsByKey, options };
+}
+
+export async function saveSettings(
+  tx: Tx, projectId: string, settings: FieldSettings, author: TicketAuthor, migrations?: Partial<FieldSettingsMigrations>,
+) {
   const prior = await lockSettings(tx, projectId);
   if (prior.revision !== settings.revision) throw new AuthError(409, "Field settings changed. Reload before saving.");
-  const byKey = new Map(settings.fields.map(f => [f.key, f]));
-  if (byKey.size !== settings.fields.length) throw new AuthError(400, "Field keys must be unique.");
-  const removed = prior.fields.filter(field => !byKey.has(field.key));
-  for (const field of prior.fields) {
-    const next = byKey.get(field.key);
-    if (next !== undefined && next.type !== field.type)
-      throw new AuthError(400, `Archive “${field.key}” instead of changing its type.`);
+
+  // Older rows may predate stable field IDs; assign one for this save and persist it below.
+  const priorFields: FieldDefinition[] = prior.fields.map(field => field.id ? field : { ...field, id: randomUUID() });
+  const priorByKey = new Map(priorFields.map(field => [field.key, field]));
+  const priorById = new Map(priorFields.map(field => [field.id!, field]));
+  const nextFields: FieldDefinition[] = settings.fields.map(field => {
+    if (field.id) return { ...field };
+    const legacy = priorByKey.get(field.key);
+    return { ...field, id: legacy?.id ?? randomUUID() };
+  });
+
+  if (new Set(nextFields.map(field => field.id)).size !== nextFields.length)
+    throw new AuthError(400, "Field ids must be unique.");
+  const nextByKey = new Map(nextFields.map(field => [field.key, field]));
+  if (nextByKey.size !== nextFields.length) throw new AuthError(400, "Field keys must be unique.");
+  const nextById = new Map(nextFields.map(field => [field.id!, field]));
+
+  for (const field of nextFields) {
+    const old = priorById.get(field.id!);
+    if (!old) {
+      const collision = priorByKey.get(field.key);
+      if (collision && collision.id !== field.id) throw new AuthError(409, "Field settings changed. Reload before saving.");
+      continue;
+    }
+    if (old.key !== field.key)
+      throw new AuthError(400, `Field key “${old.key}” is permanent. Archive this field and add a new one instead.`);
+    if (old.type !== field.type) {
+      if (!old.dynamic)
+        throw new AuthError(400, `Field “${field.label}” cannot change its type. Archive it and add a new field instead.`);
+      // Editing a dynamic field's type promotes it to a regular typed field.
+      field.dynamic = false;
+    }
   }
+
   const boardRows = await tx.select().from(boards).where(eq(boards.projectId, projectId));
   const types = await tx.select().from(ticketTypes).where(eq(ticketTypes.projectId, projectId));
-  for (const f of settings.fields) {
-    if (f.archived) continue;
-    if ((f.boardId && !boardRows.some(b => b.id === f.boardId)) ||
-        (f.typeId && !types.some(t => t.id === f.typeId && t.boardId === f.boardId)))
-      throw new AuthError(400, `Choose a valid board and type for ${f.label}.`);
-    if (["enum", "multi"].includes(f.type) && (!f.options.length || new Set(f.options).size !== f.options.length))
-      throw new AuthError(400, `Add unique choices for ${f.label}.`);
-    if (f.defaultValue != null && (!validFieldValue(f, f.defaultValue) || ["artifact", "artifacts"].includes(f.type)))
-      throw new AuthError(400, `Invalid default for ${f.label}.`);
-    if (f.required && (["artifact", "artifacts"].includes(f.type) || (!f.human && f.defaultValue == null)))
-      throw new AuthError(400, `${f.label} must be optional or have a default available at ticket creation.`);
+  for (const field of nextFields) {
+    if (field.archived) continue;
+    if ((field.boardId && !boardRows.some(board => board.id === field.boardId)) ||
+        (field.typeId && !types.some(type => type.id === field.typeId && type.boardId === field.boardId)))
+      throw new AuthError(400, `Choose a valid board and type for ${field.label}.`);
+    if (["enum", "multi"].includes(field.type) && (!field.options.length || new Set(field.options).size !== field.options.length))
+      throw new AuthError(400, `Add unique choices for ${field.label}.`);
+    if (field.defaultValue != null && (!validFieldValue(field, field.defaultValue) || ["artifact", "artifacts"].includes(field.type)))
+      throw new AuthError(400, `Invalid default for ${field.label}.`);
+    if (field.required && (["artifact", "artifacts"].includes(field.type) || (!field.human && field.defaultValue == null)))
+      throw new AuthError(400, `${field.label} must be optional or have a default available at ticket creation.`);
   }
-  for (const field of removed) {
-    await tx.update(tickets).set({
-      fields: sql`${tickets.fields} - ${field.key}::text`,
-      fieldRevision: sql`${tickets.fieldRevision} + 1`,
-      updatedAt: sql`now()`,
-    }).where(and(eq(tickets.projectId, projectId), sql`jsonb_exists(${tickets.fields}, ${field.key})`));
+
+  const migrationInput = fieldSettingsMigrations.parse(migrations ?? {});
+  const optionRenames = migrationInput.optionRenames;
+  const clearOptions = migrationInput.clearOptions;
+  for (const key of [...Object.keys(optionRenames), ...Object.keys(clearOptions)]) {
+    if (!nextByKey.has(key)) throw new AuthError(400, `Unknown field for choice migration: ${key}.`);
   }
-  return storeSettings(tx, projectId, settings);
+
+  const optionTransforms: { field: FieldDefinition; renames: Record<string, string>; clears: Set<string> }[] = [];
+  for (const field of nextFields) {
+    const renameRaw = optionRenames[field.key] ?? {};
+    const clearRaw = clearOptions[field.key] ?? [];
+    const isChoice = field.type === "enum" || field.type === "multi";
+    if (!isChoice) {
+      if (Object.keys(renameRaw).length || clearRaw.length)
+        throw new AuthError(400, `Choice changes require an enum or multi field: ${field.key}.`);
+      continue;
+    }
+    const old = priorById.get(field.id!);
+    if (!old) {
+      if (Object.keys(renameRaw).length || clearRaw.length)
+        throw new AuthError(400, `Choices on a new field cannot be migrated: ${field.label}.`);
+      continue;
+    }
+    if (old.type !== field.type) {
+      if (Object.keys(renameRaw).length || clearRaw.length)
+        throw new AuthError(400, `Changing ${field.label} to ${field.type} cannot be combined with choice migration.`);
+      continue;
+    }
+    const renames: Record<string, string> = {};
+    for (const [from, toRaw] of Object.entries(renameRaw)) {
+      const to = toRaw.trim();
+      if (!to) throw new AuthError(400, `A renamed choice on ${field.label} cannot be empty.`);
+      if (from === to) continue;
+      if (!old.options.includes(from)) throw new AuthError(400, `Choice “${from}” is not defined on ${field.label}.`);
+      if (!field.options.includes(to)) throw new AuthError(400, `Renamed choice “${to}” must be one of the choices for ${field.label}.`);
+      if (field.options.includes(from)) throw new AuthError(400, `Choice “${from}” is still present on ${field.label}; remove it to rename it.`);
+      renames[from] = to;
+    }
+    const clears = new Set<string>();
+    for (const option of new Set(clearRaw)) {
+      if (!old.options.includes(option)) throw new AuthError(400, `Choice “${option}” is not defined on ${field.label}.`);
+      if (field.options.includes(option)) throw new AuthError(400, `Choice “${option}” is still present on ${field.label}; remove it to clear it.`);
+      if (Object.hasOwn(renames, option)) throw new AuthError(400, `Choice “${option}” cannot be both renamed and cleared on ${field.label}.`);
+      clears.add(option);
+    }
+    const removedOptions = old.options.filter(option => !field.options.includes(option) && !Object.hasOwn(renames, option));
+    if (removedOptions.length > 0) {
+      const counts = await readOptionUsage(tx, projectId, field.key, field.type === "enum" ? "enum" : "multi");
+      const unresolved = removedOptions.filter(option => (counts[option] ?? 0) > 0 && !clears.has(option));
+      if (unresolved.length > 0) {
+        const first = unresolved[0]!;
+        const count = counts[first] ?? 0;
+        throw new AuthError(409,
+          `Choice “${first}” on “${field.label}” is used by ${count} ticket${count === 1 ? "" : "s"}. Rename it to migrate values or confirm clearing it.`);
+      }
+    }
+    if (Object.keys(renames).length || clears.size) optionTransforms.push({ field, renames, clears });
+  }
+
+  // Dynamic fields can be promoted when every saved value already fits the new type.
+  for (const field of nextFields) {
+    const old = priorById.get(field.id!);
+    if (!old || old.type === field.type) continue;
+    const rows = await tx.select({ fields: tickets.fields }).from(tickets)
+      .where(and(eq(tickets.projectId, projectId), sql`jsonb_exists(${tickets.fields}, ${field.key})`));
+    let invalid = 0;
+    for (const row of rows) {
+      const value = row.fields[field.key];
+      if (value != null && !validFieldValue(field, value)) invalid += 1;
+    }
+    if (invalid > 0) throw new AuthError(400,
+      `${invalid} ticket value${invalid === 1 ? "" : "s"} for “${field.label}” do not fit type ${field.type}. Clear them before changing the type.`);
+  }
+
+  const removedFields = priorFields.filter(field => !nextById.has(field.id!));
+  const transforms: {
+    key: string; removed?: boolean; field?: FieldDefinition; renames?: Record<string, string>; clears?: Set<string>;
+  }[] = [
+    ...removedFields.map(field => ({ key: field.key, removed: true })),
+    ...optionTransforms.map(transform => ({ key: transform.field.key, field: transform.field, renames: transform.renames, clears: transform.clears })),
+  ];
+  if (transforms.length > 0) {
+    const affected = await tx.select().from(tickets).where(and(
+      eq(tickets.projectId, projectId),
+      or(...transforms.map(transform => sql`jsonb_exists(${tickets.fields}, ${transform.key})`)),
+    )).for("update");
+    for (const ticket of affected) {
+      const before: FieldValues = {};
+      const after: FieldValues = {};
+      const fields: FieldValues = { ...ticket.fields };
+      const changedKeys: string[] = [];
+      for (const transform of transforms) {
+        if (!Object.hasOwn(ticket.fields, transform.key)) continue;
+        const previous = ticket.fields[transform.key] ?? null;
+        if (transform.removed) {
+          before[transform.key] = previous;
+          after[transform.key] = null;
+          delete fields[transform.key];
+          changedKeys.push(transform.key);
+          continue;
+        }
+        const field = transform.field!;
+        let nextValue: unknown = previous;
+        if (field.type === "enum" && typeof previous === "string") {
+          if (transform.clears!.has(previous)) nextValue = null;
+          else if (Object.hasOwn(transform.renames!, previous)) nextValue = transform.renames![previous]!;
+        } else if (field.type === "multi" && Array.isArray(previous)) {
+          const mapped: unknown[] = previous.flatMap((value): unknown[] => typeof value === "string"
+            ? (transform.clears!.has(value) ? [] : [transform.renames![value] ?? value])
+            : [value]);
+          nextValue = [...new Set(mapped)];
+        }
+        if (isDeepStrictEqual(previous, nextValue)) continue;
+        before[transform.key] = previous;
+        after[transform.key] = nextValue === null || nextValue === undefined ? null : nextValue as FieldValues[string];
+        if (nextValue === null || nextValue === undefined) delete fields[transform.key];
+        else fields[transform.key] = nextValue as FieldValues[string];
+        changedKeys.push(transform.key);
+      }
+      if (changedKeys.length === 0) continue;
+      for (const key of changedKeys) {
+        const definition = nextByKey.get(key);
+        if (!definition) continue;
+        const value = Object.hasOwn(fields, key) ? fields[key] : null;
+        if (!validFieldValue(definition, value))
+          throw new AuthError(400, `Choice changes would leave “${definition.label}” invalid on ticket #${ticket.number}.`);
+      }
+      const fieldRevision = ticket.fieldRevision + 1;
+      await tx.update(tickets).set({ fields, fieldRevision, updatedAt: sql`now()` }).where(eq(tickets.id, ticket.id));
+      await tx.insert(fieldHistory).values({ ...author, ticketId: ticket.id, revision: fieldRevision, before, after });
+      await onTicketEvent(tx, "ticket.fields_changed",
+        { ...ticket, fieldRevision, changedKeys: changedKeys.join(",") });
+    }
+  }
+
+  return storeSettings(tx, projectId, normalizeGroups(settings, nextFields));
 }
 
 export function visibleFields(config: FieldSettings, ticket: Pick<TicketRow, "fields" | "typeId" | "boardId">) {
@@ -107,7 +321,7 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
     let f = byKey.get(key);
     if (!f && config.dynamic && patch.create && value != null) {
       const type = typeof value === "object" ? "json" : typeof value;
-      f = fieldDefinition.parse({ key, label: key.replaceAll("_", " "), type, group: "Dynamic", dynamic: true });
+      f = fieldDefinition.parse({ id: randomUUID(), key, label: key.replaceAll("_", " "), type, group: "Dynamic", dynamic: true });
       config.fields.push(f);
     }
     if (!f || !appliesTo(f, ticket)) throw new AuthError(400, `Field “${key}” is not defined for this ticket.`);

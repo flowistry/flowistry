@@ -2,7 +2,7 @@ import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import {
   actionKey, actionLaunchSchema, grants, ticketActionSchema, addTokenUsage, createBoardSchema, createTicketCommentSchema, createTicketSchema, editBoardSchema, editTicketCommentSchema,
-  editTicketSchema, ticketStatusColors, ticketStatusIcons, z, fieldPatch, fieldSettings,
+  editTicketSchema, ticketStatusColors, ticketStatusIcons, z, fieldPatch, fieldSettings, fieldSettingsMigrations, fieldSettingsSave,
   type Board, type LockedTicket, type Ticket, type TicketComment, type TicketLock, type TicketRun, type TicketStatus,
   type TicketRunSummary, type TicketType, type TokenUsage,
 } from "@flowistry/core";
@@ -17,7 +17,7 @@ import { boardVocabulary } from "./vocabulary.js";
 import { ensureDefaultBoard, resolveBoard, toBoard } from "./boards.js";
 import { resolveOrganization, resolveProject } from "../orgs/service.js";
 import { fieldHistory, users } from "../db/schema/index.js";
-import { changeFields, readSettings, saveSettings, visibleFields } from "./fields.js";
+import { changeFields, fieldUsage, readSettings, saveSettings, visibleFields } from "./fields.js";
 import { getArtifact, listArtifacts, publishArtifact, removeArtifact } from "./artifacts.js";
 import { decideApproval, listApprovals } from "./approvals.js";
 import { changeTicketAction, hasActions, launchAction, listActions, saveBoardAction, savedAction } from "./actions.js";
@@ -193,9 +193,18 @@ export function registerTicketRoutes(app: FastifyInstance, db: Db) {
   });
 
   app.get(`${base}/field-settings`, read, async req => readSettings(db, (await projectOf(req.params)).id));
+  app.get(`${base}/field-settings/usage`, read, async req => {
+    const project = await projectOf(req.params);
+    return fieldUsage(db, project.id, await readSettings(db, project.id));
+  });
   app.put(`${base}/field-settings`, write, async req => {
     const project = await projectOf(req.params);
-    return db.transaction(tx => saveSettings(tx, project.id, fieldSettings.parse(req.body)));
+    const input = fieldSettingsSave.parse(req.body);
+    const settings = fieldSettings.parse(input);
+    const migrations = fieldSettingsMigrations.parse({
+      optionRenames: input.optionRenames, clearOptions: input.clearOptions,
+    });
+    return db.transaction(tx => saveSettings(tx, project.id, settings, author(authOf(req).user), migrations));
   });
   app.patch(`${detail}/fields`, write, async req => {
     const { where } = await scoped(req.params);

@@ -1,10 +1,12 @@
 import MarkdownField from "./MarkdownField.js";
-import { useContext, useEffect, useState } from "react";
-import { appliesTo, artifactLimit, fieldKey, type FieldDefinition, type FieldSettings, type FlowistryClient,
+import { useEffect, useState } from "react";
+import { appliesTo, artifactLimit, fieldKey, validFieldValue, type FieldDefinition, type FieldSettings, type FieldValues, type FlowistryClient,
   type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
 import { useResource } from "../useResource.js";
 import { apiFetch } from "../apiFetch.js";
-import { displayValue, FieldInput, FieldReferences, type Draft } from "./FieldInputs.js";
+import { displayValue, FieldInput, type Draft } from "./FieldInputs.js";
+import { FieldValue } from "./FieldValue.js";
+import { Select } from "./Select.js";
 import { FileIcon, HistoryIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
@@ -35,19 +37,59 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
   const [creating, setCreating] = useState(false);
   const [key, setKey] = useState("");
   const [raw, setRaw] = useState("");
-  const refs = useContext(FieldReferences);
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState(false);
+  const [historyGroup, setHistoryGroup] = useState("");
+  const [historyField, setHistoryField] = useState("");
+  const [historyLimit, setHistoryLimit] = useState(50);
+  const [historyError, setHistoryError] = useState("");
+  const [restoring, setRestoring] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const changes = useResource(() => history ? api.fieldHistory(ticket.number) : Promise.resolve([]), [api, ticket.number, history, ticket.fieldRevision]);
   if (!settings) return null;
+  const fieldByKey = new Map(settings.fields.map(field => [field.key, field]));
   const groups = new Map<string, FieldDefinition[]>();
   for (const f of settings.fields) {
     if (!appliesTo(f, ticket)) continue;
     const name = f.group || "Custom fields";
     if ((settings.groups.find(g => g.name === name)?.sidebar ?? false) !== sidebar) continue;
     groups.set(name, [...groups.get(name) ?? [], f]);
+  }
+  const groupOrder = new Map(settings.groups.map((group, index) => [group.name, index]));
+  const orderedGroups = [...groups.entries()].sort((a, b) => {
+    const ai = groupOrder.get(a[0]);
+    const bi = groupOrder.get(b[0]);
+    if (ai === undefined && bi === undefined) return 0;
+    if (ai === undefined) return 1;
+    if (bi === undefined) return -1;
+    return ai - bi;
+  });
+  const historyGroupOf = (fieldKeyValue: string) => {
+    const definition = fieldByKey.get(fieldKeyValue);
+    return definition ? definition.group || "Custom fields" : "Deleted fields";
+  };
+  const historyKeys = [...new Set([
+    ...(changes.data ?? []).flatMap(change => Object.keys(change.after)),
+    ...settings.fields.map(field => field.key),
+  ])];
+  const historyGroupNames = [...new Set(historyKeys.map(historyGroupOf))];
+  const historyFieldKeys = historyKeys.filter(key => !historyGroup || historyGroupOf(key) === historyGroup);
+  const historyEntries = (changes.data ?? []).map(change => ({
+    change,
+    keys: Object.keys(change.after).filter(key =>
+      (!historyField || key === historyField) && (!historyGroup || historyGroupOf(key) === historyGroup)),
+  })).filter(entry => entry.keys.length > 0);
+  const shownHistoryEntries = historyEntries.slice(0, historyLimit);
+  async function restoreField(fieldKeyValue: string, value: unknown) {
+    setRestoring(fieldKeyValue); setHistoryError("");
+    try {
+      await api.setFields(ticket.number, {
+        values: { [fieldKeyValue]: value as FieldValues[string] }, expectedRevision: ticket.fieldRevision ?? 0,
+      });
+      reload();
+    } catch (err) { setHistoryError(apiErrorMessage(err)); }
+    finally { setRestoring(undefined); }
   }
   async function createField() {
     setBusy(true); setError("");
@@ -64,7 +106,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
     finally { setBusy(false); }
   }
   return <>
-    {[...groups].map(([name, fields]) => <section key={name} className={sidebar ? "min-w-0 text-sm" : card}>
+    {orderedGroups.map(([name, fields]) => <section key={name} className={sidebar ? "min-w-0 text-sm" : card}>
       <details open={!settings.groups.find(g => g.name === name)?.collapsed}>
         <summary className="cursor-pointer break-words font-semibold">{name}</summary>
         <dl className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">{fields.map(f => {
@@ -85,26 +127,20 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
                 {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
                   <a key={a.id} className={action} href={`#artifact-${a.id}`}>{a.key} · v{a.version}</a>)}
                 {f.description && <p className={muted}>{f.description}</p>}
-              </> : v == null ? <span className={muted}>Not set</span>
-                : f.type === "markdown" ? <div className="whitespace-normal"><CommentBody text={String(v)} /></div>
-                : f.type === "url" ? <a className="text-indigo-600 hover:underline dark:text-indigo-400" href={String(v)} target="_blank" rel="noreferrer">{String(v)}</a>
-                : isFile ? (Array.isArray(v) ? v : [v]).map(id => {
-                  const item = artifacts.find(a => a.id === id);
-                  return <a className="mr-2 text-indigo-600 hover:underline dark:text-indigo-400" key={String(id)} href={`#artifact-${id}`}>{item ? `${item.key} · v${item.version}` : String(id)}</a>;
-                }) : f.type === "user" || f.type === "repository" ? refs[f.type]?.find(item => item.id === v)?.name ?? String(v)
-                : f.type === "multi" && Array.isArray(v) ? v.join(", ")
-                : f.type === "boolean" ? v ? "Yes" : "No" : f.type === "json" ? <code className="text-xs">{displayValue(v, true)}</code> : String(v)}
+              </> : <FieldValue field={f} value={v} artifacts={artifacts} />}
             </dd>
           </div>;
         })}</dl>
       </details>
-      <div className="mt-1 flex flex-wrap justify-end gap-1">
-        <button className={action} onClick={() => setHistory(true)}><HistoryIcon className="size-3.5" />History</button>
-      </div>
     </section>)}
-    {settings.dynamic && !sidebar && canWrite && !dirty && <button className={action} onClick={() => {
+    {settings.dynamic && !sidebar && canWrite && !dirty && !history && <button className={action} onClick={() => {
       setCreating(true); setKey(""); setRaw(""); setRevision(ticket.fieldRevision ?? 0); setError("");
     }}><PlusIcon className="size-4" />Add dynamic field</button>}
+    {!sidebar && <div className="mt-1 flex justify-end">
+      <button className={action} onClick={() => {
+        setHistory(true); setHistoryGroup(""); setHistoryField(""); setHistoryLimit(50); setHistoryError("");
+      }}><HistoryIcon className="size-3.5" />History</button>
+    </div>}
     {creating && <Modal title="Add dynamic field" description="Creates a project field and sets its first value on this ticket."
       onClose={() => { if (!busy) setCreating(false); }} footer={<><button className={btnSecondary} disabled={busy} onClick={() => setCreating(false)}>Cancel</button>
         <button className={btnPrimary} disabled={!canWrite || !key || !raw || busy} onClick={createField}>{busy ? "Saving…" : "Add field"}</button></>}>
@@ -115,19 +151,63 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
         {error && <Alert variant="error">{error}</Alert>}
       </div>
     </Modal>}
-    {history && <Modal title="Field history" description={`Ticket #${ticket.number} · All groups`} width="max-w-2xl" onClose={() => setHistory(false)}>
+    {!sidebar && history && <Modal title="Field history" description={`Ticket #${ticket.number}`} width="max-w-3xl" onClose={() => setHistory(false)}>
+      <div className="mb-3 grid gap-2 sm:grid-cols-2">
+        <Select label="Filter history by group" value={historyGroup}
+          options={[{ value: "", label: "All groups" }, ...historyGroupNames.map(name => ({ value: name, label: name }))]}
+          onChange={value => {
+            setHistoryGroup(value); setHistoryLimit(50);
+            if (value && historyGroupOf(historyField) !== value) setHistoryField("");
+          }} />
+        <Select label="Filter history by field" value={historyField}
+          options={[{ value: "", label: "All fields" }, ...historyFieldKeys.map(key => {
+            const definition = fieldByKey.get(key);
+            return { value: key, label: definition?.label ?? key, caption: key };
+          })]}
+          onChange={value => { setHistoryField(value); setHistoryLimit(50); }} />
+      </div>
       {changes.error && <Alert variant="error">{changes.error}</Alert>}
+      {historyError && <div className="mb-3"><Alert variant="error">{historyError}</Alert></div>}
       {changes.data?.length === 0 && <p className={muted}>No changes yet.</p>}
-      {changes.data?.map(item => <article key={item.revision} className="space-y-2 border-t border-slate-200 py-3 text-sm dark:border-neutral-800">
+      {changes.data !== undefined && changes.data.length > 0 && historyEntries.length === 0 &&
+        <p className={muted}>No field changes match these filters.</p>}
+      {shownHistoryEntries.map(({ change: item, keys }) => <article key={item.revision} className="space-y-2 border-t border-slate-200 py-3 text-sm dark:border-neutral-800">
         <p><Author item={item} runPath={runPath} /> <span className={muted}>· {new Date(item.createdAt).toLocaleString()} · Revision {item.revision}</span></p>
-        {Object.entries(item.after).map(([key, value]) => <details key={key} open className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-neutral-950/60">
-          <summary className="cursor-pointer font-mono text-xs">{key}</summary>
-          <div className="mt-2 grid gap-2 whitespace-pre-wrap text-xs [overflow-wrap:anywhere] sm:grid-cols-2">
-            <div><b>Before</b><p>{displayValue(item.before[key]) || "Not set"}</p></div>
-            <div><b>After</b><p>{displayValue(value) || "Not set"}</p></div>
-          </div>
-        </details>)}
+        {keys.map(key => {
+          const definition = fieldByKey.get(key);
+          const before = Object.hasOwn(item.before, key) ? item.before[key] : null;
+          const after = item.after[key] ?? null;
+          const validRestore = definition !== undefined && (before == null ? !definition.required : validFieldValue(definition, before));
+          const restorable = canWrite && !dirty && definition !== undefined && appliesTo(definition, ticket) && validRestore;
+          const restoreTitle = !canWrite ? "Restoring requires edit access."
+            : dirty ? "Save or discard ticket changes before restoring."
+            : definition === undefined ? "This field has been removed."
+            : !appliesTo(definition, ticket) ? "This field is archived."
+            : !validRestore ? "The earlier value no longer fits this field's current rules."
+            : "Restore this value from an earlier revision.";
+          return <details key={key} open className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-neutral-950/60">
+            <summary className="cursor-pointer text-xs">
+              {definition ? <><span className="font-medium">{definition.label}</span> <code className="text-slate-500 dark:text-neutral-400">{key}</code></> : <code>{key}</code>}
+            </summary>
+            <div className="mt-2 grid gap-2 text-xs [overflow-wrap:anywhere] sm:grid-cols-2">
+              <div className="min-w-0"><b>Before</b><div className="mt-1 text-slate-700 dark:text-neutral-200">
+                {definition ? <FieldValue field={definition} value={before} artifacts={artifacts} /> : <span>{before == null ? "Not set" : displayValue(before)}</span>}
+              </div></div>
+              <div className="min-w-0"><div className="flex items-start justify-between gap-2"><b>After</b>
+                <button type="button" className={action} disabled={restoring !== undefined || !restorable} title={restoreTitle}
+                  onClick={() => void restoreField(key, before)}>{restoring === key ? "Restoring…" : "Restore"}</button></div>
+                <div className="mt-1 text-slate-700 dark:text-neutral-200">
+                  {definition ? <FieldValue field={definition} value={after} artifacts={artifacts} /> : <span>{after == null ? "Not set" : displayValue(after)}</span>}
+                </div></div>
+            </div>
+          </details>;
+        })}
       </article>)}
+      {historyEntries.length > shownHistoryEntries.length && <div className="mt-3 flex justify-center">
+        <button type="button" className={btnSecondary} onClick={() => setHistoryLimit(limit => limit + 50)}>
+          Show older changes ({historyEntries.length - shownHistoryEntries.length} more)
+        </button>
+      </div>}
     </Modal>}
   </>;
 }

@@ -8,6 +8,7 @@ import TicketApprovals from "../components/TicketApprovals.js";
 import { TicketActions } from "../components/TicketActions.js";
 import { TicketTokenUsage } from "../components/RunTokenUsage.js";
 import { displayValue, FieldInputs, parseDraft, ReferenceProvider, type Draft } from "../components/FieldInputs.js";
+import { FieldValue } from "../components/FieldValue.js";
 import { useResource } from "../useResource.js";
 import CommentBody from "../components/CommentBody.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
@@ -253,7 +254,7 @@ function TicketCard({ ticket, type, org, project, fields, canWrite, locked, acti
       {pending} pending {pending === 1 ? "approval" : "approvals"}
     </div> : awaitingRevision && <p className="mt-2 text-xs text-slate-500 dark:text-neutral-400">Rejection pending</p>}
     {fields.map(f => ticket.fields?.[f.key] != null && <p key={f.key} className="mt-1 truncate text-xs text-slate-500 dark:text-neutral-400">
-      {f.label}: <span className="text-slate-700 dark:text-neutral-200">{displayValue(ticket.fields[f.key])}</span></p>)}
+      {f.label}: <span className="text-slate-700 dark:text-neutral-200"><FieldValue field={f} value={ticket.fields[f.key]} compact /></span></p>)}
     {ticket.labels.length > 0 && <div className="mt-2 flex flex-wrap gap-1">
       {ticket.labels.map(label => <span key={label}
         className="rounded-full border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500 dark:border-neutral-700 dark:text-neutral-400">{label}</span>)}

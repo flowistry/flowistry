@@ -1,7 +1,8 @@
 import MarkdownField from "./MarkdownField.js";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
 import { useResource } from "../useResource.js";
+import { Select, type SelectOption } from "./Select.js";
 import { inputCls, textareaCls } from "./ui.js";
 
 type Reference = { id: string; name: string };
@@ -24,55 +25,143 @@ export function displayValue(value: unknown, json = false) {
   return String(value);
 }
 
+/** The draft text for one field -> typed value, without validating it. */
+export function parseFieldDraftRaw(field: FieldDefinition, raw: string): unknown {
+  if (raw === "") return null;
+  if (field.type === "number") return Number(raw);
+  if (["boolean", "multi", "json", "artifacts"].includes(field.type)) return JSON.parse(raw);
+  return raw;
+}
+
+export function draftFieldProblem(field: FieldDefinition, raw: string): string | undefined {
+  if (raw === "") return undefined;
+  let value: unknown;
+  try { value = parseFieldDraftRaw(field, raw); }
+  catch { return `${field.label} needs valid JSON.`; }
+  return validFieldValue(field, value) ? undefined : `Enter a valid ${field.type} value for ${field.label}.`;
+}
+
 export function parseDraft(fields: FieldDefinition[], draft: Draft): FieldValues {
   const values: FieldValues = {};
   for (const f of fields) {
     if (!Object.hasOwn(draft, f.key)) continue;
     const raw = draft[f.key]!;
-    let value;
-    try {
-      value = raw === "" ? null : f.type === "number" ? Number(raw) :
-        ["boolean", "multi", "json", "artifacts"].includes(f.type) ? JSON.parse(raw) : raw;
-    } catch { throw new Error(`${f.label} needs valid JSON.`); }
+    let value: unknown;
+    try { value = parseFieldDraftRaw(f, raw); }
+    catch { throw new Error(`${f.label} needs valid JSON.`); }
     if (!validFieldValue(f, value)) throw new Error(`Enter a valid ${f.type} value for ${f.label}.`);
-    values[f.key] = value;
+    values[f.key] = value as FieldValues[string];
   }
   return values;
+}
+
+function parseSelection(value: string): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch { return []; }
+}
+
+function fieldOptions(field: FieldDefinition, refs: { user?: Reference[] | undefined; repository?: Reference[] | undefined }, artifacts: TicketArtifact[]): [string, string][] | undefined {
+  if (field.type === "boolean") return [["true", "Yes"], ["false", "No"]];
+  if (field.type === "user" || field.type === "repository") {
+    const choices = refs[field.type];
+    return choices?.map(item => [item.id, item.name]);
+  }
+  if (field.type === "enum" || field.type === "multi") return field.options.map(value => [value, value]);
+  if (field.type === "artifact" || field.type === "artifacts")
+    return artifacts.map(item => [item.id, `${item.key} · v${item.version} · ${item.name}`]);
+  return undefined;
 }
 
 export function FieldInput({ field: f, value, change, artifacts = [], label, inline }: {
   field: FieldDefinition; value: string; change: (raw: string) => void; artifacts?: TicketArtifact[]; label?: string;
   inline?: boolean;
 }) {
+  const [touched, setTouched] = useState(false);
+  const [choiceQuery, setChoiceQuery] = useState("");
   const multiple = f.type === "multi" || f.type === "artifacts";
   const refs = useContext(FieldReferences);
-  const choices = f.type === "user" || f.type === "repository" ? refs[f.type] : undefined;
-  const options = f.type === "boolean" ? [["true", "Yes"], ["false", "No"]]
-    : choices?.length ? choices.map(item => [item.id, item.name])
-    : ["enum", "multi"].includes(f.type) ? f.options.map(v => [v, v])
-    : ["artifact", "artifacts"].includes(f.type) ? artifacts.map(a => [a.id, `${a.key} · v${a.version} · ${a.name}`]) : undefined;
-  const hints: Record<string, string> = { repository: "Repository UUID", ticket: "#42 or UUID", user: "User UUID", branch: "feature/login",
-    url: "https://", markdown: "Write Markdown…", json: '{"key": "value"}' };
-  const type = f.type === "datetime" ? "datetime-local" : ["url", "date", "number"].includes(f.type) ? f.type : "text";
-  const selected: string[] = multiple && value ? JSON.parse(value) : [];
+  const choices = fieldOptions(f, refs, artifacts);
+  const optionsAreList = choices !== undefined && multiple;
+  const optionsAreSingle = choices !== undefined && !multiple;
+  const selected = optionsAreList ? parseSelection(value) : [];
   const title = label ?? f.label;
+  const problem = draftFieldProblem(f, value) ?? (f.required && value === "" && touched ? `${f.label} is required.` : undefined);
+  const update = (next: string) => { setTouched(true); change(next); };
+  const clear = value !== "" ? <button type="button" className="shrink-0 cursor-pointer text-xs font-medium text-slate-500 hover:text-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:text-neutral-400 dark:hover:text-indigo-300"
+    onClick={() => update("")}>Clear</button> : null;
+
+  const singleOptions: SelectOption[] = [{ value: "", label: "Not set" }];
+  if (optionsAreSingle && choices) {
+    for (const [id, name] of choices) singleOptions.push({ value: id, label: name });
+    if (value !== "" && !choices.some(([id]) => id === value)) singleOptions.push({ value, label: value });
+  }
+  const needle = choiceQuery.trim().toLowerCase();
+  const visibleChoices = (choices ?? []).filter(([id, name]) =>
+    !needle || name.toLowerCase().includes(needle) || id.toLowerCase().includes(needle));
+
+  let control: ReactNode;
+  if (optionsAreList) {
+    control = <div className="space-y-1.5">
+      {choices && choices.length > 6 && <div className="flex items-center gap-2">
+        <input aria-label={`Search ${title}`} className={`${inputCls} h-8`} placeholder="Search choices…"
+          value={choiceQuery} onChange={e => setChoiceQuery(e.target.value)} />
+        {choiceQuery !== "" && <button type="button" className="shrink-0 text-xs font-medium text-slate-500 hover:text-indigo-600 dark:text-neutral-400 dark:hover:text-indigo-300"
+          onClick={() => setChoiceQuery("")}>Reset</button>}
+      </div>}
+      <div role="group" aria-label={title} className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+        {visibleChoices.map(([id, name]) => {
+          const checked = selected.includes(id);
+          return <label key={id} className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-neutral-700">
+            <input type="checkbox" checked={checked} onChange={e => {
+              const next = e.target.checked ? [...new Set([...selected, id])] : selected.filter(key => key !== id);
+              update(JSON.stringify(next));
+            }} />{name}</label>;
+        })}
+        {!visibleChoices.length && <span className="text-xs text-slate-500 dark:text-neutral-400">
+          {choices?.length ? "No matching choices." : "No choices yet."}</span>}
+      </div>
+      {choices && choices.length > 0 && <div className="flex flex-wrap items-center gap-3 text-xs">
+        <button type="button" className="cursor-pointer font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+          onClick={() => update(JSON.stringify([...new Set([...selected, ...visibleChoices.map(([id]) => id)])]))}>
+          {needle ? "Select all shown" : "Select all"}</button>
+        {selected.length > 0 && <button type="button" className="cursor-pointer font-medium text-slate-500 hover:text-indigo-600 dark:text-neutral-400 dark:hover:text-indigo-300"
+          onClick={() => update("")}>Clear selection</button>}
+      </div>}
+    </div>;
+  } else if (optionsAreSingle && choices) {
+    control = <Select value={value} options={singleOptions} onChange={update} label={title} placeholder="Not set" />;
+  } else if (f.type === "markdown") {
+    control = <div className="space-y-1">
+      <MarkdownField label={title} value={value} onChange={update} />
+      {inline && clear && <div className="flex justify-end">{clear}</div>}
+    </div>;
+  } else if (f.type === "json") {
+    control = <div className="space-y-1">
+      <textarea aria-label={title} className={`${textareaCls} h-32 font-mono text-xs`} placeholder='{"key": "value"}'
+        value={value} onChange={e => update(e.target.value)} />
+      {inline && clear && <div className="flex justify-end">{clear}</div>}
+    </div>;
+  } else {
+    const hints: Record<string, string> = { repository: "Repository UUID", ticket: "#42 or UUID", user: "User UUID", branch: "feature/login",
+      url: "https://", markdown: "Write Markdown…", json: '{"key": "value"}' };
+    const type = f.type === "datetime" ? "datetime-local" : ["url", "date", "number"].includes(f.type) ? f.type : "text";
+    control = <div className="flex items-center gap-2">
+      <input aria-label={title} className={inputCls} type={type} step="any" placeholder={hints[f.type]} value={value}
+        onChange={e => update(e.target.value)} />
+      {inline && clear}
+    </div>;
+  }
+
   return <div className="space-y-1.5 text-sm">
-    {!inline && <span className="block font-medium">{title}{!label && f.required && " *"}</span>}
-    {options && multiple ? <div role="group" aria-label={title} className="flex max-h-36 flex-wrap gap-2 overflow-y-auto">
-      {options.map(([id, name]) => <label key={id} className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5 dark:border-neutral-700">
-        <input type="checkbox" checked={selected.includes(id!)} onChange={e =>
-          change(JSON.stringify(e.target.checked ? [...selected, id] : selected.filter(k => k !== id)))} />{name}</label>)}
-      {!options.length && <span className="text-xs text-slate-500 dark:text-neutral-400">No choices yet.</span>}
-    </div> : options ? <select aria-label={title} className={inputCls} value={value} onChange={e => change(e.target.value)}>
-      <option value="">Not set</option>
-      {value && !options.some(([id]) => id === value) && <option value={value}>{value}</option>}
-      {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select> : f.type === "markdown" ? <MarkdownField label={title} value={value} onChange={change} />
-      : f.type === "json"
-      ? <textarea aria-label={title} className={`${textareaCls} h-32 font-mono text-xs`} placeholder={hints[f.type]}
-          value={value} onChange={e => change(e.target.value)} />
-      : <input aria-label={title} className={inputCls} type={type} step="any" placeholder={hints[f.type]} value={value}
-          onChange={e => change(e.target.value)} />}
+    {!inline && <div className="flex items-center justify-between gap-2">
+      <span className="font-medium">{title}{!label && f.required && " *"}</span>
+      {!optionsAreSingle && !optionsAreList && clear}
+    </div>}
+    {control}
+    {problem !== undefined && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{problem}</p>}
     {!label && !inline && <p className="text-xs text-slate-500 dark:text-neutral-400">{f.description && `${f.description} · `}<code>{f.key}</code></p>}
   </div>;
 }
