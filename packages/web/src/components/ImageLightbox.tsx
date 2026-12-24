@@ -159,7 +159,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   }, []);
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || scaleRef.current <= 1 || !(event.target instanceof HTMLImageElement)) return;
+    if (event.button !== 0 || !(event.target instanceof HTMLImageElement)) return;
     event.preventDefault();
     suppressClick.current = true;
     dragRef.current = {
@@ -239,7 +239,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
               onLoad={() => setLoading(false)} onError={() => { setLoading(false); setFailed(true); }}
               style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})` }}
               className={`max-h-full max-w-full select-none rounded-lg object-contain shadow-2xl will-change-transform ${
-                dragging ? "cursor-grabbing" : scale > 1 ? "cursor-grab" : "cursor-zoom-in"
+                dragging ? "cursor-grabbing" : "cursor-grab"
               } ${dragging ? "" : "transition-transform duration-150 ease-out"} ${loading ? "opacity-0" : "opacity-100"}`} />}
       </div>
       <div className="flex shrink-0 justify-center px-4 pb-4 sm:pb-6">
