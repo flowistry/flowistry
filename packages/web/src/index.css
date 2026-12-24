@@ -55,6 +55,13 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 }
 
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+}
+
 /* Repository code viewer syntax highlighting (lowlight/refractor class names). */
 .code-highlight .hljs-keyword,
 .code-highlight .hljs-selector-tag { color: #be123c; }

@@ -1,5 +1,5 @@
 import MarkdownField from "../components/MarkdownField.js";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { grants, type AuthContext, type Board, type FlowistryClient, type Organization,
   type Project, type PromptTemplate, type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { navigate, paths } from "../router.js";
@@ -15,6 +15,9 @@ import SecretsPanel from "../components/SecretsPanel.js";
 import FieldSettingsPanel from "../components/FieldSettingsPanel.js";
 import { ReferenceProvider } from "../components/FieldInputs.js";
 import { ExpressionIcon } from "../components/icons.js";
+import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
+
+const MarkdownEditor = lazy(async () => ({ default: (await import("../components/CommentEditor.js")).MarkdownEditor }));
 
 interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; project: Project; }
 
@@ -70,6 +73,8 @@ const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:bor
 function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClient; org: Organization; project: Project; canWrite: boolean }) {
   const resource = useResource(() => client.getProject(org.slug, project.id), [client, org.slug, project.slug]);
   const p = resource.data ?? project;
+  const files = useMemo(() => client.files(org.slug, project.id), [client, org.slug, project.id]);
+  const images = useDescriptionImages(files, org, project);
   const [name, setName] = useState(p.name);
   const [description, setDescription] = useState(p.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -78,7 +83,13 @@ function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClie
 
   async function save() {
     setBusy(true); setError("");
-    try { await client.updateProject(org.slug, project.slug, { name: name.trim(), description }); resource.reload(); }
+    try {
+      const body = await images.upload(description);
+      if (body.length > 2000) throw new Error("Description exceeds 2,000 characters.");
+      await client.updateProject(org.slug, project.slug, { name: name.trim(), description: body });
+      images.clear();
+      resource.reload();
+    }
     catch (err) { setError(apiErrorMessage(err)); }
     finally { setBusy(false); }
   }
@@ -88,8 +99,16 @@ function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClie
       <label className="block text-sm">Name
         <input className={`${inputCls} mt-1`} maxLength={80} disabled={!canWrite || busy} value={name} onChange={e => setName(e.target.value)} /></label>
       <div className="text-sm">Description
-        <MarkdownField label="Description" className="mt-1" maxLength={2000} disabled={!canWrite || busy} value={description}
-          placeholder="What is this project about?" onChange={setDescription} /></div>
+        <div className="mt-1 overflow-hidden rounded-xl border border-slate-300 bg-white dark:border-neutral-700 dark:bg-neutral-950/50">
+          <Suspense fallback={<Loading label="Loading editor…" />}>
+            <MarkdownEditor label="Description" body={description} limit={2000} busy={!canWrite || busy}
+              addImage={images.stage} resolve={images.resolve} onSubmit={() => void save()} hint="save"
+              onChange={setDescription} />
+          </Suspense>
+        </div>
+        {images.progress && <p role="status" className="mt-1 text-xs text-slate-500 dark:text-neutral-400">{images.progress}</p>}
+        {description.length > 2000 && <Alert variant="error">Description exceeds 2,000 characters.</Alert>}
+      </div>
       {error !== "" && <Alert variant="error">{error}</Alert>}
       {canWrite && <div className="flex justify-end">
         <button className={btnPrimary} disabled={!dirty || busy} onClick={() => void save()}>{busy ? "Saving…" : "Save changes"}</button>

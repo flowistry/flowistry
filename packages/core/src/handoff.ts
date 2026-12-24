@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ticketStatusColors, ticketStatusIcons } from "./appearance.js";
+import { ticketStatusColors, ticketStatusIcons, type TicketStatusColor, type TicketStatusIcon } from "./appearance.js";
 
 export const DEFAULT_FIELD_GROUP = "Custom fields";
 export const fieldTypes = ["text", "markdown", "number", "boolean", "date", "datetime", "enum", "multi",
@@ -10,6 +10,7 @@ export const fieldDefinition = z.object({
   /** Stable identity across key/type/value edits; assigned by the server for new fields. */
   id: z.uuid().optional(),
   key: fieldKey, label: z.string().trim().min(1).max(80), type: z.enum(fieldTypes),
+  icon: z.enum(ticketStatusIcons).optional(), color: z.enum(ticketStatusColors).optional(),
   description: z.string().max(500).default(""), group: z.string().trim().max(60).default(""),
   options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   boardId: z.uuid().optional(), typeId: z.uuid().optional(),
@@ -19,6 +20,17 @@ export const fieldDefinition = z.object({
   defaultValue: z.json().optional(),
 });
 export type FieldDefinition = z.infer<typeof fieldDefinition>;
+const defaultFieldIcons: Record<FieldDefinition["type"], TicketStatusIcon> = {
+  text: "file-text", markdown: "file-text", number: "gauge", boolean: "check-check", date: "timer", datetime: "timer",
+  enum: "flag", multi: "package", json: "book", url: "send", user: "circle-dot", ticket: "clipboard-check",
+  repository: "book", branch: "flag", artifact: "package", artifacts: "package",
+};
+export function fieldDisplayIcon(field: Pick<FieldDefinition, "type" | "icon">): TicketStatusIcon {
+  return field.icon ?? defaultFieldIcons[field.type] ?? "file-text";
+}
+export function fieldDisplayColor(field: Pick<FieldDefinition, "color">): TicketStatusColor {
+  return field.color ?? "slate";
+}
 /** Groups are first-class entities: fields reference them by name, edits keep their stable id. */
 export const fieldGroupDefinition = z.object({
   id: z.uuid().optional(),

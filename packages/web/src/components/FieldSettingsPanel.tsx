@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldTypes, type FieldDefinition, type FieldGroupDefinition,
-  type FieldSettings, type FieldSettingsMigrations, type FieldUsage, type FlowistryClient,
+import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldDisplayColor, fieldDisplayIcon, fieldTypes, type FieldDefinition,
+  type FieldGroupDefinition, type FieldSettings, type FieldSettingsMigrations, type FieldUsage, type FlowistryClient,
   type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
@@ -10,6 +10,7 @@ import Checkbox from "./Checkbox.js";
 import Modal from "./Modal.js";
 import RowActions from "./RowActions.js";
 import { Select } from "./Select.js";
+import Tooltip from "./Tooltip.js";
 import { ArchiveIcon, AsteriskIcon, ChevronDownIcon, ChevronRightIcon, EditIcon, EyeIcon, GripIcon, PipelineIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon, UsersIcon } from "./icons.js";
 import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
@@ -45,12 +46,13 @@ function FieldFlagIcons({ field }: { field: FieldDefinition }) {
       label: field.pipeline ? "Pipelines can edit" : "Read-only for pipelines" },
   ];
   return <div className="flex shrink-0 items-center gap-1.5">
-    {flags.map(({ key, icon: Icon, active, label }) => <span key={key} title={label} aria-label={label}
-      className={`inline-flex transition-opacity ${active
+    {flags.map(({ key, icon: Icon, active, label }) => <Tooltip key={key} title={label}>
+      <span aria-label={label} className={`inline-flex p-0.5 transition-opacity ${active
         ? "text-slate-500 dark:text-neutral-300"
-        : "text-slate-400 opacity-30 dark:text-neutral-500"}`}>
-      <Icon aria-hidden="true" className="size-3.5" />
-    </span>)}
+        : "text-slate-400 opacity-40 dark:text-neutral-500"}`}>
+        <Icon aria-hidden="true" className="size-3.5" />
+      </span>
+    </Tooltip>)}
   </div>;
 }
 
@@ -394,6 +396,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
                     onPointerDown={e => startDrag(e, { kind: "field", key: field.key })} className={dragHandle}>
                     <GripIcon className="size-4" aria-hidden="true" />
                   </button>}
+                  <StatusIcon name={fieldDisplayIcon(field)} color={fieldDisplayColor(field)} className="size-4 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{field.label} {field.required && "*"} {field.dynamic && <span className="font-normal text-slate-400 dark:text-neutral-500">· Dynamic</span>}</p>
                     <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
@@ -427,6 +430,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
         <p className={`mt-1 ${muted}`}>Archived fields stay hidden from tickets and pipelines while keeping their saved values.</p>
         <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
           {archivedFields.map(field => <li key={field.id ?? field.key} className="flex items-center gap-3 py-3">
+            <StatusIcon name={fieldDisplayIcon(field)} color={fieldDisplayColor(field)} className="size-4 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-slate-600 dark:text-neutral-300">{field.label}</p>
               <p className={`${muted} flex min-w-0 items-center gap-1.5`}>
@@ -469,9 +473,12 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
           {dragGroup && <StatusIcon name={dragGroup.icon} color={dragGroup.color} className="size-4 shrink-0" />}
           <span className="truncate font-semibold">{drag.name}</span>
           <span className={`${muted} shrink-0 font-normal`}>{dragGroupFieldCount} field{dragGroupFieldCount === 1 ? "" : "s"}</span>
-        </div> : <div className="min-w-0">
-          <p className="truncate font-medium">{dragField?.label ?? drag.key}</p>
-          <p className={`${muted} truncate font-mono`}>{drag.key}</p>
+        </div> : <div className="flex min-w-0 items-center gap-2">
+          {dragField && <StatusIcon name={fieldDisplayIcon(dragField)} color={fieldDisplayColor(dragField)} className="size-4 shrink-0" />}
+          <div className="min-w-0">
+            <p className="truncate font-medium">{dragField?.label ?? drag.key}</p>
+            <p className={`${muted} truncate font-mono`}>{drag.key}</p>
+          </div>
         </div>}
       </div>,
       document.body,
@@ -837,6 +844,15 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         </div>}
       </div>}
       <label className="block">Description<input className={`${inputCls} mt-1`} value={f.description} maxLength={500} onChange={e => set({ ...f, description: e.target.value })} /></label>
+      <div>
+        <span className="block">Icon & color</span>
+        <div className="mt-1.5">
+          <StatusStylePicker name={fieldDisplayIcon(f)} color={fieldDisplayColor(f)} disabled={busy} label="Choose field icon and color"
+            onChange={({ icon: nextIcon, color: nextColor }) => set({
+              ...f, ...(nextIcon !== undefined ? { icon: nextIcon } : {}), ...(nextColor !== undefined ? { color: nextColor } : {}),
+            })} />
+        </div>
+      </div>
       {!["artifact", "artifacts"].includes(f.type) && <FieldInput label="Default for new tickets" field={{ ...f, options: isChoice ? optionRows.map(row => row.value.trim()).filter(Boolean) : [] }} value={initial} change={setInitial} />}
       <div className="grid gap-3 sm:grid-cols-3">
         <label>Group<Select className="mt-1" label="Group" value={f.group} onChange={value => set({ ...f, group: value })}
