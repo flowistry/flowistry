@@ -6,7 +6,7 @@ import Alert from "../components/Alert.js";
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
-import { ChevronRightIcon, FileTextIcon, PlusIcon, RenameIcon, SaveIcon, TrashIcon } from "../components/icons.js";
+import { ChevronRightIcon, FileTextIcon, PlusIcon, SaveIcon, TrashIcon } from "../components/icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "../components/ui.js";
 
 interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; project: Project; }
@@ -99,11 +99,16 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
   const renameCancelled = useRef(false);
   const [dialog, setDialog] = useState<"save" | "delete" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [renamingBusy, setRenamingBusy] = useState(false);
   const [error, setError] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const locked = busy || renamingBusy;
   const valid = name.trim() !== "" && text.trim() !== "";
   const dirty = name.trim() !== savedName || text.trim() !== savedText;
 
   function startRename() {
+    if (!canWrite || locked) return;
+    setRenameError("");
     renameCancelled.current = false;
     setRenameStart(name);
     setExpanded(true);
@@ -111,9 +116,25 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
   }
 
   function commitRename() {
-    const trimmed = name.trim();
-    setName(trimmed === "" ? savedName : trimmed);
     setRenaming(false);
+    const trimmed = name.trim();
+    if (trimmed === "") { setName(savedName); return; }
+    setName(trimmed);
+    if (trimmed === savedName) return;
+    void applyRename(trimmed);
+  }
+
+  async function applyRename(nextName: string) {
+    setRenamingBusy(true);
+    setRenameError("");
+    try {
+      const updated = await onPatch({ name: nextName });
+      setSavedName(updated.name);
+      setName(updated.name);
+    } catch (err) {
+      setRenameError(apiErrorMessage(err));
+      setName(savedName);
+    } finally { setRenamingBusy(false); }
   }
 
   function closeDialog() {
@@ -165,7 +186,7 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
       </span>
       <div className="min-w-0 flex-1">
         {renaming && canWrite
-          ? <input autoFocus className={`${inputCls} h-8 max-w-md text-sm font-semibold`}
+          ? <input autoFocus className={`${inputCls} -ml-2 h-8 w-full max-w-md text-sm font-semibold`}
               aria-label={`Prompt name for ${savedName}`} maxLength={60} value={name}
               onFocus={event => event.currentTarget.select()}
               onChange={event => setName(event.target.value)}
@@ -185,34 +206,33 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
               }} />
           : canWrite
             ? <button type="button" title="Click to rename" aria-label={`Rename ${savedName}`} onClick={startRename}
-                className="group -ml-1.5 flex min-w-0 max-w-full cursor-text items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-sm font-semibold text-slate-900 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 dark:text-neutral-100 dark:hover:bg-white/10">
+                className="-ml-2 flex w-full min-w-0 cursor-text items-center rounded-lg px-2 py-1.5 text-left text-sm font-semibold text-slate-900 transition-[background-color,box-shadow] duration-150 hover:bg-white hover:shadow-xs hover:ring-1 hover:ring-slate-200/80 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-100 dark:hover:bg-white/[0.08] dark:hover:ring-white/10 dark:focus-visible:bg-white/[0.08]">
                 <span className="truncate">{name.trim() || savedName}</span>
-                <RenameIcon aria-hidden="true"
-                  className="size-3.5 shrink-0 text-slate-400 opacity-60 transition-opacity group-hover:opacity-100 dark:text-neutral-500" />
               </button>
-            : <span className="block truncate px-1.5 text-sm font-semibold text-slate-900 dark:text-neutral-100">{savedName}</span>}
+            : <span className="-ml-2 block truncate rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-900 dark:text-neutral-100">{savedName}</span>}
       </div>
       {dirty && <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20">
         <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />Unsaved
       </span>}
     </div>
     {expanded && <div id={panelId} role="region" aria-label={`${savedName} prompt`} className="p-3.5 sm:p-4">
+      {renameError !== "" && <Alert variant="error" className="mb-3">{renameError}</Alert>}
       {canWrite
         ? <>
             <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Prompt text</span>
               <span className="text-[11px] tabular-nums text-slate-400 dark:text-neutral-500">{text.length} / 8000</span>
             </div>
-            <MarkdownEditor label={`Text of ${savedName}`} limit={8000} body={text} busy={busy} onChange={setText} />
+            <MarkdownEditor label={`Text of ${savedName}`} limit={8000} body={text} busy={locked} onChange={setText} />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 dark:border-neutral-800">
-              <button type="button" className={btnDanger} disabled={busy} onClick={() => { setError(""); setDialog("delete"); }}>
+              <button type="button" className={btnDanger} disabled={locked} onClick={() => { setError(""); setDialog("delete"); }}>
                 <TrashIcon aria-hidden="true" className="size-4" />Delete
               </button>
               <div className="flex flex-wrap items-center gap-2.5">
                 {dirty && <span role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />Unsaved changes
                 </span>}
-                <button type="button" className={btnPrimary} disabled={busy || !valid || !dirty}
+                <button type="button" className={btnPrimary} disabled={locked || !valid || !dirty}
                   onClick={() => { setError(""); setDialog("save"); }}>
                   <SaveIcon aria-hidden="true" className="size-4" />{busy ? "Saving…" : "Save"}
                 </button>
