@@ -1,15 +1,14 @@
-import MarkdownField from "./MarkdownField.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type Ref } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Image } from "@tiptap/extension-image";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
-import type { ImageSource } from "./useDescriptionImages.js";
+import { DESCRIPTION_LIMIT, type ImageSource } from "./useDescriptionImages.js";
 import Alert from "./Alert.js";
-import { needsSource } from "./CommentBody.js";
-import { BoldIcon, CodeBlockIcon, CodeIcon, HeadingIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
+import CommentBody, { needsSource } from "./CommentBody.js";
+import { BoldIcon, CodeBlockIcon, CodeIcon, HeadingIcon, EyeIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
   OrderedListIcon, QuoteIcon, SendIcon, StrikeIcon, TextIcon, XIcon } from "./icons.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls } from "./ui.js";
 
@@ -58,18 +57,104 @@ export default function CommentEditor({ files, initial = "", onCancel, onSave }:
 const projectImage: ImageSource = url => isProjectImage(url) ? url : null;
 type InsertImages = (files: FileList, insert: (urls: string[]) => void) => boolean;
 
+const sourceTools = [
+  ["Heading", HeadingIcon, "## ", ""],
+  ["Bold", BoldIcon, "**", "**"],
+  ["Italic", ItalicIcon, "_", "_"],
+  ["List", ListIcon, "- ", ""],
+  ["Quote", QuoteIcon, "> ", ""],
+  ["Inline code", CodeIcon, "`", "`"],
+  ["Code block", CodeBlockIcon, "```\n", "\n```"],
+  ["Link", LinkIcon, "[", "](https://)"],
+] as const;
+const sourceTool = "inline-flex h-7 cursor-pointer items-center justify-center rounded-md hover:bg-slate-200/80 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-700 disabled:cursor-default disabled:opacity-50 dark:hover:bg-white/10 dark:aria-pressed:bg-indigo-500/20 dark:aria-pressed:text-indigo-200";
+
+type SourceMarkdownProps = Omit<ComponentPropsWithoutRef<"textarea">, "onChange" | "value"> & {
+  label: string; value: string; onChange: (value: string) => void;
+  ref?: Ref<HTMLTextAreaElement> | undefined;
+  highlight?: ReactNode;
+  resolve?: ImageSource;
+  embedded?: boolean;
+  toolbarEnd?: ReactNode;
+};
+
+/** Source stays byte-for-byte editable, including template slots and prompt whitespace. */
+function MarkdownSourceField({ label, value, onChange, rows = 4, className = "", disabled,
+  ref, highlight, resolve, embedded, toolbarEnd, ...props }: SourceMarkdownProps) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState(false);
+  useImperativeHandle(ref, () => input.current!, []);
+  function sync() {
+    if (overlay.current && input.current) overlay.current.scrollTop = input.current.scrollTop;
+  }
+  useLayoutEffect(sync, [value, highlight]);
+
+  function format(before: string, after: string) {
+    const area = input.current!;
+    if (area.matches(":disabled")) return;
+    const { selectionStart: start, selectionEnd: end } = area;
+    const selected = value.slice(start, end);
+    const block = !after || before.endsWith("\n");
+    const prefix = (block && start && value[start - 1] !== "\n" ? "\n" : "") + before;
+    const content = !after ? selected.replaceAll("\n", "\n" + before) : selected;
+    const next = value.slice(0, start) + prefix + content + after + value.slice(end);
+    if (area.maxLength >= 0 && next.length > area.maxLength) return;
+    onChange(next);
+    area.focus();
+    requestAnimationFrame(() => area.setSelectionRange(start + prefix.length, start + prefix.length + content.length));
+  }
+
+  return <div role="group" aria-label={label} className={`min-w-0 text-sm font-normal ${className} ${embedded ? "" :
+    "overflow-hidden rounded-lg border border-slate-300 bg-white text-slate-900 transition-colors focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/15 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"}`}>
+    <div className="flex flex-wrap items-center gap-0.5 border-b border-slate-200 bg-slate-50/80 px-1.5 py-1 text-slate-600 dark:border-neutral-800 dark:bg-white/[0.025] dark:text-neutral-300">
+      {sourceTools.map(([name, Icon, before, after]) => <button key={name} type="button" className={`${sourceTool} w-7`}
+        disabled={disabled} title={name} aria-label={name} onMouseDown={e => e.preventDefault()} onClick={() => format(before, after)}>
+        <Icon aria-hidden="true" className="size-3.5" />
+      </button>)}
+      {toolbarEnd ?? <button type="button" className={`${sourceTool} ml-auto gap-1.5 px-2 text-xs font-medium`}
+        disabled={disabled} aria-pressed={preview} onClick={() => setPreview(!preview)}><EyeIcon aria-hidden="true" className="size-3.5" />Preview</button>}
+    </div>
+    <div className={embedded ? "grid @2xl:grid-cols-2" : ""}>
+      <div className="relative min-w-0">
+        <textarea {...props} ref={input} aria-label={label} rows={rows} disabled={disabled} value={value}
+          className={`block max-h-96 min-h-20 w-full resize-y bg-transparent px-3 py-2 font-mono text-sm leading-6 outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 ${highlight ? "text-transparent caret-slate-900 [scrollbar-gutter:stable] dark:caret-neutral-100" : ""}`}
+          onScroll={sync} onChange={e => onChange(e.target.value)}
+          onKeyDown={e => {
+            if (!(e.metaKey || e.ctrlKey) || e.altKey || e.nativeEvent.isComposing) return;
+            const key = e.key.toLowerCase();
+            if (key === "b" || key === "i") {
+              e.preventDefault();
+              const marker = key === "b" ? "**" : "_";
+              format(marker, marker);
+            }
+          }} />
+        {highlight && <div ref={overlay} aria-hidden="true" className="code-highlight pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap break-words px-3 py-2 font-mono text-sm leading-6 [scrollbar-gutter:stable]">
+          {highlight}<span>{"\u200b"}</span>
+        </div>}
+      </div>
+      {(embedded || preview) && <div className={`max-h-96 min-w-0 overflow-y-auto border-t border-slate-200 px-3 py-2 dark:border-neutral-800 ${embedded ? "@2xl:border-t-0 @2xl:border-l" : ""}`}>
+        <div className="mb-1 text-xs font-medium text-slate-500 dark:text-neutral-400">{value ? "Preview" : "Nothing to preview"}</div>
+        <CommentBody text={value} resolve={resolve} />
+      </div>}
+    </div>
+  </div>;
+}
+
+
 interface MarkdownProps {
   label: string;
   body: string;
   onChange: (value: string) => void;
-  addImage: (file: File) => string | Promise<string>;
+  addImage?: ((file: File) => string | Promise<string>) | undefined;
   resolve?: ImageSource;
   busy: boolean;
-  autoFocus?: boolean;
-  limit: number;
-  onSubmit: () => void;
-  hint: string;
-  children?: React.ReactNode;
+  autoFocus?: boolean | undefined;
+  limit?: number | undefined;
+  onSubmit?: (() => void) | undefined;
+  hint?: string | undefined;
+  placeholder?: string | undefined;
+  children?: React.ReactNode | undefined;
 }
 
 function ImagePicker({ insert }: { insert: (files: FileList) => void }) {
@@ -88,15 +173,18 @@ function ImagePicker({ insert }: { insert: (files: FileList) => void }) {
 }
 
 export function MarkdownEditor({ label, body, onChange, addImage, resolve = projectImage, busy, autoFocus = false,
-  limit, onSubmit, hint, children }: MarkdownProps) {
+  limit = DESCRIPTION_LIMIT, onSubmit, hint = "save", placeholder = "Write Markdown…", children }: MarkdownProps) {
   const [source, setSource] = useState(() => needsSource(body, resolve));
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const sourceOnly = source && needsSource(body, resolve);
   const disabled = busy || uploading;
+  const canInsertImages = addImage !== undefined;
+  const showFooter = children !== undefined || onSubmit !== undefined || canInsertImages || body.length >= limit - 1000;
 
   const insertImages: InsertImages = (files, insert) => {
+    if (!addImage) return false;
     const images = Array.from(files).filter(file => file.type.startsWith("image/"));
     if (!images.length) return false;
     if (disabled) return true;
@@ -129,33 +217,33 @@ export function MarkdownEditor({ label, body, onChange, addImage, resolve = proj
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.nativeEvent.isComposing) {
         event.preventDefault();
         event.stopPropagation();
-        if (!disabled) onSubmit();
+        if (!disabled && onSubmit) onSubmit();
       }
     }}
-    onDragOver={e => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}>
+    onDragOver={e => { if (canInsertImages && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}>
     <fieldset disabled={disabled} className="min-w-0 overflow-hidden rounded-t-xl">
-      {source ? <MarkdownField embedded ref={input} label={`${label} in Markdown`} value={body} onChange={onChange}
+      {source ? <MarkdownSourceField embedded ref={input} label={`${label} in Markdown`} value={body} onChange={onChange}
         autoFocus rows={Math.min(14, Math.max(4, body.split("\n").length))} resolve={resolve}
-        placeholder="Write Markdown or paste an image…"
+        placeholder={canInsertImages ? "Write Markdown or paste an image…" : "Write Markdown…"}
         onPaste={e => { if (insertMarkdown(e.clipboardData.files)) e.preventDefault(); }}
         onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); insertMarkdown(e.dataTransfer.files); } }}
         toolbarEnd={<>
-          <ImagePicker insert={insertMarkdown} />
+          {canInsertImages && <ImagePicker insert={insertMarkdown} />}
           <button type="button" className={`${tool} ml-auto px-2`} disabled={sourceOnly} onClick={() => setSource(false)}>
             <TextIcon aria-hidden="true" className="size-4" />Rich text
           </button>
           {sourceOnly && <p className="w-full px-1 text-xs text-slate-500 dark:text-neutral-400">Edit tables, task lists, external image syntax and HTML in Markdown mode.</p>}
-        </>} /> : <RichEditor label={label} initial={body} busy={disabled} editing={autoFocus} insertImages={insertImages}
-        resolve={resolve} onChange={onChange} onSource={() => setSource(true)} />}
+        </>} /> : <RichEditor label={label} value={body} busy={disabled} editing={autoFocus} insertImages={insertImages}
+        canInsertImages={canInsertImages} resolve={resolve} onChange={onChange} onSource={() => setSource(true)} />}
     </fieldset>
     {error && <div className="px-3 py-2"><Alert variant="error">{error}</Alert></div>}
-    <fieldset disabled={disabled} className="flex min-w-0 flex-wrap items-center justify-end gap-2 px-2 pb-2">
+    {showFooter && <fieldset disabled={disabled} className="flex min-w-0 flex-wrap items-center justify-end gap-2 px-2 pb-2">
       <span className="mr-auto pl-1 text-xs text-slate-500 dark:text-neutral-400">
-        {uploading ? "Uploading image…" : <>Paste or drop images<span className="hidden @lg:inline"> · {navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} + Enter to {hint}</span></>}
+        {uploading ? "Uploading image…" : <>{canInsertImages && "Paste or drop images"}{canInsertImages && onSubmit && <span className="hidden @lg:inline"> · </span>}{onSubmit && <span className="hidden @lg:inline">{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} + Enter to {hint}</span>}</>}
       </span>
       {body.length >= limit - 1000 && <span role="status" className={`text-xs tabular-nums ${body.length > limit ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-neutral-400"}`}>{body.length} / {limit}</span>}
       {children}
-    </fieldset>
+    </fieldset>}
   </div>;
 }
 
@@ -183,22 +271,32 @@ const extensions = (resolve: ImageSource) => [
   Markdown.configure({ markedOptions: { breaks: true } }),
 ];
 
-function RichEditor({ initial, label, busy, editing, onChange, onSource, insertImages, resolve }: {
-  insertImages: InsertImages; resolve: ImageSource;
-  initial: string; label: string; busy: boolean; editing: boolean; onChange: (body: string) => void; onSource: () => void;
+function RichEditor({ value, label, busy, editing, onChange, onSource, insertImages, canInsertImages, resolve }: {
+  insertImages: InsertImages; canInsertImages: boolean; resolve: ImageSource;
+  value: string; label: string; busy: boolean; editing: boolean; onChange: (body: string) => void; onSource: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const lastValue = useRef(value);
   const editorExtensions = useMemo(() => extensions(resolve), [resolve]);
   const editor = useEditor({
-    extensions: editorExtensions, content: initial, contentType: "markdown", autofocus: editing ? "end" : false,
+    extensions: editorExtensions, content: value, contentType: "markdown", autofocus: editing ? "end" : false,
     shouldRerenderOnTransaction: true,
     editorProps: { attributes: {
       role: "textbox", "aria-label": label, "aria-multiline": "true",
       class: "comment-body max-h-96 min-h-24 overflow-y-auto px-3 py-2.5 outline-none",
     } },
-    onUpdate: ({ editor }) => onChange(editor.isEmpty ? "" : editor.getMarkdown()),
+    onUpdate: ({ editor }) => {
+      const markdown = editor.isEmpty ? "" : editor.getMarkdown();
+      lastValue.current = markdown;
+      onChange(markdown);
+    },
   });
   useEffect(() => { editor.setEditable(!busy, false); }, [busy, editor]);
+  useEffect(() => {
+    if (!editor || value === lastValue.current) return;
+    lastValue.current = value;
+    editor.commands.setContent(value, { contentType: "markdown" });
+  }, [editor, value]);
 
   function insertAtSelection(files: FileList, position?: number) {
     const { from, to } = editor.state.selection;
@@ -238,7 +336,7 @@ function RichEditor({ initial, label, busy, editing, onChange, onSource, insertI
         onMouseDown={event => event.preventDefault()} onClick={run}>
         <Icon aria-hidden="true" className="size-4" />
       </button>)}
-      <ImagePicker insert={insertAtSelection} />
+      {canInsertImages && <ImagePicker insert={insertAtSelection} />}
       <button type="button" aria-label="Markdown" className={`${tool} ml-auto px-2`} onClick={onSource} title="Edit Markdown source">
         <MarkdownIcon aria-hidden="true" className="size-4" /><span className="hidden @sm:inline">Markdown</span>
       </button>

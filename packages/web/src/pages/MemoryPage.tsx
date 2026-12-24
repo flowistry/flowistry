@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useMemo, useState } from "react";
 import {
   grants, MEMORY_KIND_LABELS, MEMORY_KIND_SECTIONS, memoryKinds,
@@ -148,16 +148,16 @@ function EntryEditor({ entry, memory, canWrite, onSaved, onDeleted }: {
 
     <div className="mt-4 space-y-4">
       <div className="text-sm">Summary
-        <MarkdownField label="Summary" rows={3} className="mt-1" maxLength={600} disabled={!canWrite || busy}
-          placeholder="One or two lines a model can read on its own." value={summary} onChange={setSummary} /></div>
+        <div className="mt-1"><MarkdownEditor label="Summary" limit={600} busy={!canWrite || busy}
+          placeholder="One or two lines a model can read on its own." body={summary} onChange={setSummary} /></div></div>
 
       {entry.kind === "fact"
         ? <div className="text-sm">Value
-            <MarkdownField label="Value" className="mt-1" maxLength={4000} disabled={!canWrite || busy}
-              placeholder="The fact itself — e.g. `pnpm test`." value={value} onChange={setValue} /></div>
+            <div className="mt-1"><MarkdownEditor label="Value" limit={4000} busy={!canWrite || busy}
+              placeholder="The fact itself — e.g. `pnpm test`." body={value} onChange={setValue} /></div></div>
         : sectionsOf.map(section => <div key={section} className="text-sm">{section}
-            <MarkdownField label={section} className="mt-1" maxLength={8000} disabled={!canWrite || busy}
-              value={sections[section] ?? ""} onChange={text => setSections(current => ({ ...current, [section]: text }))} /></div>)}
+            <div className="mt-1"><MarkdownEditor label={section} limit={8000} busy={!canWrite || busy}
+              body={sections[section] ?? ""} onChange={text => setSections(current => ({ ...current, [section]: text }))} /></div></div>)}
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="block w-40 text-sm">Trust for <span className="text-slate-400 dark:text-neutral-500">(days)</span>
@@ -227,7 +227,7 @@ function NewEntry({ memory, kind, onClose, onCreated }: {
       <p className="-mt-1 text-xs text-slate-500 dark:text-neutral-400">
         Saved as <code className="font-mono">{inferred || "…"}</code> — pipelines reference this key.</p>
       <div className="text-sm">Summary
-        <MarkdownField label="Summary" className="mt-1" rows={3} maxLength={600} value={summary} onChange={setSummary} /></div>
+        <div className="mt-1"><MarkdownEditor label="Summary" limit={600} body={summary} onChange={setSummary} /></div></div>
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;

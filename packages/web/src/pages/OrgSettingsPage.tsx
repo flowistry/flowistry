@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { grants, type AuthContext, type FlowistryClient, type Organization } from "@flowistry/core";
@@ -104,8 +104,8 @@ export default function OrgSettingsPage({ client, ctx, org, onSaved, onDeleted }
 
           <div className="mt-4 text-sm font-medium text-slate-700 dark:text-neutral-300">
             Description
-            <MarkdownField label="Description" className="mt-1" value={description} onChange={setDescription}
-              disabled={!canWrite} rows={3} placeholder="What this organization builds" />
+            <div className="mt-1"><MarkdownEditor label="Description" body={description} onChange={setDescription}
+              busy={!canWrite} placeholder="What this organization builds" /></div>
           </div>
 
           <div className="mt-4 flex items-center justify-between rounded-lg bg-slate-50 dark:bg-neutral-800/60 px-4 py-3">

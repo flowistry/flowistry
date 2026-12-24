@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import ActionEditor, { blankAction, type ControlRenderer } from "../components/ActionEditor.js";
 import type { ActionResources } from "../components/ActionForm.js";
 import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm } from "@flowistry/core";
@@ -800,8 +800,8 @@ function FolderModal({ folder, parentId, folders, busy, error, onClose, onSave }
           </span>
         </label>
         <div className="text-sm font-medium text-slate-700 dark:text-neutral-300">Description <span className="font-normal text-slate-400 dark:text-neutral-500">(optional)</span>
-          <MarkdownField className="mt-1.5" label="Description" rows={3} maxLength={300}
-            placeholder="What belongs in this folder?" value={description} onChange={setDescription} />
+          <div className="mt-1.5"><MarkdownEditor label="Description" limit={300}
+            placeholder="What belongs in this folder?" body={description} onChange={setDescription} /></div>
         </div>
         <label className="block text-sm font-medium text-slate-700 dark:text-neutral-300">Parent folder
           <Select className="mt-1.5" label="Parent folder" value={selectedParent} onChange={setSelectedParent}
@@ -3894,8 +3894,6 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
                 </span>
               </label>
             </section>
-            <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Select the tools this Agent may call in the Tools section.</p>
           </>}
         </>}
         {node.kind === "pipeline.fail" && <div className="space-y-3">
@@ -4654,8 +4652,8 @@ function ApprovalSchemaEditor({ config, onChange }: {
           <span className="block leading-5"><span className="mr-2 font-mono font-medium">{key}</span>
             <span className="text-slate-500 dark:text-neutral-400">{descriptions[key]}</span>
           </span>
-          <MarkdownField rows={2} label={`Additional guidance for ${key}`} maxLength={1000} placeholder={`Additional guidance for ${key}`}
-            value={guidance[key] ?? ""} onChange={value => {
+          <MarkdownEditor label={`Additional guidance for ${key}`} limit={1000} placeholder={`Additional guidance for ${key}`}
+            body={guidance[key] ?? ""} onChange={value => {
               const instructions = { ...guidance, [key]: value };
               if (!value.trim()) delete instructions[key];
               update({ instructions });
@@ -4704,8 +4702,8 @@ function FieldRows<T extends JsonField & { default?: string | undefined }>({
         const defaultField = withDefault && <div className={field.type === "text" ? "space-y-1" : "flex items-center gap-1.5"}>
           <span className="block shrink-0 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-neutral-500">Default</span>
           {field.type === "text"
-            ? <MarkdownField label={defaultLabel} rows={2} maxLength={8000} placeholder="Optional — empty by default"
-                value={field.default ?? ""} onChange={changeDefault} />
+            ? <MarkdownEditor label={defaultLabel} limit={8000} placeholder="Optional — empty by default"
+                body={field.default ?? ""} onChange={changeDefault} />
             : <input aria-label={defaultLabel} className={inputCls} maxLength={8000} placeholder="Optional — empty by default"
                 value={field.default ?? ""} onChange={e => changeDefault(e.target.value)} />}
         </div>;
@@ -4738,12 +4736,12 @@ function FieldRows<T extends JsonField & { default?: string | undefined }>({
           </div>
           {field.type === "enum" && <EnumOptionsInput className={SCHEMA_CONTROL} label={`Field ${i + 1} enum options`}
             options={field.options ?? []} onChange={options => update(field.id, { options })} />}
-          <MarkdownField rows={2} maxLength={2000}
+          <MarkdownEditor limit={2000}
             label={`Description for ${field.name || `field ${i + 1}`}`}
             placeholder={field.type === "array" ? "Describe the array contents (optional)"
               : field.type === "approval_items" ? "Describe the review items to generate (optional)"
                 : "Describe what the model should return (optional)"}
-            value={field.description ?? ""} onChange={description => update(field.id, { description })} />
+            body={field.description ?? ""} onChange={description => update(field.id, { description })} />
           {field.type === "approval_items" && <ApprovalSchemaEditor config={field.approval}
             onChange={approval => update(field.id, { approval })} />}
           {field.type === "array" && <ItemSchemaEditor item={field.items ?? { type: "json" }}

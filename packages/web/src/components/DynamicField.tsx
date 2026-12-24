@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   checkTemplate, dynamicField, fieldText, hasSlots, isTemplate, parseTemplate, previewTemplate,
@@ -164,9 +164,9 @@ export function DynamicField({
         style={controlStyle} maxLength={8000} value={text} placeholder={placeholder}
         onScroll={e => syncScroll(e.currentTarget)}
         onChange={e => handleChange(e.target.value)} />;
-  const field = multiline && !code
-    ? <MarkdownField ref={hold} label={label} value={text} rows={rows} onFocus={onFocusField} placeholder={placeholder}
-        maxLength={8000} onChange={handleChange} highlight={highlighted} />
+  const field = multiline && !code && !expression
+    ? <div onFocus={onFocusField}><MarkdownEditor label={label} body={text} placeholder={placeholder}
+        limit={8000} onChange={handleChange} /></div>
     : expression
     ? <div className="relative">
         {fieldControl}

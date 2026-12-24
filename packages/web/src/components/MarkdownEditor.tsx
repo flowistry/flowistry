@@ -1,0 +1,30 @@
+import { lazy, Suspense, type ReactNode } from "react";
+import type { ImageSource } from "./useDescriptionImages.js";
+
+export interface MarkdownEditorProps {
+  label: string;
+  body: string;
+  onChange: (value: string) => void;
+  addImage?: ((file: File) => string | Promise<string>) | undefined;
+  resolve?: ImageSource;
+  busy?: boolean | undefined;
+  autoFocus?: boolean | undefined;
+  limit?: number | undefined;
+  onSubmit?: (() => void) | undefined;
+  hint?: string | undefined;
+  placeholder?: string | undefined;
+  children?: ReactNode | undefined;
+}
+
+const LoadedMarkdownEditor = lazy(async () => ({
+  default: (await import("./CommentEditor.js")).MarkdownEditor,
+}));
+
+/** The shared rich Markdown editor used everywhere in the app. */
+export default function MarkdownEditor(props: MarkdownEditorProps) {
+  return <Suspense fallback={<div className="min-h-24 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+    Loading Markdown editor…
+  </div>}>
+    <LoadedMarkdownEditor {...props} busy={props.busy ?? false} />
+  </Suspense>;
+}

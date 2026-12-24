@@ -1,5 +1,5 @@
-import MarkdownField from "./MarkdownField.js";
-import { useRef, useState } from "react";
+import MarkdownEditor from "./MarkdownEditor.js";
+import { useState } from "react";
 import {
   latestReview, type ApprovalDecision, type ApprovalSource, type ApprovalVersion,
   type FlowistryClient, type ReviewItem, type TicketApproval, type TicketArtifact,
@@ -104,7 +104,6 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
   const [cancel, setCancel] = useState<TicketApproval>();
   const [comment, setComment] = useState("");
   const [answer, setAnswer] = useState<AnswerSelection>();
-  const commentInput = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function close() {
@@ -296,10 +295,8 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
                 name={`approval-answer-${review.item.id}-${review.version.version}`} value={option ?? ""}
                 checked={option === null ? customSelected : presetAnswer === option}
                 disabled={!pending || busy} onChange={() => {
-                  if (option === null) {
-                    setAnswer({ kind: "custom" });
-                    commentInput.current?.focus();
-                  } else setAnswer({ kind: "preset", value: option });
+                  if (option === null) setAnswer({ kind: "custom" });
+                  else setAnswer({ kind: "preset", value: option });
                 }} />
               <span className="min-w-0 whitespace-pre-wrap">{option ?? "Custom answer"}</span>
             </label>)}
@@ -319,10 +316,12 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
             {customSelected ? "Your answer" : "Comment"}
             <span className={`font-normal ${muted}`}>{customSelected ? "Required" : "Required for rejection"}</span>
           </span>
-          <MarkdownField label={customSelected ? "Your answer" : "Comment"} ref={commentInput} className="mt-1.5"
-            rows={5} maxLength={16000} disabled={busy} value={comment}
-            placeholder={customSelected ? "Write your answer." : "Add a note or explain what needs to change."}
-            onChange={setComment} />
+          <div className="mt-1.5">
+            <MarkdownEditor key={customSelected ? "custom" : "comment"} autoFocus={customSelected && pending}
+              label={customSelected ? "Your answer" : "Comment"} limit={16000} busy={busy} body={comment}
+              placeholder={customSelected ? "Write your answer." : "Add a note or explain what needs to change."}
+              onChange={setComment} />
+          </div>
         </div>}
         {stale && <p role="status" className={muted}>This review changed. Close and reopen it to see the latest version.</p>}
         {error && <Alert variant="error">{error}</Alert>}

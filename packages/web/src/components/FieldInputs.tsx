@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type FieldDefinition, type FieldGroupDefinition,
   type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
@@ -143,7 +143,7 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     </div>;
   } else if (f.type === "markdown") {
     control = <div className="space-y-1">
-      <MarkdownField label={title} value={value} onChange={update} />
+      <MarkdownEditor label={title} body={value} onChange={update} />
       {inline && clear && <div className="flex justify-end">{clear}</div>}
     </div>;
   } else if (f.type === "json") {

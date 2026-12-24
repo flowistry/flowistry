@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import CommentBody from "./CommentBody.js";
 import { Select } from "./Select.js";
 import Checkbox from "./Checkbox.js";
@@ -141,8 +141,8 @@ export default function ActionEditor(props: ActionEditorProps) {
         onChange={inputNodeId => change({ inputNodeId })}
         options={[{ value: "", label: entries.length || !draft.pipelineId ? "Choose a Pipeline input" : "No Pipeline input found" },
           ...entries.map(n => ({ value: n.id, label: n.label, caption: n.caption }))]} />, true)}
-      {control("description", "Description", <MarkdownField label="Description" rows={5} maxLength={ACTION_DESCRIPTION_LIMIT}
-        placeholder="Describe what this action does…" value={draft.description} onChange={description => change({ description })} />, false, { multiline: true })}
+      {control("description", "Description", <MarkdownEditor label="Description" limit={ACTION_DESCRIPTION_LIMIT}
+        placeholder="Describe what this action does…" body={draft.description} onChange={description => change({ description })} />, false, { multiline: true })}
       {props.filter && <section aria-label="Where this action appears" className={panel}>
         <h3 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Where this action appears</h3>
         <div className="space-y-3">{props.filter}</div>

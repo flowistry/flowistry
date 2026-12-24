@@ -11,6 +11,7 @@ import { displayValue, FieldInputs, parseDraft, parseFieldDraftRaw, ReferencePro
 import { FieldValue } from "../components/FieldValue.js";
 import { useResource } from "../useResource.js";
 import CommentBody from "../components/CommentBody.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
 import type { ProjectFiles } from "../projectImage.js";
 import Link from "../components/Link.js";
@@ -23,7 +24,6 @@ import { ZapIcon, BoardsIcon, ChevronRightIcon, ClipboardCheckIcon, PipelineIcon
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, Loading,
   RUN_STATUS, runDuration, runStatusIconCls } from "../components/ui.js";
 
-const MarkdownEditor = lazy(async () => ({ default: (await import("../components/CommentEditor.js")).MarkdownEditor }));
 const TicketComments = lazy(() => import("../components/TicketComments.js"));
 
 type Api = ReturnType<FlowistryClient["tickets"]>;

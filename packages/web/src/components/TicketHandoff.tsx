@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import { useEffect, useState } from "react";
 import { appliesTo, artifactLimit, fieldKey, type FieldDefinition, type FieldSettings, type FlowistryClient,
   type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
@@ -223,8 +223,9 @@ function ArtifactUploadDialog({ api, number, keys, close, reload }: {
       }} /></label>
       <label className="block">Artifact key<input list="artifact-keys" className={`${inputCls} mt-1 font-mono`} value={key} onChange={e => setKey(e.target.value)} /></label>
       <datalist id="artifact-keys">{keys.map(k => <option key={k} value={k} />)}</datalist>
-      <div>Description<MarkdownField label="Description" className="mt-1" value={description}
-        maxLength={1000} onChange={setDescription} /></div>
+      <div>Description
+        <div className="mt-1"><MarkdownEditor label="Description" body={description}
+          limit={1000} onChange={setDescription} /></div></div>
       {error && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;

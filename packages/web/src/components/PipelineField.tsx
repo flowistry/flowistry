@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import Checkbox from "./Checkbox.js";
 import type { TriggerField } from "@flowistry/core";
 import { inputCls, PORT_TYPE_STYLE } from "./ui.js";
@@ -22,8 +22,8 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
   onChange: (value: string) => void; onPick: (file: File | undefined) => void;
 }) {
   const control = field.type === "text"
-    ? <MarkdownField label={field.name} className="mt-1" maxLength={8000} disabled={disabled || uploading}
-        value={value} onChange={onChange} />
+    ? <div className="mt-1"><MarkdownEditor label={field.name} limit={8000} busy={disabled || uploading}
+        body={value} onChange={onChange} /></div>
     : field.type === "boolean"
       ? <div className="mt-1">
         <Checkbox checked={value === "true"} disabled={disabled || uploading}

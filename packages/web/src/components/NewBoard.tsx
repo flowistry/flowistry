@@ -1,4 +1,4 @@
-import MarkdownField from "./MarkdownField.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import { useState } from "react";
 import type { FlowistryClient, TicketStatusColor, TicketStatusIcon } from "@flowistry/core";
 import { StatusStylePicker } from "./StatusIcon.js";
@@ -33,8 +33,10 @@ export default function NewBoard({ api, close, created }: {
         maxLength={60} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Releases"
         onKeyDown={e => { if (e.key === "Enter") void submit(); }} /></label>
     </div>
-    <div className="mt-3 text-sm">Description<MarkdownField className="mt-1" label="Description" disabled={busy}
-      maxLength={2000} value={description} placeholder="Optional" onChange={setDescription} /></div>
+    <div className="mt-3 text-sm">Description
+      <div className="mt-1"><MarkdownEditor label="Description" busy={busy} limit={2000}
+        body={description} placeholder="Optional" onChange={setDescription} /></div>
+    </div>
     {error && <Alert variant="error">{error}</Alert>}
   </Modal>;
 }

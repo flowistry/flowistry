@@ -1,5 +1,5 @@
-import MarkdownField from "../components/MarkdownField.js";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import MarkdownEditor from "../components/MarkdownEditor.js";
+import { useEffect, useMemo, useState } from "react";
 import { grants, type AuthContext, type Board, type FlowistryClient, type Organization,
   type Project, type PromptTemplate, type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { navigate, paths } from "../router.js";
@@ -17,7 +17,7 @@ import { ReferenceProvider } from "../components/FieldInputs.js";
 import { ExpressionIcon } from "../components/icons.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
 
-const MarkdownEditor = lazy(async () => ({ default: (await import("../components/CommentEditor.js")).MarkdownEditor }));
+
 
 interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; project: Project; }
 
@@ -100,11 +100,9 @@ function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClie
         <input className={`${inputCls} mt-1`} maxLength={80} disabled={!canWrite || busy} value={name} onChange={e => setName(e.target.value)} /></label>
       <div className="text-sm">Description
         <div className="mt-1 overflow-hidden rounded-xl border border-slate-300 bg-white dark:border-neutral-700 dark:bg-neutral-950/50">
-          <Suspense fallback={<Loading label="Loading editor…" />}>
-            <MarkdownEditor label="Description" body={description} limit={2000} busy={!canWrite || busy}
-              addImage={images.stage} resolve={images.resolve} onSubmit={() => void save()} hint="save"
-              onChange={setDescription} />
-          </Suspense>
+          <MarkdownEditor label="Description" body={description} limit={2000} busy={!canWrite || busy}
+            addImage={images.stage} resolve={images.resolve} onSubmit={() => void save()} hint="save"
+            onChange={setDescription} />
         </div>
         {images.progress && <p role="status" className="mt-1 text-xs text-slate-500 dark:text-neutral-400">{images.progress}</p>}
         {description.length > 2000 && <Alert variant="error">Description exceeds 2,000 characters.</Alert>}
@@ -428,7 +426,7 @@ function TemplateRow({ item, canWrite, onPatch, onRemove }: {
           placeholder="template name" onChange={e => setName(e.target.value)} />
       : <span className="pt-1.5 text-sm font-medium text-slate-700 dark:text-neutral-200">{item.name}</span>}
     {canWrite
-      ? <MarkdownField label={`Text of ${item.name}`} rows={3} maxLength={8000} value={text} onChange={setText} />
+      ? <MarkdownEditor label={`Text of ${item.name}`} limit={8000} body={text} onChange={setText} />
       : <p className="whitespace-pre-wrap pt-1.5 font-mono text-xs text-slate-600 dark:text-neutral-300">{item.text}</p>}
     {canWrite && <span className="flex items-center gap-1.5 pt-0.5">
       <button className={btnSecondary} disabled={busy || !dirty} onClick={() => void save()}>Save</button>
@@ -466,8 +464,8 @@ function NewTemplateModal({ onClose, onCreate }: {
         <input className={`${inputCls} mt-1`} autoFocus maxLength={60} value={name} placeholder="Acceptance criteria"
           onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void save(); }} /></label>
       <div className="text-sm">Text
-        <MarkdownField label="Text" className="mt-1" maxLength={8000} value={text}
-          placeholder={"Summarise {{ $title }} in three bullets."} onChange={setText} /></div>
+        <div className="mt-1"><MarkdownEditor label="Text" limit={8000} body={text}
+          placeholder={"Summarise {{ $title }} in three bullets."} onChange={setText} /></div></div>
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;

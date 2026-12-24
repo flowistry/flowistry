@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { FlowistryClient, Organization, Product, Project } from "@flowistry/core";
@@ -98,7 +98,7 @@ export default function ProjectsPage({ client, org, onCreated }: Props) {
           <label className="block text-sm">Slug
             <input className={`${inputCls} mt-1 font-mono text-xs`} maxLength={80} placeholder={slugify(productName)} value={productCode} onChange={e => setProductCode(e.target.value)} /></label>
           <div className="text-sm">Description
-            <MarkdownField label="Description" className="mt-1" rows={3} maxLength={600} value={productDescription} onChange={setProductDescription} /></div>
+            <div className="mt-1"><MarkdownEditor label="Description" limit={600} body={productDescription} onChange={setProductDescription} /></div></div>
           {productError !== "" && <Alert variant="error">{productError}</Alert>}
         </form>
       </Modal>}

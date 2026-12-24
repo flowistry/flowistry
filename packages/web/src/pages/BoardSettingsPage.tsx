@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useMemo, useState } from "react";
 import { grants, type AuthContext, type Board, type FlowistryClient, type Organization, type Project,
   type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
@@ -110,8 +110,9 @@ function BoardSettingsInner({ client, org, project, board, canWrite, refreshBoar
               onChange={e => setName(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter" && dirty && !busy) void saveBoard(); }} /></label>
           <div className="text-sm">Description
-            <MarkdownField label="Description" className="mt-1" maxLength={2000} disabled={!canWrite || busy}
-              placeholder="What work belongs on this board?" value={description} onChange={setDescription} /></div>
+            <div className="mt-1"><MarkdownEditor label="Description" limit={2000} busy={!canWrite || busy}
+              placeholder="What work belongs on this board?" body={description} onChange={setDescription} /></div>
+          </div>
           <div className="flex items-end gap-3">
             <span className="text-sm">Icon & color
               <span className="mt-1 block"><StatusStylePicker name={icon} color={color} disabled={!canWrite || busy}

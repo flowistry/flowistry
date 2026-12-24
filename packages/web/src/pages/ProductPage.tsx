@@ -1,4 +1,4 @@
-import MarkdownField from "../components/MarkdownField.js";
+import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { grants, type AuthContext, type FlowistryClient, type Organization, type Product, type Project } from "@flowistry/core";
@@ -146,7 +146,7 @@ function NewProject({ api, product, onClose, onCreated }: {
       <label className="block text-sm">Slug
         <input className={`${inputCls} mt-1 font-mono text-xs`} maxLength={80} placeholder={slugify(name)} value={slug} onChange={e => setSlug(e.target.value)} /></label>
       <div className="text-sm">Description
-        <MarkdownField label="Description" className="mt-1" rows={3} maxLength={600} value={description} onChange={setDescription} /></div>
+        <div className="mt-1"><MarkdownEditor label="Description" limit={600} body={description} onChange={setDescription} /></div></div>
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </form>
   </Modal>;
@@ -175,7 +175,7 @@ function EditProduct({ api, product, onClose, onSaved }: {
       <label className="block text-sm">Name
         <input className={`${inputCls} mt-1`} maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
       <div className="text-sm">Description
-        <MarkdownField label="Description" className="mt-1" rows={3} maxLength={600} value={description} onChange={setDescription} /></div>
+        <div className="mt-1"><MarkdownEditor label="Description" limit={600} body={description} onChange={setDescription} /></div></div>
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;
