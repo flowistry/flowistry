@@ -29,10 +29,36 @@ const ACTION_SECONDARY: Record<TicketStatusColor, string> = {
   pink: "border-pink-300 bg-pink-500/5 text-pink-700 dark:border-pink-500/40 dark:bg-pink-500/10 dark:text-pink-300",
 };
 
-export function ActionLabel({ action }: { action: TicketAction }) {
+const ACTION_PRIMARY_HOVER: Record<TicketStatusColor, string> = {
+  slate: "hover:bg-slate-500", red: "hover:bg-red-600", orange: "hover:bg-orange-600",
+  amber: "hover:bg-amber-600", green: "hover:bg-green-600", teal: "hover:bg-teal-600",
+  cyan: "hover:bg-cyan-600", blue: "hover:bg-blue-600", indigo: "hover:bg-indigo-600",
+  violet: "hover:bg-violet-600", pink: "hover:bg-pink-600",
+};
+
+const ACTION_SECONDARY_HOVER: Record<TicketStatusColor, string> = {
+  slate: "hover:border-slate-400 hover:bg-slate-400/15 dark:hover:border-slate-500 dark:hover:bg-slate-400/20",
+  red: "hover:border-red-400 hover:bg-red-500/10 dark:hover:border-red-500/60 dark:hover:bg-red-500/20",
+  orange: "hover:border-orange-400 hover:bg-orange-500/10 dark:hover:border-orange-500/60 dark:hover:bg-orange-500/20",
+  amber: "hover:border-amber-400 hover:bg-amber-500/10 dark:hover:border-amber-500/60 dark:hover:bg-amber-500/20",
+  green: "hover:border-green-400 hover:bg-green-500/10 dark:hover:border-green-500/60 dark:hover:bg-green-500/20",
+  teal: "hover:border-teal-400 hover:bg-teal-500/10 dark:hover:border-teal-500/60 dark:hover:bg-teal-500/20",
+  cyan: "hover:border-cyan-400 hover:bg-cyan-500/10 dark:hover:border-cyan-500/60 dark:hover:bg-cyan-500/20",
+  blue: "hover:border-blue-400 hover:bg-blue-500/10 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/20",
+  indigo: "hover:border-indigo-400 hover:bg-indigo-500/10 dark:hover:border-indigo-500/60 dark:hover:bg-indigo-500/20",
+  violet: "hover:border-violet-400 hover:bg-violet-500/10 dark:hover:border-violet-500/60 dark:hover:bg-violet-500/20",
+  pink: "hover:border-pink-400 hover:bg-pink-500/10 dark:hover:border-pink-500/60 dark:hover:bg-pink-500/20",
+};
+
+export function ActionLabel({ action, interactive = false }: { action: TicketAction; interactive?: boolean }) {
   const style = action.form?.style;
   const color = action.color;
-  return <span className={`inline-flex max-w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${style === "primary" ? SWATCH_BG[color] + " text-white shadow-sm" : "border " + (ACTION_SECONDARY[color] ?? ACTION_SECONDARY.slate)}`}>
+  const hover = interactive
+    ? style === "primary"
+      ? `${ACTION_PRIMARY_HOVER[color] ?? ACTION_PRIMARY_HOVER.slate} hover:shadow-md`
+      : `${ACTION_SECONDARY_HOVER[color] ?? ACTION_SECONDARY_HOVER.slate} hover:shadow-sm`
+    : "";
+  return <span className={`inline-flex max-w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-[background-color,border-color,box-shadow,color] duration-200 ${style === "primary" ? `${SWATCH_BG[color]} text-white shadow-sm ${hover}` : `border ${ACTION_SECONDARY[color] ?? ACTION_SECONDARY.slate} ${hover}`}`}>
     <StatusIcon name={action.icon} color={color} className={style === "primary" ? "size-4 shrink-0 !text-white" : "size-4 shrink-0"} />
     <span className="truncate">{action.label || "Action"}</span>
   </span>;
@@ -176,12 +202,13 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
     const last = a.lastRun;
     const status = last ? RUN_STATUS[last.status] : null;
     const RunStatusIcon = status?.icon;
+    const disabled = busy || !!reason || !!a.disabledReason;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
       <button type="button" role={menu ? "menuitem" : undefined}
-        className="max-w-full cursor-pointer rounded-lg transition-[filter,box-shadow,transform] duration-150 enabled:hover:-translate-y-px enabled:hover:brightness-95 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
-        disabled={busy || !!reason || !!a.disabledReason} aria-busy={a.running}
+        className="max-w-full cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-neutral-900"
+        disabled={disabled} aria-busy={a.running}
         title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
-        <ActionLabel action={a} />
+        <ActionLabel action={a} interactive={!disabled} />
       </button>
       {withDescription && a.description && <p className="line-clamp-2 text-xs leading-5 text-slate-500 dark:text-neutral-400">
         {markdownSummary(a.description)}</p>}
