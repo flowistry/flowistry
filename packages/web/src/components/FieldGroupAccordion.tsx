@@ -49,17 +49,17 @@ export default function FieldGroupAccordion({
     className={`relative rounded-xl border bg-white transition-[border-color,background-color,box-shadow,opacity] dark:bg-neutral-900 ${borderClassName} ${className}`}
   >
     {overlay}
-    <div className={`flex flex-wrap items-start gap-2 rounded-t-[11px] px-2 py-2.5 transition-colors @xl:px-3 ${headerTint[group.color] ?? headerTint.slate} ${
+    <div className={`flex flex-wrap items-center gap-2 rounded-t-[11px] px-2 py-2.5 transition-colors @xl:px-3 ${headerTint[group.color] ?? headerTint.slate} ${
       expanded ? "border-b border-slate-200/80 dark:border-neutral-800" : "rounded-b-[11px]"
     }`}>
       {leading}
       <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} ${group.name}`} aria-expanded={expanded}
         onClick={onToggle}
-        className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60">
-        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md text-slate-500 transition-colors hover:bg-white/80 hover:text-slate-800 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100">
+        className="flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md text-slate-500 transition-colors hover:bg-white/80 hover:text-slate-800 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100">
           {expanded ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
         </span>
-        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-white/80 shadow-xs ring-1 ring-black/[0.04] dark:bg-neutral-900/50 dark:ring-white/5">
+        <span className="grid size-5 shrink-0 place-items-center rounded-md bg-white/80 shadow-xs ring-1 ring-black/[0.04] dark:bg-neutral-900/50 dark:ring-white/5">
           <StatusIcon name={group.icon} color={group.color} className="size-3.5" />
         </span>
         <span className="min-w-0 flex-1">

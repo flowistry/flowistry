@@ -359,7 +359,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
               {group.collapsed && <span className="rounded-full border border-slate-200/70 bg-white/75 px-2 py-0.5 text-[11px] font-normal text-slate-600 dark:border-white/10 dark:bg-white/10 dark:text-neutral-300">Collapsed</span>}
             </>}
             leading={canWrite ? <button type="button" title="Drag to reorder group" aria-label={`Drag group ${name}`} disabled={busy}
-              onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} mt-0.5 hover:bg-white/80 dark:hover:bg-white/10`}>
+              onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} hover:bg-white/80 dark:hover:bg-white/10`}>
               <GripIcon className="size-4" aria-hidden="true" />
             </button> : undefined}
             actions={canWrite ? <RowActions label={`Group actions for ${name}`} disabled={busy} actions={[
