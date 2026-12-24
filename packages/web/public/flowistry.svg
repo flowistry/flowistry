@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#0f172a">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      :root { fill: #f8fafc; }
+    }
+  </style>
+  <g id="owl">
+    <path fill-rule="evenodd" d="
+      M14 6 Q32 -1 50 6 L32 13Z
+      M2 6 32 18 62 6 59 30
+      C58 44 48 53 32 60 16 53 6 44 5 30Z
+      M11 20 29 27 A10.25 10.25 0 1 1 11 20Z
+      M53 20 35 27 A10.25 10.25 0 1 0 53 20Z
+      M32 33 38 40 32 51 26 40Z"/>
+    <circle cx="20" cy="26.5" r="4.75"/>
+    <circle cx="44" cy="26.5" r="4.75"/>
+  </g>
+</svg>

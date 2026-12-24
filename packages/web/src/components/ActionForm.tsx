@@ -1,0 +1,100 @@
+import { useState } from "react";
+import type { FlowistryClient, TriggerField } from "@flowistry/core";
+import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
+import Alert from "./Alert.js";
+import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
+
+export type ActionResources = {
+  client: FlowistryClient; org: string; project: string;
+};
+type Values = Record<string, string>;
+
+const TYPE_LABEL: Record<TriggerField["type"], string> = {
+  text: "Text", number: "Number", boolean: "Yes / No", image: "Image", date: "Date",
+};
+
+export function submittedValues(fields: readonly TriggerField[], values: Values) {
+  return Object.fromEntries(fields.map(field => [field.name, values[field.name] ?? field.default ?? ""]));
+}
+
+export function fieldsProblem(fields: readonly TriggerField[], values: Values): string | undefined {
+  for (const field of fields) {
+    const value = values[field.name] ?? field.default ?? "";
+    if (value.length > 8000) return `${field.name} is too long.`;
+    if (value === "") continue;
+    if (field.type === "number" && !Number.isFinite(Number(value))) return `Enter a number for ${field.name}.`;
+    if (field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return `Enter a date for ${field.name}.`;
+    if (field.type === "boolean" && value !== "true" && value !== "false") return `Choose yes or no for ${field.name}.`;
+  }
+}
+
+/**
+ * Renders the target Pipeline input fields directly. Actions cannot add their own fields or
+ * change their controls; only the Pipeline input node owns input names, types and defaults.
+ */
+export function ActionFields({ fields, values, setValues, files, disabled, onUploading, preview }: {
+  fields: readonly TriggerField[];
+  values: Values;
+  setValues: (values: Values) => void;
+  files: ProjectFiles;
+  disabled: boolean;
+  onUploading: (busy: boolean) => void;
+  preview?: boolean;
+}) {
+  const [uploading, setUploading] = useState("");
+  const [error, setError] = useState("");
+  const update = (name: string, value: string) => setValues({ ...values, [name]: value });
+
+  async function pick(field: TriggerField, file: File | undefined) {
+    if (!file) return;
+    if (preview) { update(field.name, file.name); return; }
+    setUploading(field.name); onUploading(true); setError("");
+    try { update(field.name, (await uploadProjectImage(files, file)).url); }
+    catch (err) { setError(apiErrorMessage(err)); }
+    finally { setUploading(""); onUploading(false); }
+  }
+
+  return <div className="space-y-4 text-sm">
+    {fields.map((field) => {
+      const value = values[field.name] ?? field.default ?? "";
+      const label = field.name;
+      const busy = disabled || uploading === field.name;
+      return <div key={field.name} className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={`action-field-${field.name}`} className="text-sm font-medium text-slate-900 dark:text-neutral-100">
+            {label}
+          </label>
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
+            {TYPE_LABEL[field.type] ?? field.type}
+          </span>
+        </div>
+        {field.type === "text" ? <textarea id={`action-field-${field.name}`} aria-label={label}
+          className={`${textareaCls} min-h-24 resize-y`} rows={3} maxLength={8000} disabled={busy}
+          placeholder={`Enter ${label.toLowerCase()}…`} value={value} onChange={e => update(field.name, e.target.value)} />
+          : field.type === "boolean" ? <label className="flex cursor-pointer items-center gap-2">
+            <input id={`action-field-${field.name}`} type="checkbox" role="switch" disabled={busy}
+              className="size-4 accent-indigo-600" checked={value === "true"}
+              onChange={e => update(field.name, e.target.checked ? "true" : "false")} />
+            <span className="text-slate-600 dark:text-neutral-300">{value === "true" ? "Yes" : "No"}</span>
+          </label>
+          : field.type === "image" ? <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <input id={`action-field-${field.name}`} aria-label={label} type="file" accept="image/*" disabled={busy}
+                className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1.5 file:text-xs file:font-medium dark:text-neutral-300 dark:file:bg-neutral-800 dark:file:text-neutral-200"
+                onChange={e => void pick(field, e.target.files?.[0])} />
+              {isProjectImage(value) && <img src={value} alt={label}
+                className="size-12 shrink-0 rounded-md border border-slate-200 object-cover dark:border-neutral-700" />}
+            </div>
+            {value !== "" && !uploading && <button type="button" className="cursor-pointer text-xs text-slate-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400"
+              onClick={() => update(field.name, "")}>Remove image</button>}
+          </div>
+          : <input id={`action-field-${field.name}`} aria-label={label} className={inputCls} disabled={busy}
+            type={field.type === "number" ? "number" : "date"}
+            {...(field.type === "number" && { step: "any" })}
+            value={value} onChange={e => update(field.name, e.target.value)} />}
+        {uploading === field.name && <p className="text-xs text-slate-500 dark:text-neutral-400">Uploading…</p>}
+      </div>;
+    })}
+    {error && <Alert variant="error">{error}</Alert>}
+  </div>;
+}

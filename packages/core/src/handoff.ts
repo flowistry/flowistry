@@ -1,0 +1,82 @@
+import { z } from "zod";
+
+export const fieldTypes = ["text", "markdown", "number", "boolean", "date", "datetime", "enum", "multi",
+  "json", "url", "user", "ticket", "repository", "branch", "artifact", "artifacts"] as const;
+export const fieldKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Use letters, digits and underscores, starting with a letter.")
+  .refine(key => !(key in Object.prototype), "Reserved field key.");
+export const fieldDefinition = z.object({
+  key: fieldKey, label: z.string().trim().min(1).max(80), type: z.enum(fieldTypes),
+  description: z.string().max(500).default(""), group: z.string().trim().max(60).default(""),
+  options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  boardId: z.uuid().optional(), typeId: z.uuid().optional(),
+  required: z.boolean().default(false), card: z.boolean().default(false),
+  human: z.boolean().default(true), pipeline: z.boolean().default(true),
+  dynamic: z.boolean().default(false), archived: z.boolean().default(false),
+  defaultValue: z.json().optional(),
+});
+export type FieldDefinition = z.infer<typeof fieldDefinition>;
+export const fieldSettings = z.object({
+  revision: z.number().int().nonnegative().default(0),
+  dynamic: z.boolean().default(false),
+  keepVersions: z.number().int().min(0).max(1000).default(0),
+  groups: z.array(z.object({
+    name: z.string().trim().min(1).max(60), sidebar: z.boolean(), collapsed: z.boolean(),
+  })).max(150).default([]),
+  fields: z.array(fieldDefinition).max(150).default([]),
+});
+export type FieldSettings = z.infer<typeof fieldSettings>;
+export const fieldValues = z.record(fieldKey, z.json());
+export type FieldValues = z.infer<typeof fieldValues>;
+export function appliesTo(field: FieldDefinition, ticket: { boardId: string; typeId: string }) {
+  return !field.archived && (!field.boardId || field.boardId === ticket.boardId) && (!field.typeId || field.typeId === ticket.typeId);
+}
+
+/** Null clears a value. Stored values and defaults use the same type rules. */
+export function validFieldValue(field: FieldDefinition, value: unknown): boolean {
+  if (value == null) return !field.required;
+  if (field.required && (value === "" || (Array.isArray(value) && !value.length))) return false;
+  switch (field.type) {
+    case "number": return typeof value === "number" && Number.isFinite(value);
+    case "boolean": return typeof value === "boolean";
+    case "date": return z.iso.date().safeParse(value).success;
+    case "datetime": return z.iso.datetime({ offset: true, local: true }).safeParse(value).success;
+    case "url": return z.url({ protocol: /^https?$/ }).safeParse(value).success;
+    case "enum": return typeof value === "string" && field.options.includes(value);
+    case "multi": return Array.isArray(value) && value.every(v => field.options.includes(v));
+    case "json": return true;
+    case "user": case "repository": case "artifact": return z.uuid().safeParse(value).success;
+    case "artifacts": return z.array(z.uuid()).safeParse(value).success;
+    case "ticket": return z.uuid().safeParse(value).success || (typeof value === "string" && /^#?[1-9]\d{0,8}$/.test(value));
+    case "branch": return typeof value === "string" && !/[\s~^:?*[\]\\]|\.\.|@\{|^[-/]|\/$/.test(value);
+    default: return typeof value === "string" && (!field.required || value.trim() !== "");
+  }
+}
+
+export interface TicketAuthor {
+  authorId: string; authorName: string; pipelineId: string | null; runId: string | null;
+}
+export interface FieldChange extends TicketAuthor {
+  revision: number; createdAt: string; before: FieldValues; after: FieldValues;
+}
+export const artifactLimit = 50 * 1024 * 1024;
+export const artifactKey = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/);
+export const artifactUpload = z.object({
+  key: artifactKey, name: z.string().trim().min(1).max(240).regex(/^[^/\\\x00-\x1f]+$/),
+  contentType: z.string().max(120).default("application/octet-stream"),
+  description: z.string().max(1000).default(""), metadata: z.record(z.string(), z.json()).default({}),
+  data: z.string().max(Math.ceil(artifactLimit / 3) * 4).base64(),
+});
+export type ArtifactUpload = z.input<typeof artifactUpload>;
+export interface TicketArtifact extends TicketAuthor {
+  id: string; ticketId: string; version: number; key: string; name: string; contentType: string;
+  size: number; checksum: string; createdAt: string; description: string; metadata: Record<string, unknown>;
+}
+export const fieldPatch = z.object({
+  values: fieldValues, expectedRevision: z.number().int().nonnegative().optional(),
+  create: z.boolean().default(false),
+});
+export type FieldPatch = z.input<typeof fieldPatch>;
+export interface FieldSnapshot { fields: FieldValues; fieldRevision: number }
+export interface ChildRun {
+  id: string; pipelineId: string; number: number; status: string; error: string | null; output: unknown;
+}

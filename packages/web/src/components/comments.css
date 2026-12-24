@@ -1,0 +1,27 @@
+@reference "../index.css";
+
+.comment-body {
+  @apply text-sm leading-6 text-slate-700 dark:text-neutral-200;
+  overflow-wrap: anywhere;
+
+  & > * + * { @apply mt-2; }
+  & :is(h1,h2,h3,h4,h5,h6,strong,b) { @apply font-semibold text-slate-900 dark:text-neutral-50; }
+  & h1 { @apply text-lg; }
+  & h2 { @apply text-base; }
+  & a { @apply text-indigo-600 underline decoration-indigo-300 underline-offset-2 dark:text-indigo-300 dark:decoration-indigo-500/60; }
+  & img:not(.ProseMirror-separator) { @apply my-1 inline-block h-auto max-h-96 w-auto max-w-full rounded-lg border border-slate-200 object-contain align-middle dark:border-neutral-700; }
+  & img.ProseMirror-selectednode { @apply outline-2 outline-indigo-500; }
+  & :is(ol,ul) { @apply pl-6; }
+  & ul { @apply list-disc; }
+  & ol { @apply list-decimal; }
+  & li::marker { @apply text-slate-500 dark:text-neutral-400; }
+  & li:has(>input[type=checkbox]) { @apply list-none -ml-5; }
+  & input { @apply mr-1 accent-indigo-600; }
+  & blockquote { @apply border-l-2 border-indigo-300 pl-3 text-slate-600 dark:border-indigo-400/60 dark:text-neutral-400; }
+  & hr { @apply border-slate-200 dark:border-neutral-700; }
+  & :not(pre) > code { @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] text-indigo-800 dark:bg-white/10 dark:text-indigo-200; }
+  & pre { @apply max-w-full overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-[13px] leading-5 whitespace-pre dark:border-neutral-800 dark:bg-neutral-950/70; }
+  & .markdown-code pre { @apply rounded-none border-0; }
+  & :is(th,td) { @apply border border-slate-200 px-3 py-1 text-left dark:border-neutral-700; }
+  & th { @apply bg-slate-50 font-medium dark:bg-neutral-800; }
+}

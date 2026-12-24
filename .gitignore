@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+coverage/
+.DS_Store
+.flowistry/
+/deploy.sh

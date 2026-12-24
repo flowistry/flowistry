@@ -1,0 +1,22 @@
+{
+  "name": "flowistry",
+  "private": true,
+  "packageManager": "pnpm@10.34.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "dev:server": "pnpm --filter @flowistry/server dev",
+    "dev:runtime": "pnpm --filter @flowistry/runtime dev",
+    "dev:web": "pnpm --filter @flowistry/web dev",
+    "dev:cli": "pnpm --filter @flowistry/cli dev",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "dev:agent-manager": "pnpm --filter @flowistry/agent-manager dev",
+    "runner:build": "docker build -f runner/Dockerfile -t flowistry/runner:1.0 ."
+  }
+}

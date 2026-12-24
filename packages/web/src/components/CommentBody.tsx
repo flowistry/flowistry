@@ -1,0 +1,91 @@
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
+import DOMPurify from "dompurify";
+import { Marked } from "marked";
+import type { ImageSource } from "./useDescriptionImages.js";
+import { isProjectImage } from "../projectImage.js";
+import MarkdownCodeBlock from "./MarkdownCodeBlock.js";
+import "./comments.css";
+
+const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const projectImage: ImageSource = url => isProjectImage(url) ? url : null;
+const parser = (resolve: ImageSource) => new Marked({
+  gfm: true, breaks: true,
+  renderer: {
+    // Treat pasted HTML as code/text and avoid fetching remote images from a ticket.
+    html: token => escape(token.text),
+    image: token => resolve(token.href) ? false : escape(token.raw),
+  },
+});
+
+const markdown = parser(projectImage);
+
+// Keep constructs outside the rich editor's schema in source mode so edits can't silently drop them.
+export function needsSource(text: string, resolve: ImageSource = projectImage): boolean {
+  let source = false;
+  markdown.walkTokens(markdown.lexer(text), token => {
+    if (token.type === "html" || token.type === "table" || (token.type === "image" && !resolve(token.href))
+      || (token.type === "list_item" && token.task)) source = true;
+  });
+  return source;
+}
+
+function renderMarkdown(text: string, resolve: ImageSource) {
+  const renderer = resolve === projectImage ? markdown : parser(resolve);
+  const fragment = DOMPurify.sanitize(renderer.parse(text, { async: false }), {
+    RETURN_DOM_FRAGMENT: true,
+    ALLOWED_TAGS: ["p", "br", "strong", "em", "del", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+      "a", "img", "pre", "code", "blockquote", "ol", "ul", "li", "input", "table", "thead", "tbody", "tr", "th", "td"],
+    ALLOWED_ATTR: ["href", "src", "alt", "title", "start", "type", "disabled", "checked", "class"],
+    ADD_URI_SAFE_ATTR: ["start", "type", "disabled", "checked"],
+    ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i,
+  }) ?? document.createDocumentFragment();
+  for (const image of fragment.querySelectorAll("img")) {
+    const src = resolve(image.getAttribute("src") ?? "");
+    const fallback = () => image.replaceWith(document.createTextNode(`[Image unavailable: ${image.alt || "attachment"}]`));
+    if (!src) { fallback(); continue; }
+    image.addEventListener("error", fallback, { once: true });
+    if (src !== image.getAttribute("src")) image.setAttribute("src", src);
+  }
+  // Mount interactive blocks in place, preserving Markdown nesting (lists, quotes, etc.).
+  const blocks = [];
+  for (const element of fragment.querySelectorAll("pre > code")) {
+    const code = element.textContent.replace(/\n$/, "");
+    if (code.length > 50_000) continue;
+    const tag = element.className.replace(/^language-/, "");
+    const host = document.createElement("div");
+    element.parentElement!.replaceWith(host);
+    blocks.push(createPortal(<MarkdownCodeBlock code={code} tag={tag} />, host, blocks.length));
+  }
+  return { nodes: Array.from(fragment.childNodes), blocks };
+}
+
+interface MarkdownToken {
+  type?: string;
+  text?: string;
+  tokens?: MarkdownToken[];
+  items?: MarkdownToken[];
+  header?: MarkdownToken[];
+  rows?: MarkdownToken[][];
+}
+function tokenText(token: MarkdownToken): string {
+  if (token.type === "br" || token.type === "space") return " ";
+  if (token.type === "list") return (token.items ?? []).map(tokenText).join(" ");
+  if (token.type === "table") return [...(token.header ?? []), ...(token.rows ?? []).flat()].map(tokenText).join(" ");
+  if (token.tokens?.length) return token.tokens.map(tokenText).join("");
+  if (token.items?.length) return token.items.map(tokenText).join(" ");
+  return token.text ?? "";
+}
+/** One-line plain text for compact previews such as the board action menu. */
+export function markdownSummary(text: string): string {
+  return markdown.lexer(text).map(token => tokenText(token as MarkdownToken)).join(" ")
+    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Shared by ticket descriptions, comments, approvals and Markdown previews. */
+export default memo(function CommentBody({ text, resolve = projectImage }: { text: string; resolve?: ImageSource | undefined }) {
+  const body = useRef<HTMLDivElement>(null);
+  const { nodes, blocks } = useMemo(() => renderMarkdown(text, resolve), [text, resolve]);
+  useLayoutEffect(() => { body.current!.replaceChildren(...nodes); }, [nodes]);
+  return <><div ref={body} className="comment-body overflow-x-auto" />{blocks}</>;
+});

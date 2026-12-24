@@ -1,0 +1,1 @@
+ALTER TABLE "ticket_statuses" ADD COLUMN "color" text DEFAULT 'auto' NOT NULL;

@@ -1,0 +1,97 @@
+services:
+  db:
+    build: ./db
+    image: flowistry-db:latest
+    environment:
+      POSTGRES_USER: flowistry
+      POSTGRES_PASSWORD: flowistry
+      POSTGRES_DB: flowistry
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowistry -d flowistry"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: packages/server/Dockerfile
+    environment:
+      PORT: 8080
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      DATABASE_URL: postgres://flowistry:flowistry@db:5432/flowistry
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@flowistry.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      FLOWISTRY_SECRETS_KEY_FILE: /var/lib/flowistry/secrets/master.key
+      REPOSITORY_CACHE_DIR: /var/lib/flowistry/repositories
+      REPOSITORY_SYNC_INTERVAL_SECONDS: ${REPOSITORY_SYNC_INTERVAL_SECONDS:-60}
+    ports:
+      - "8080:8080"
+    volumes:
+      - server-secrets:/var/lib/flowistry/secrets
+      - repository-cache:/var/lib/flowistry/repositories
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: packages/web/Dockerfile
+    ports:
+      - "8081:80"
+    depends_on:
+      - server
+
+  # Optional local Agent Manager for development. Start with:
+  #   AGENT_ENROLLMENT_TOKEN=<token from Flowistry Settings → Agent Pools> \
+  #   docker compose --profile agents up -d agent-manager
+  # Build the runner image first: docker build -f runner/Dockerfile -t flowistry/runner:1.0 .
+  agent-manager:
+    profiles: ["agents"]
+    build:
+      context: .
+      dockerfile: packages/agent-manager/Dockerfile
+    restart: unless-stopped
+    environment:
+      FLOWISTRY_SERVER_URL: ${FLOWISTRY_SERVER_URL:-http://server:8080}
+      RUNNER_SERVER_URL: ${RUNNER_SERVER_URL:-http://server:8080}
+      AGENT_NAME: ${AGENT_NAME:-local-dev}
+      AGENT_POOL: ${AGENT_POOL:-default}
+      AGENT_ENROLLMENT_TOKEN: ${AGENT_ENROLLMENT_TOKEN:-}
+      MAX_RUNNERS: ${MAX_RUNNERS:-2}
+      MIN_IDLE_RUNNERS: ${MIN_IDLE_RUNNERS:-1}
+      RUNNER_IMAGE: ${RUNNER_IMAGE:-flowistry/runner:1.0}
+      RUNNER_CPUS: ${RUNNER_CPUS:-2}
+      RUNNER_MEMORY: ${RUNNER_MEMORY:-4g}
+      ALLOW_DIND: ${ALLOW_DIND:-false}
+      DIND_IMAGE: ${DIND_IMAGE:-docker:dind}
+      DIND_ARGS: ${DIND_ARGS:-}
+      DIND_NETWORK: ${DIND_NETWORK:-}
+      CONTAINER_CLI: ${CONTAINER_CLI:-docker}
+      RUNNER_NETWORK: ${RUNNER_NETWORK:-flowistry_default}
+      STATE_DIR: /var/lib/flowistry/agent-manager
+      HEARTBEAT_INTERVAL_SECONDS: ${HEARTBEAT_INTERVAL_SECONDS:-15}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/flowistry/agent-manager:/var/lib/flowistry/agent-manager
+    depends_on:
+      - server
+
+  # VM deployment example (Podman host):
+  # Run the agent-manager image with:
+  #   CONTAINER_CLI=podman-remote
+  #   CONTAINER_HOST=unix:///run/podman/podman.sock
+  #   -v /run/podman/podman.sock:/run/podman/podman.sock
+  #   -v /var/lib/flowistry/agent-manager:/var/lib/flowistry/agent-manager
+  # and enable the host service with: sudo systemctl enable --now podman.socket
+
+volumes:
+  db-data:
+  server-secrets:
+  repository-cache:
