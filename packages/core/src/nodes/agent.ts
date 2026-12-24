@@ -13,7 +13,7 @@ export const agentNode = {
   label: "Agent",
   icon: "bot",
   accent: "violet",
-  hint: "Uses tools and an optional checklist, then returns text or structured fields.",
+  hint: "Uses tools and returns text or structured fields.",
   requiredInputs: ["prompt"],
   config: {
     ...llmNode.config,
@@ -23,8 +23,6 @@ export const agentNode = {
     maxMessages: z.number().int().min(MIN_AGENT_MESSAGE_LIMIT).optional(),
     /** Workspace-relative directory used as the base for the Agent's command, file, grep and artifact operations. */
     rootDirectory: z.string().max(1000).optional(),
-    /** Required completion items; while any item is open, the agent must keep working. */
-    checklist: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
     /** Tool ids the Agent may call, configured in its settings popup. */
     tools: z.array(toolKindSchema).max(20).optional(),
     /** Pipeline tool preset ids the Agent may call. */

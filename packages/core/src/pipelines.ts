@@ -11,7 +11,6 @@ import {
 } from "./nodes/index.js";
 import { approvalTriggers, isApprovalTrigger, ticketTriggers } from "./nodes/ticket-source.js";
 import type { ApprovalMode, ReviewItemConfig } from "./approvals.js";
-import type { AgentChecklistItem } from "./checklist.js";
 import {
   analyzeLoops, FOR_EACH_ITEM_BRANCH, FOR_EACH_ITEMS_BRANCH, FOR_EACH_LEGACY_RESULTS_BRANCH, isLoopKind,
 } from "./loops.js";
@@ -101,8 +100,6 @@ export interface GraphNode {
   maxIterations?: number | undefined;
   /** Runs this node inside the named loop controller's body once per iteration. */
   loopId?: string | undefined;
-  /** Completion items an Agent must mark done before it may finish. */
-  checklist?: string[] | undefined;
   /** Log nodes: severity written into the run log. */
   logLevel?: "debug" | "info" | "warn" | "error" | undefined;
   /** Run command node: shell command template, working dir, limits and optional DinD requirement. */
@@ -870,8 +867,6 @@ export interface NodeResult {
   tools?: AgentToolCall[];
   /** Agent nodes only: how many model turns the loop took. */
   turns?: number;
-  /** Agent nodes only: the completion checklist and its latest state, when configured. */
-  checklist?: AgentChecklistItem[];
   /** Loop nodes only: how many iterations the controller executed. */
   iterations?: number;
   /** Memory nodes only: the entries this step was given, with their verification dates. */

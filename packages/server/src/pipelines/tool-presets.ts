@@ -79,7 +79,7 @@ export async function validatePipelineToolPresets(
     throw new AuthError(400, `A pipeline can expose at most ${PIPELINE_TOOL_PRESETS_LIMIT} tool presets.`);
   }
   const inputNodes = new Set(manualInputNodes(graph).map(node => node.id));
-  const builtIn = new Set(["update_checklist", ...toolDefinitions.map(tool => tool.name)]);
+  const builtIn = new Set(toolDefinitions.map(tool => tool.name));
   const names = new Set<string>();
   for (const preset of presets) {
     if (!PIPELINE_TOOL_NAME_RE.test(preset.name)) {

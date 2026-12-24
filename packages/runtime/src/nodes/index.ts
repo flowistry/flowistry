@@ -4,7 +4,6 @@ import { approvalItem, humanApprove } from "./approval.js";
 import { array } from "./array.js";
 import { board } from "./board.js";
 import { branch } from "./branch.js";
-import { checklistComplete, checklistCreate, checklistItem, checklistUpdate } from "./checklist.js";
 import { combine } from "./combine.js";
 import { handoff, pipelineOutput } from "./handoff.js";
 import { command } from "./command.js";
@@ -80,10 +79,6 @@ export const nodeHandlers: Record<NodeKind, NodeHandler> = {
   join,
   combine,
   array,
-  checklist: checklistCreate,
-  "checklist.item": checklistItem,
-  "checklist.update": checklistUpdate,
-  "checklist.complete": checklistComplete,
   memory,
   "git.clone": gitClone,
   "git.commit": gitCommit,

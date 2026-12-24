@@ -22,7 +22,7 @@ export type IconName = typeof iconNames[number];
 export const nodeAccents = ["emerald", "violet", "cyan", "indigo", "fuchsia", "amber", "rose"] as const;
 export type NodeAccent = typeof nodeAccents[number];
 
-export type NodeGroupId = "triggers" | "tickets" | "board" | "flow" | "text" | "data" | "checklists" | "git" | "execution" | "docker" | "logging" | "intelligence" | "outputs";
+export type NodeGroupId = "triggers" | "tickets" | "board" | "flow" | "text" | "data" | "git" | "execution" | "docker" | "logging" | "intelligence" | "outputs";
 
 /** A third menu level for a group with enough nodes to warrant subcategories. */
 export interface NodeSubgroup {
@@ -52,7 +52,6 @@ export const nodeGroups: readonly NodeGroup[] = [
   { id: "flow", label: "Flow control", icon: "split" },
   { id: "text", label: "Text", icon: "caseUpper" },
   { id: "data", label: "Data", icon: "braces" },
-  { id: "checklists", label: "Checklists", icon: "list" },
   { id: "git", label: "Git", icon: "merge" },
   { id: "execution", label: "Execution", icon: "run" },
   { id: "docker", label: "Docker", icon: "package" },
@@ -182,7 +181,6 @@ export interface NodeView {
   /** The loop controller whose body this node belongs to, if any. */
   readonly loopId?: string | undefined;
   /** Completion items an Agent must mark done before it may finish. */
-  readonly checklist?: readonly string[] | undefined;
   /** Severity used by Log nodes. */
   readonly logLevel?: "debug" | "info" | "warn" | "error" | undefined;
   /** What a Project memory node resolves from the project's memory. */

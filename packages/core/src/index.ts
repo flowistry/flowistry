@@ -11,7 +11,6 @@ export * from "./handoff.js";
 export * from "./events.js";
 export * from "./dynamic.js";
 export * from "./memory.js";
-export * from "./checklist.js";
 export * from "./loops.js";
 export * from "./pipelines.js";
 export * from "./structured.js";

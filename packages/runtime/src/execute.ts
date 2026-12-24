@@ -28,7 +28,6 @@ const clipTraceText = (text: string): string =>
 /** Copies a handler's diagnostics onto the step, bounding anything the model produced. */
 function attachTrace(step: NodeResult, trace: RunTrace): void {
   if (trace.turns !== undefined) step.turns = trace.turns;
-  if (trace.checklist !== undefined && trace.checklist.length > 0) step.checklist = trace.checklist;
   if (trace.context !== undefined && trace.context.length > 0) step.context = trace.context;
   if (trace.tools !== undefined && trace.tools.length > 0)
     step.tools = trace.tools.map((call): AgentToolCall => ({

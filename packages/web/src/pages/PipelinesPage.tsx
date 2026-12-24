@@ -20,7 +20,7 @@ import {
   pipelineFolderColors, pipelineFolderIconChoices,
   DOCKER_NETWORK_LABELS, DOCKER_WORKSPACE_ACCESS_LABELS, dockerNetworkModes, dockerWorkspaceAccessModes, httpMethods,
   type DockerNetworkMode, type DockerWorkspaceAccess, type HttpMethod,
-  type AgentChecklistItem, type AuthContext, type Board, type BranchCompareType, type BranchCondition, type DynamicFieldKey, type DynamicText, type LogLevel,
+  type AuthContext, type Board, type BranchCompareType, type BranchCondition, type DynamicFieldKey, type DynamicText, type LogLevel,
   type Graph, type GraphNode, type JsonField, type JsonFieldItem, type LlmProviderCatalog, type FlowistryClient, type NodeResult, type Organization, type Pipeline, type PipelineFolder, type PipelineFolderColor, type PipelineRun, type PipelineRunDetail, type Repository, type GitDiffMode,
   type MemoryRequirement, type PipelineSummary, type PipelineToolDefinition, type PipelineToolPreset, type PortType, type Project, type PromptTemplate, type StructuredItemType, type TicketTrigger,
   type ToolKind, type ToolSettings, type TriggerField,
@@ -1893,53 +1893,9 @@ function PortValues({ step }: { step: NodeResult }) {
     {step.usage && <NodeTokenUsage usage={step.usage} />}
     <PortSection title="Inputs" kind="in" entries={Object.entries(step.inputs)} empty="No inputs — this node starts the flow." />
     <PortSection title="Outputs" kind="out" entries={Object.entries(step.outputs)} empty={step.skipped ? "Nothing flowed through this path." : "No outputs."} />
-    {step.checklist !== undefined && step.checklist.length > 0 && <AgentChecklist items={step.checklist} />}
     {step.tools !== undefined && step.tools.length > 0 && <ToolCalls step={step} />}
     {step.context !== undefined && step.context.length > 0 && <MemoryContext step={step} />}
   </div>;
-}
-
-const CHECKLIST_STATUS: Record<AgentChecklistItem["status"], { label: string; cls: string }> = {
-  pending: { label: "Pending", cls: "bg-slate-100 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300" },
-  in_progress: { label: "In progress", cls: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300" },
-  done: { label: "Done", cls: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300" },
-};
-
-/** An Agent's completion checklist: every item must be marked done with evidence before it finishes. */
-function AgentChecklist({ items }: { items: AgentChecklistItem[] }) {
-  const done = items.filter(item => item.status === "done").length;
-  return <section>
-    <h3 className="flex items-baseline gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">
-      Checklist
-      <span className={`rounded-full px-1.5 py-px text-[10px] tabular-nums ${
-        done === items.length
-          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-          : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"}`}>
-        {done}/{items.length}</span>
-    </h3>
-    <ul className="mt-2 space-y-1.5">
-      {items.map(item => <li key={item.id}
-        className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs dark:border-neutral-700">
-        <div className="flex items-start gap-2">
-          {item.status === "done"
-            ? <SuccessIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            : item.status === "in_progress"
-              ? <RunningIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 animate-spin text-amber-500" />
-              : <CircleMinusIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-slate-400 dark:text-neutral-500" />}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-              <span className="font-mono text-[10px] text-slate-400 dark:text-neutral-500">{item.id}</span>
-              <span className="break-words text-slate-700 dark:text-neutral-200">{item.text}</span>
-            </div>
-            {item.evidence !== undefined && <p className="mt-1 break-words text-[11px] leading-4 text-slate-500 dark:text-neutral-400">
-              Evidence: {item.evidence}</p>}
-          </div>
-          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${CHECKLIST_STATUS[item.status].cls}`}>
-            {CHECKLIST_STATUS[item.status].label}</span>
-        </div>
-      </li>)}
-    </ul>
-  </section>;
 }
 
 /** What a Project memory node resolved: the entries it used and when each was last verified. */
@@ -2542,7 +2498,6 @@ type NodePatch = {
   maxMessages?: number | undefined;
   rootDirectory?: string | undefined;
   maxIterations?: number | undefined;
-  checklist?: string[] | undefined;
   logLevel?: LogLevel | undefined;
   memoryRequirements?: MemoryRequirement[] | undefined;
   inputValues?: Record<string, DynamicText> | undefined;
@@ -2710,7 +2665,6 @@ function inputPlaceholder(port: string): string | undefined {
     text: "{{ $json.text }}",
     items: "{{ $json.tasks }}",
     tools: "{{ $('Tools').json }}",
-    checklist: "{{ $json.checklist }}",
     ticketId: "{{ $json.ticketId }}",
     first: "{{ $json.title }}",
     second: "{{ $json.description }}",
@@ -2848,8 +2802,6 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
   const [loopId, setLoopId] = useState(node.loopId ?? "");
   const boardConfig = isBoardLookup(node.kind) ? "lookup" : isTicketSource(node.kind) ? "trigger" : null;
   const [boardConfigId, setBoardConfigId] = useState(node.boardId ?? "");
-  const [checklist, setChecklist] = useState<{ id: string; text: string }[]>(
-    () => (node.checklist ?? []).map(text => ({ id: crypto.randomUUID(), text })));
   const [requirements, setRequirements] = useState<MemoryRequirement[]>(
     () => node.memoryRequirements ?? [...DEFAULT_MEMORY_REQUIREMENTS]);
   const [inputValues, setInputValues] = useState<Record<string, DynamicText>>(
@@ -3347,9 +3299,6 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
         patch.maxSteps = steps !== undefined && Number.isFinite(steps) ? Math.max(0, Math.round(steps)) : undefined;
         patch.maxMessages = messageLimit;
         patch.rootDirectory = rootDirectory.trim() === "" ? undefined : rootDirectory.trim();
-        const items = checklist.map(item => item.text.trim()).filter(text => text !== "");
-        patch.checklist = items.length === 0 ? undefined : items;
-        patch.requiresDind = requiresDind ? true : undefined;
         patch.tools = tools.length === 0 ? undefined : tools;
         patch.pipelineTools = pipelineToolIds.length === 0 ? undefined : pipelineToolIds;
         const selectedToolKeys = new Set<string>([...tools, ...pipelineToolIds.map(pipelineToolKey)]);
@@ -3941,43 +3890,12 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
                 <input className={`${inputCls} mt-1.5 font-mono text-xs`} value={rootDirectory} maxLength={1000}
                   placeholder="e.g. repo or services/api" onChange={e => setRootDirectory(e.target.value)} />
                 <span className={nodeFieldHelpCls}>
-                  Base directory for all Agent operations. File, grep, command working-directory and artifact paths are
-                  resolved and confined inside it, and commands run here by default. Tool-specific roots nest inside it;
-                  leave blank to use the run workspace root.
+                  Limits Agent file, command and artifact paths to this workspace subfolder. Leave blank for the workspace root.
                 </span>
               </label>
-              <div className="mt-3">
-                <Checkbox checked={requiresDind} onChange={setRequiresDind} label="Docker-in-Docker"
-                  description={<>Run <code className="font-mono text-[11px] text-slate-600 dark:text-neutral-300">run_command</code> in a sidecar Docker daemon instead of directly on the runner.</>} />
-              </div>
             </section>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
               Select the tools this Agent may call in the Tools section.</p>
-            <div className="space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/55 p-4 dark:border-neutral-800 dark:bg-neutral-950/25">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm">Completion checklist <span className="text-slate-400 dark:text-neutral-500">(optional)</span></p>
-                <span className="text-xs tabular-nums text-slate-400 dark:text-neutral-500">{checklist.length}/20</span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-neutral-400">
-                While any item is open, the agent must keep working and mark each item done with concrete evidence
-                using its built-in <code className="font-mono">update_checklist</code> tool before it can finish.</p>
-              {checklist.length > 0 && <ul className="space-y-1.5">
-                {checklist.map((item, index) => <li key={item.id} className="flex items-center gap-1.5">
-                  <span className="w-5 shrink-0 text-right font-mono text-[10px] text-slate-400 dark:text-neutral-500">{index + 1}.</span>
-                  <input aria-label={`Checklist item ${index + 1}`} className={inputCls} maxLength={200}
-                    placeholder="e.g. Tests pass with pnpm test" value={item.text}
-                    onChange={e => setChecklist(current => current.map(entry =>
-                      entry.id === item.id ? { ...entry, text: e.target.value } : entry))} />
-                  <button type="button" aria-label={`Remove checklist item ${index + 1}`}
-                    className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-                    onClick={() => setChecklist(current => current.filter(entry => entry.id !== item.id))}>
-                    <XIcon aria-hidden="true" className="size-3.5" /></button>
-                </li>)}
-              </ul>}
-              <button type="button" className={`${btnSecondary} w-full justify-center`} disabled={checklist.length >= 20}
-                onClick={() => setChecklist(current => [...current, { id: crypto.randomUUID(), text: "" }])}>
-                <PlusIcon aria-hidden="true" className="size-4" />Add checklist item</button>
-            </div>
           </>}
         </>}
         {node.kind === "pipeline.fail" && <div className="space-y-3">

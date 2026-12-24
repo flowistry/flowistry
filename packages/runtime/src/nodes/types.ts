@@ -1,5 +1,5 @@
 import type {
-  AgentChecklistItem, AgentToolCall, ChatMessage, ChatReply, CommandRequest, CommandResult, CompletionReply, TokenUsage,
+  AgentToolCall, ChatMessage, ChatReply, CommandRequest, CommandResult, CompletionReply, TokenUsage,
   GraphNode, LlmCallOptions, MemoryBundle, MemoryRequirement, OpenAiTool, PipelineToolDefinition, TicketComment,
   TicketEditField, FieldDefinition, FieldSnapshot, ChildRun, createTicketSchema, z,
 } from "@flowistry/core";
@@ -208,8 +208,6 @@ export interface RunTrace {
   usage?: TokenUsage;
   tools?: AgentToolCall[];
   turns?: number;
-  /** Agent nodes with a checklist: its latest state, shown on the run page. */
-  checklist?: AgentChecklistItem[];
   /** Memory entries a node used, so the run says what it knew. */
   context?: { key: string; verifiedAt: string }[];
 }

@@ -4,7 +4,6 @@ import { approvalCompletedNode, approvalItemNode, approvalRejectedNode, humanApp
 import { arrayNode } from "./array.js";
 import { boardColumnsNode, boardTypesNode } from "./board.js";
 import { branchNode } from "./branch.js";
-import { checklistCompleteNode, checklistItemNode, checklistNode, checklistUpdateNode } from "./checklist.js";
 import { combineNode } from "./combine.js";
 import { commandNode } from "./command.js";
 import { dockerBuildNode, dockerRunNode } from "./docker.js";
@@ -66,10 +65,6 @@ export const nodeDefinitions = [
   joinNode,
   combineNode,
   arrayNode,
-  checklistNode,
-  checklistItemNode,
-  checklistUpdateNode,
-  checklistCompleteNode,
   memoryNode,
   gitCloneNode,
   gitCommitNode,
@@ -121,7 +116,6 @@ export * from "./approval.js";
 export * from "./array.js";
 export * from "./board.js";
 export * from "./branch.js";
-export * from "./checklist.js";
 export * from "./combine.js";
 export * from "./command.js";
 export * from "./docker.js";

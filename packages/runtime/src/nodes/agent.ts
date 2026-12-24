@@ -1,7 +1,7 @@
 import {
   addTokenUsage, DEFAULT_AGENT_MESSAGE_LIMIT, DEFAULT_SYSTEM_PROMPT, openAiTools, pipelineToolKey, resolveToolSettings,
   selectedTools, toolByFunctionName,
-  type AgentChecklistItem, type AgentChecklistStatus, type AgentToolCall, type ChatMessage, type OpenAiTool,
+  type AgentToolCall, type ChatMessage, type OpenAiTool,
   type PipelineToolDefinition, type ToolSettingsValues,
 } from "@flowistry/core";
 import { toolHandlers } from "../tools/index.js";
@@ -13,90 +13,6 @@ import type { LlmChatOptions, NodeContext, Ports } from "./types.js";
 const DEFAULT_MAX_STEPS = 8;
 /** Per-model-call timeout when the node leaves Timeout empty; agent turns often run long. */
 const DEFAULT_STEP_TIMEOUT_SECONDS = 120;
-const CHECKLIST_TOOL_NAME = "update_checklist";
-const CHECKLIST_STATUSES: readonly AgentChecklistStatus[] = ["pending", "in_progress", "done"];
-const EVIDENCE_LIMIT = 500;
-
-/** The one tool an Agent always gets alongside its wired tools when it has a completion checklist. */
-const CHECKLIST_TOOL: OpenAiTool = {
-  type: "function",
-  function: {
-    name: CHECKLIST_TOOL_NAME,
-    description:
-      "Update one completion checklist item's status. Call this when you start or finish an item. "
-      + "Marking an item done requires concrete evidence; the agent cannot give its final answer "
-      + "while any checklist item is not done.",
-    parameters: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: "Checklist item id, such as item-1." },
-        status: { type: "string", enum: ["pending", "in_progress", "done"], description: "The item's new status." },
-        evidence: {
-          type: "string",
-          description: "Concrete proof the item is done (file path, command, test result or observation). Required for done.",
-        },
-      },
-      required: ["id", "status"],
-    },
-  },
-};
-
-const clip = (text: string, limit: number): string =>
-  text.length > limit ? `${text.slice(0, limit)}…` : text;
-
-/** The model-facing state of the checklist, included in every update_checklist result. */
-function checklistPayload(items: readonly AgentChecklistItem[], ok: boolean) {
-  const done = items.filter(item => item.status === "done").length;
-  return {
-    ok,
-    done,
-    total: items.length,
-    remaining: items.filter(item => item.status !== "done").map(item => ({
-      id: item.id, text: item.text, status: item.status,
-    })),
-    checklist: items.map(item => ({
-      id: item.id, text: item.text, status: item.status,
-      ...(item.evidence !== undefined && { evidence: item.evidence }),
-    })),
-  };
-}
-
-/** Validates and applies one update_checklist call; failures go back to the model as data. */
-function updateChecklist(
-  raw: string, items: readonly AgentChecklistItem[], turn: number,
-): { items: AgentChecklistItem[]; result: string } {
-  const failed = (error: string) => ({
-    items: [...items],
-    result: JSON.stringify({ ...checklistPayload(items, false), error }),
-  });
-  let parsed: unknown;
-  try { parsed = raw.trim() === "" ? {} : JSON.parse(raw); }
-  catch { return failed("The update_checklist arguments are not valid JSON."); }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-    return failed("The update_checklist arguments must be a JSON object.");
-  const args = parsed as Record<string, unknown>;
-  const id = typeof args.id === "string" ? args.id.trim() : "";
-  const index = items.findIndex(item => item.id === id);
-  if (index === -1)
-    return failed(`Unknown checklist item id “${id || "(missing)"}”. Use one of: ${items.map(item => item.id).join(", ")}.`);
-  const status = args.status;
-  if (typeof status !== "string" || !CHECKLIST_STATUSES.includes(status as AgentChecklistStatus))
-    return failed("The status must be one of: pending, in_progress, done.");
-  const rawEvidence = args.evidence;
-  if (rawEvidence !== undefined && rawEvidence !== null && typeof rawEvidence !== "string")
-    return failed("The evidence must be text.");
-  const evidence = typeof rawEvidence === "string" ? rawEvidence.trim() : "";
-  if (status === "done" && evidence === "")
-    return failed("Marking an item done requires concrete evidence in the evidence field.");
-  const next: AgentChecklistItem = {
-    ...items[index]!, status: status as AgentChecklistStatus, updatedTurn: turn,
-  };
-  if (evidence !== "") next.evidence = clip(evidence, EVIDENCE_LIMIT);
-  else delete next.evidence;
-  const updated = items.map((item, i) => (i === index ? next : item));
-  return { items: updated, result: JSON.stringify(checklistPayload(updated, true)) };
-}
-
 interface ParsedTools {
   tools: OpenAiTool[];
   configs: Map<string, ToolSettingsValues>;
@@ -228,16 +144,6 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
     ? undefined : JSON.stringify([...selectedStaticTools, ...selectedPipelineTools]);
   const parsedTools = readTools(rawTools, data.pipelineTools ?? {});
   const tools = parsedTools.tools;
-  // An optional completion checklist is enforced by the loop: while any item is open, a
-  // plain answer is treated as an attempted hand-off and the agent is told to keep working.
-  const configured = (node.checklist ?? []).map(item => item.trim()).filter(item => item !== "");
-  let checklist: AgentChecklistItem[] | undefined = configured.length === 0
-    ? undefined
-    : configured.map((text, index) => ({ id: `item-${index + 1}`, text, status: "pending" as const }));
-  const syncChecklist = () => {
-    if (checklist !== undefined) trace.checklist = checklist.map(item => ({ ...item }));
-  };
-  syncChecklist();
   // A written template has already been rendered into the inputs by the executor.
   const system = (inputs.systemPrompt ?? "").trim();
   const rawRoot = (node.rootDirectory ?? "").trim();
@@ -250,20 +156,12 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
     + `All workspace tools are rooted at “${root}”. Use paths relative to that directory; commands run there `
     + "by default, and file, grep, command cwd and artifact paths are confined inside it.";
   const baseSystem = `${system !== "" ? system : DEFAULT_SYSTEM_PROMPT}${promptRoot}`;
-  const systemContent = checklist === undefined
-    ? baseSystem
-    : `${baseSystem}\n\n# Completion checklist\n`
-      + `You must complete every checklist item before giving your final answer. Track progress with the `
-      + `${CHECKLIST_TOOL_NAME} tool: mark an item in_progress when you start it, and mark it done only with `
-      + `concrete evidence (a file path, command, test output or specific observation). While any item is not `
-      + `done, the run will reject your answer and ask you to continue.\n`
-      + checklist.map(item => `- [ ] ${item.id}: ${item.text}`).join("\n");
   const structured = structuredOutput(node);
   const messages: ChatMessage[] = [
-    { role: "system", content: structured ? `${systemContent}\n\n${structured.instructions}` : systemContent },
+    { role: "system", content: structured ? `${baseSystem}\n\n${structured.instructions}` : baseSystem },
     { role: "user", content: prompt },
   ];
-  const offeredTools = checklist === undefined ? tools : [...tools, CHECKLIST_TOOL];
+  const offeredTools = tools;
   // Native strict schemas work alongside tools. Legacy JSON-object mode can suppress tool calls on
   // some providers, so with tools offered it is deferred to the final-answer correction call.
   const nativeSchema = structured !== undefined && structured.responseFormat !== "json";
@@ -302,20 +200,6 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
       ...(reply.reasoningContent !== undefined ? { reasoning_content: reply.reasoningContent } : {}),
     };
     if (reply.toolCalls.length === 0) {
-      if (checklist !== undefined) {
-        const remaining = checklist.filter(item => item.status !== "done");
-        if (remaining.length > 0) {
-          messages.push(assistantMessage);
-          messages.push({
-            role: "user",
-            content: `Checklist incomplete: ${checklist.length - remaining.length} of ${checklist.length} item(s) are done. `
-              + `Remaining:\n${remaining.map(item => `- ${item.id}: ${item.text} (${item.status})`).join("\n")}\n`
-              + `Do not give the final answer yet. Continue working and call ${CHECKLIST_TOOL_NAME} to mark each `
-              + `item done with concrete evidence.`,
-          });
-          continue;
-        }
-      }
       if (!structured) return { text: last };
       // Keep the evidence from the tool loop, but never enter that loop again for a formatting retry.
       return structured.validate(last, async (previous, feedback) => {
@@ -336,15 +220,7 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
     });
     for (const request of reply.toolCalls) {
       const began = performance.now();
-      let result: string;
-      if (checklist !== undefined && request.name === CHECKLIST_TOOL_NAME) {
-        const updated = updateChecklist(request.arguments, checklist, step);
-        checklist = updated.items;
-        result = updated.result;
-        syncChecklist();
-      } else {
-        result = await runToolCall(request, data, parsedTools.configs, clock, root);
-      }
+      const result = await runToolCall(request, data, parsedTools.configs, clock, root);
       const pipelineTool = pipelineDefinitions.find(tool => tool.name === request.name);
       const pipelineMeta = pipelineTool === undefined ? undefined : pipelineCallMeta(pipelineTool, result,
         parsedTools.configs.get(pipelineTool.key)?.mode === "queue" ? "queue" : "wait");
@@ -360,10 +236,7 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
       messages.push({ role: "tool", tool_call_id: request.id, content: result });
     }
   }
-  const remaining = checklist?.filter(item => item.status !== "done") ?? [];
-  const note = checklist !== undefined && remaining.length > 0
-    ? `(Agent stopped after ${maxSteps} steps with ${remaining.length} checklist item(s) incomplete.)`
-    : `(Agent stopped after ${maxSteps} steps.)`;
+  const note = `(Agent stopped after ${maxSteps} steps.)`;
   if (structured) throw new Error(`${note} No final structured answer was produced.`);
   return { text: last === "" ? note : `${last}\n\n${note}` };
 }
