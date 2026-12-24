@@ -263,8 +263,8 @@ export function ArtifactContent({ item, url }: { item: TicketArtifact; url: stri
   }, [url, item]);
   return <div className="space-y-3 text-sm [overflow-wrap:anywhere]">
       {item.description && <CommentBody text={item.description} />}
-      {image ? <ZoomableImage src={image} alt={item.name} className="border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
-          imgClassName="max-h-[30rem] max-w-full rounded-lg object-contain" /> : error ? <p>{error}</p> : text
+      {image ? <ZoomableImage src={image} alt={item.name}
+          imgClassName="max-h-[30rem] max-w-full object-contain" /> : error ? <p>{error}</p> : text
         ? <pre className="max-h-96 overflow-auto rounded-lg bg-slate-50 p-3 text-xs dark:bg-neutral-950">{text}</pre> : <Loading label="Opening preview…" />}
       <p className={muted}>SHA-256 · <code>{item.checksum}</code></p>
       {Object.keys(item.metadata).length > 0 && <pre className="overflow-auto text-xs">{displayValue(item.metadata)}</pre>}

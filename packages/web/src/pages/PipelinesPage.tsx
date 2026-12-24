@@ -1867,7 +1867,7 @@ function RunOverview({ run, fieldTypes, org, project, took }: {
               <ValueChip port={port} kind="run" />
               {fieldTypes.get(port) === "image" && value !== ""
                 ? <span className="flex min-w-0 flex-col items-start gap-1">
-                  <ZoomableImage src={value} alt={port} className="rounded-md" imgClassName="size-20 object-cover" />
+                  <ZoomableImage src={value} alt={port} imgClassName="size-20 object-cover" />
                   <a href={value} target="_blank" rel="noreferrer"
                     className="break-all text-[11px] text-indigo-600 hover:underline dark:text-indigo-400">Open image</a>
                 </span>

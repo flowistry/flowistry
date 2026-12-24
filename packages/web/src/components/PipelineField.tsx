@@ -40,7 +40,7 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
               className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs dark:text-neutral-300 dark:file:bg-neutral-800"
               onChange={e => onPick(e.target.files?.[0])} />
             {isProjectImage(value) && <ZoomableImage src={value} alt={fileName ?? field.name}
-              className="shrink-0 rounded-md" imgClassName="size-10 object-cover" />}
+              className="shrink-0" imgClassName="size-10 object-cover" />}
           </span>
           : <input className={`${inputCls} mt-1`} disabled={disabled || uploading}
               type={field.type === "number" ? "number" : "date"}

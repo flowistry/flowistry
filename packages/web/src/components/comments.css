@@ -11,16 +11,13 @@
   & a { @apply text-indigo-600 underline decoration-indigo-300 underline-offset-2 dark:text-indigo-300 dark:decoration-indigo-500/60; }
   & img:not(.ProseMirror-separator) { @apply my-1 inline-block h-auto max-h-96 w-auto max-w-full rounded-lg border border-slate-200 object-contain align-middle dark:border-neutral-700; }
   &.viewable-images img:not(.ProseMirror-separator) {
-    @apply cursor-zoom-in;
-    transition: box-shadow 180ms ease-out, border-color 180ms ease-out;
+    @apply cursor-zoom-in outline-none;
+    transition: box-shadow 200ms ease-out, border-color 200ms ease-out;
   }
-  &.viewable-images img:not(.ProseMirror-separator):hover {
+  &.viewable-images img:not(.ProseMirror-separator):hover,
+  &.viewable-images img:not(.ProseMirror-separator):focus-visible {
     @apply border-indigo-400;
     box-shadow: 0 0 0 2px rgb(129 140 248 / 0.55);
-  }
-  &.viewable-images img:not(.ProseMirror-separator):focus-visible {
-    @apply border-indigo-500 outline-none;
-    box-shadow: 0 0 0 2px rgb(99 102 241 / 0.7);
   }
   & img.ProseMirror-selectednode { @apply outline-2 outline-indigo-500; }
   & :is(ol,ul) { @apply pl-6; }

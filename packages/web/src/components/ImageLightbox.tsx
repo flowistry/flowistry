@@ -270,7 +270,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   );
 }
 
-/** Image preview that opens the fullscreen viewer; hover shows a rounded accent outline. */
+/** Image preview that opens the fullscreen viewer; hover shows a single smooth accent outline. */
 export function ZoomableImage({ src, alt = "", title, className = "", imgClassName = "" }: {
   src: string;
   alt?: string | undefined;
@@ -282,10 +282,8 @@ export function ZoomableImage({ src, alt = "", title, className = "", imgClassNa
   return <>
     <button type="button" aria-label={alt !== "" ? `Open image: ${alt}` : "Open image"}
       onClick={event => { event.preventDefault(); event.stopPropagation(); setOpen(true); }}
-      className={`group relative inline-flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl align-middle bg-slate-100 outline-none ring-offset-2 ring-offset-white transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:bg-neutral-900 dark:ring-offset-neutral-900 ${className}`}>
+      className={`group relative inline-flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 align-middle transition-[border-color,box-shadow] duration-200 ease-out hover:border-indigo-400 hover:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:border-indigo-400 focus-visible:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-900 ${className}`}>
       <img src={src} alt={alt} draggable={false} className={`block max-w-full ${imgClassName}`} />
-      <span aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-transparent ring-inset transition-[box-shadow] duration-200 ease-out group-hover:ring-indigo-400/80 dark:group-hover:ring-indigo-400/70" />
     </button>
     {open && <ImageLightbox images={[{ src, alt, title }]} onClose={() => setOpen(false)} />}
   </>;

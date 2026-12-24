@@ -28,9 +28,7 @@ export function FieldValue({ field, value, artifacts = [], compact = false }: {
     if (!isProjectImage(src)) return <span>{src}</span>;
     return compact
       ? <img src={src} alt={field.label} className="inline-block size-5 rounded object-cover align-middle" />
-      : <ZoomableImage src={src} alt={field.label}
-          className="my-0.5 border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
-          imgClassName="max-h-[30rem] w-auto max-w-full rounded-lg object-contain" />;
+      : <ZoomableImage src={src} alt={field.label} imgClassName="max-h-[30rem] w-auto max-w-full object-contain" />;
   }
   if (field.type === "multi") {
     const values = Array.isArray(value) ? value.map(item => typeof item === "string" ? item : displayValue(item)) : [String(value)];

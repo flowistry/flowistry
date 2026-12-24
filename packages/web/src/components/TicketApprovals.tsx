@@ -86,9 +86,9 @@ function ReviewContent({ item, version, artifacts, artifactBase }: Pick<Props, "
   if (item.format === "json") return <JsonTree value={value} />;
   const text = String(value);
   if (item.format === "markdown" || item.format === "choice") return <CommentBody text={text} />;
-  if (item.format === "image" && isProjectImage(text)) return <ZoomableImage src={text} alt={item.name}
-    className="mx-auto border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
-    imgClassName="max-h-[55dvh] max-w-full rounded-lg object-contain" />;
+  if (item.format === "image" && isProjectImage(text)) return <div className="flex justify-center">
+    <ZoomableImage src={text} alt={item.name} imgClassName="max-h-[55dvh] max-w-full object-contain" />
+  </div>;
   if (item.format === "artifact") {
     const artifact = artifacts.find(a => a.id === text.toLowerCase());
     const url = `${artifactBase}/${encodeURIComponent(text)}`;
