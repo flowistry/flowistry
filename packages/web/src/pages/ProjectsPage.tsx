@@ -88,7 +88,7 @@ export default function ProjectsPage({ client, org, onCreated }: Props) {
         )}
       </div>
 
-      {productOpen && <Modal title="New product" onClose={() => setProductOpen(false)}
+      {productOpen && <Modal title="New product" onClose={() => setProductOpen(false)} width="max-w-2xl"
         footer={<><button className={btnSecondary} onClick={() => setProductOpen(false)}>Cancel</button>
           <button className={btnPrimary} disabled={productName.trim() === ""} onClick={e => void createProduct(e as unknown as FormEvent)}>
             Create product</button></>}>

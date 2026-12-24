@@ -42,7 +42,7 @@ export function usePath(): string {
 export const ORG_SECTIONS = ["overview", "projects", "members", "settings"] as const;
 export type OrgSection = (typeof ORG_SECTIONS)[number];
 
-export const PROJECT_SECTIONS = ["overview", "boards", "repos", "pipelines", "logs", "memory", "settings"] as const;
+export const PROJECT_SECTIONS = ["overview", "boards", "repos", "pipelines", "logs", "memory", "prompts", "settings"] as const;
 export type ProjectSection = (typeof PROJECT_SECTIONS)[number];
 
 /** Tabs inside one pipeline's mini-workspace. */

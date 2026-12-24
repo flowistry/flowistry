@@ -1,7 +1,7 @@
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useEffect, useMemo, useState } from "react";
 import { grants, type AuthContext, type Board, type FlowistryClient, type Organization,
-  type Project, type PromptTemplate, type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
+  type Project, type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "../components/Alert.js";
@@ -9,7 +9,7 @@ import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
 import { Select } from "../components/Select.js";
 import { StatusIcon, StatusStylePicker } from "../components/StatusIcon.js";
-import { ActivityIcon, BookOpenIcon, ChevronDownIcon, ChevronUpIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TrashIcon, WarningIcon } from "../components/icons.js";
+import { ActivityIcon, ChevronDownIcon, ChevronUpIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TrashIcon, WarningIcon } from "../components/icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "../components/ui.js";
 import SecretsPanel from "../components/SecretsPanel.js";
 import FieldSettingsPanel from "../components/FieldSettingsPanel.js";
@@ -26,13 +26,12 @@ const ALL_TABS = [
   { id: "general", label: "General", icon: SettingsIcon },
   { id: "fields", label: "Ticket fields", icon: ExpressionIcon },
   { id: "runner", label: "Runner", icon: ActivityIcon },
-  { id: "prompts", label: "Templates", icon: BookOpenIcon },
   { id: "secrets", label: "Secrets", icon: ShieldCheckIcon },
   { id: "danger", label: "Danger zone", icon: WarningIcon },
 ] as const;
 type Tab = (typeof ALL_TABS)[number]["id"];
 
-/** Project settings: general details, templates, secrets, destructive actions. */
+/** Project settings: general details, fields, runner, secrets, destructive actions. */
 export default function ProjectSettingsPage({ client, ctx, org, project }: Props) {
   const canWrite = grants(ctx.permissions, "project:write");
   const canReadSecrets = grants(ctx.permissions, "secret:read");
@@ -61,7 +60,6 @@ export default function ProjectSettingsPage({ client, ctx, org, project }: Props
           productSlug={project.productSlug} projectSlug={project.slug} />
       </ReferenceProvider>}
       {tab === "runner" && <AgentPoolSettings client={client} org={org} project={project} canWrite={canWrite} />}
-      {tab === "prompts" && <PromptLibrary client={client} org={org} project={project} canWrite={canWrite} />}
       {tab === "secrets" && canReadSecrets && <SecretsPanel client={client} org={org.slug} project={project.id}
         canWrite={grants(ctx.permissions, "secret:write")} scopeLabel="project" />}
       {tab === "danger" && <DangerZone client={client} org={org} project={project} canWrite={canWrite} />}
@@ -364,111 +362,4 @@ function DangerZone({ client, org, project, canWrite }: { client: FlowistryClien
       <p>All pipelines, runs and tickets in this project will be permanently deleted.</p>
     </Modal>}
   </section>;
-}
-
-/**
- * The project's template library: reusable `{{ … }}` text a node popup copies into a field. Editing
- * an entry here changes future inserts only — a flow that already used it keeps its own text, so a
- * saved run still renders what it rendered then.
- */
-function PromptLibrary({ client, org, project, canWrite }: { client: FlowistryClient; org: Organization; project: Project; canWrite: boolean }) {
-  const api = useMemo(() => client.templates(org.slug, project.id), [client, org.slug, project.slug]);
-  const resource = useResource(api.list, [api]);
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState("");
-
-  async function run(action: () => Promise<unknown>) {
-    setError("");
-    try { await action(); resource.reload(); }
-    catch (err) { setError(apiErrorMessage(err)); }
-  }
-  if (resource.error !== null) return <Alert variant="error">{resource.error}</Alert>;
-  if (resource.data === undefined) return <Loading label="Loading templates…" />;
-
-  return <section className={card}>
-    <h2 className="text-lg font-semibold">Prompt templates</h2>
-    <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
-      Text a node field can start from, with <code className="font-mono">{"{{ $port }}"}</code> slots. A popup copies the
-      chosen text into the field, so renaming or rewriting one here never rewrites a flow that used it.
-    </p>
-    <ul className="mt-4 space-y-3">
-      {resource.data.map(item => <TemplateRow key={item.id} item={item} canWrite={canWrite}
-        onPatch={input => run(() => api.update(item.id, input))} onRemove={() => run(() => api.remove(item.id))} />)}
-    </ul>
-    {resource.data.length === 0 && <p className="text-sm text-slate-500 dark:text-neutral-400">Nothing saved yet.</p>}
-    {canWrite && <button className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-3.5 text-sm font-medium text-slate-600 transition-colors hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-600 dark:text-neutral-300 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
-      onClick={() => setAdding(true)}>
-      <PlusIcon aria-hidden="true" className="size-4" />Add template
-    </button>}
-    {error !== "" && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
-    {adding && <NewTemplateModal onClose={() => setAdding(false)}
-      onCreate={async input => { await api.create(input); resource.reload(); }} />}
-  </section>;
-}
-
-/** One saved template: rename and rewrite inline, delete outright. */
-function TemplateRow({ item, canWrite, onPatch, onRemove }: {
-  item: PromptTemplate; canWrite: boolean;
-  onPatch: (input: { name?: string; text?: string }) => Promise<void>;
-  onRemove: () => Promise<void>;
-}) {
-  const [name, setName] = useState(item.name);
-  const [text, setText] = useState(item.text);
-  const [busy, setBusy] = useState(false);
-  const dirty = name.trim() !== "" && text.trim() !== "" && (name !== item.name || text !== item.text);
-
-  async function save() {
-    setBusy(true);
-    await onPatch({ name: name.trim(), text });
-    setBusy(false);
-  }
-  return <li className="grid items-start gap-2 sm:grid-cols-[minmax(9rem,12rem)_minmax(0,1fr)_auto]">
-    {canWrite
-      ? <input className={inputCls} maxLength={60} value={name} aria-label={`Name of ${item.name}`}
-          placeholder="template name" onChange={e => setName(e.target.value)} />
-      : <span className="pt-1.5 text-sm font-medium text-slate-700 dark:text-neutral-200">{item.name}</span>}
-    {canWrite
-      ? <MarkdownEditor label={`Text of ${item.name}`} limit={8000} body={text} onChange={setText} />
-      : <p className="whitespace-pre-wrap pt-1.5 font-mono text-xs text-slate-600 dark:text-neutral-300">{item.text}</p>}
-    {canWrite && <span className="flex items-center gap-1.5 pt-0.5">
-      <button className={btnSecondary} disabled={busy || !dirty} onClick={() => void save()}>Save</button>
-      <button aria-label={`Delete ${item.name}`} title="Delete template"
-        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:cursor-default disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-        disabled={busy} onClick={() => void onRemove()}>
-        <TrashIcon aria-hidden="true" className="size-4" /></button>
-    </span>}
-  </li>;
-}
-
-/** Create dialog for a saved template: a name and the text itself. */
-function NewTemplateModal({ onClose, onCreate }: {
-  onClose: () => void;
-  onCreate: (input: { name: string; text: string }) => Promise<void>;
-}) {
-  const [name, setName] = useState("");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function save() {
-    if (!name.trim() || !text.trim()) return;
-    setBusy(true); setError("");
-    try { await onCreate({ name: name.trim(), text }); onClose(); }
-    catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
-  }
-  return <Modal title="New template" description="Slots read the values wired into whichever node inserts this text."
-    onClose={() => { if (!busy) onClose(); }}
-    footer={<><button className={btnSecondary} disabled={busy} onClick={onClose}>Cancel</button>
-      <button className={btnPrimary} disabled={busy || !name.trim() || !text.trim()} onClick={() => void save()}>
-        {busy ? "Saving…" : "Add template"}</button></>}>
-    <div className="space-y-3">
-      <label className="block text-sm">Name
-        <input className={`${inputCls} mt-1`} autoFocus maxLength={60} value={name} placeholder="Acceptance criteria"
-          onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void save(); }} /></label>
-      <div className="text-sm">Text
-        <div className="mt-1"><MarkdownEditor label="Text" limit={8000} body={text}
-          placeholder={"Summarise {{ $title }} in three bullets."} onChange={setText} /></div></div>
-      {error !== "" && <Alert variant="error">{error}</Alert>}
-    </div>
-  </Modal>;
 }

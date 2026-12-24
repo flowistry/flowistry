@@ -14,6 +14,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ErrorIcon,
+  FileTextIcon,
   FolderIcon,
   HomeIcon,
   PackageIcon,
@@ -138,6 +139,7 @@ function layoutFor(context: SidebarContext): { groups: NavGroup[]; footer: NavIt
             key: "knowledge", label: "Knowledge",
             items: [
               { key: "memory", label: "Memory", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug, "memory"), icon: BookOpenIcon },
+              { key: "prompts", label: "Prompt Library", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug, "prompts"), icon: FileTextIcon },
             ],
           },
         ],

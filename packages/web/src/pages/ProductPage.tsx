@@ -136,7 +136,7 @@ function NewProject({ api, product, onClose, onCreated }: {
     finally { setBusy(false); }
   }
 
-  return <Modal title={`New project in ${product.name}`} onClose={onClose}
+  return <Modal title={`New project in ${product.name}`} onClose={onClose} width="max-w-2xl"
     footer={<><button className={btnSecondary} disabled={busy} onClick={onClose}>Cancel</button>
       <button className={btnPrimary} disabled={busy || name.trim() === ""} onClick={e => void submit(e as unknown as FormEvent)}>
         {busy ? "Creating…" : "Create project"}</button></>}>
@@ -168,7 +168,7 @@ function EditProduct({ api, product, onClose, onSaved }: {
     finally { setBusy(false); }
   }
 
-  return <Modal title="Edit product" onClose={onClose}
+  return <Modal title="Edit product" onClose={onClose} width="max-w-2xl"
     footer={<><button className={btnSecondary} disabled={busy} onClick={onClose}>Cancel</button>
       <button className={btnPrimary} disabled={busy || name.trim() === ""} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button></>}>
     <div className="space-y-3">

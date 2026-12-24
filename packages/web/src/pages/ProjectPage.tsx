@@ -10,6 +10,7 @@ import PageHeader from "../components/PageHeader.js";
 import EmptyState from "../components/EmptyState.js";
 import ProjectSettingsPage from "./ProjectSettingsPage.js";
 import MemoryPage from "./MemoryPage.js";
+import PromptLibraryPage from "./PromptLibraryPage.js";
 import RunLogsPage from "./RunLogsPage.js";
 import RepositoriesPage from "./RepositoriesPage.js";
 import {
@@ -19,6 +20,7 @@ import {
   HomeIcon,
   PipelineIcon,
   RepoIcon,
+  FileTextIcon,
   FolderIcon,
   SettingsIcon,
 } from "../components/icons.js";
@@ -39,6 +41,11 @@ const SECTION_META: Record<Exclude<ProjectSection, "pipelines">, { label: string
     label: "Memory",
     icon: BookOpenIcon,
     blurb: "Project facts and pages pipelines ask for by key.",
+  },
+  prompts: {
+    label: "Prompt Library",
+    icon: FileTextIcon,
+    blurb: "Reusable prompt templates for LLM Call, Agent and template fields.",
   },
   repos: {
     label: "Repos",
@@ -78,6 +85,9 @@ export default function ProjectPage({ client, ctx, org, project, section, reposi
 
   if (section === "memory")
     return <MemoryPage client={client} ctx={ctx} org={org} project={project} />;
+
+  if (section === "prompts")
+    return <PromptLibraryPage client={client} ctx={ctx} org={org} project={project} />;
 
   if (section === "logs")
     return <RunLogsPage client={client} ctx={ctx} org={org} project={project} />;
