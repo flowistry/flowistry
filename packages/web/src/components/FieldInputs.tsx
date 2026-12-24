@@ -6,6 +6,7 @@ import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type Fi
 import { useResource } from "../useResource.js";
 import Checkbox from "./Checkbox.js";
 import { Select, type SelectOption } from "./Select.js";
+import { XIcon } from "./icons.js";
 import { inputCls, textareaCls } from "./ui.js";
 
 type Reference = { id: string; name: string };
@@ -92,8 +93,9 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   const title = label ?? f.label;
   const problem = draftFieldProblem(f, value) ?? (f.required && value === "" && touched ? `${f.label} is required.` : undefined);
   const update = (next: string) => { setTouched(true); change(next); };
-  const clear = value !== "" ? <button type="button" className="shrink-0 cursor-pointer text-xs font-medium text-slate-500 hover:text-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 dark:text-neutral-400 dark:hover:text-indigo-300"
-    onClick={() => update("")}>Clear</button> : null;
+  const clear = value !== "" ? <button type="button" aria-label={`Clear ${title}`} title="Clear"
+    className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 dark:text-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-200"
+    onClick={() => update("")}><XIcon aria-hidden="true" className="size-3.5" /></button> : null;
 
   const singleOptions: SelectOption[] = [{ value: "", label: "Not set" }];
   if (optionsAreSingle && choices) {
@@ -139,35 +141,32 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     control = <div className="flex items-center gap-2">
       <Checkbox checked={value === "true"} label={value === "true" ? "Yes" : value === "false" ? "No" : "Not set"}
         onChange={checked => update(checked ? "true" : "false")} className="min-w-28" />
-      {inline && clear}
+      {clear}
     </div>;
   } else if (f.type === "markdown") {
     control = <div className="space-y-1">
       <MarkdownEditor label={title} body={value} onChange={update} />
-      {inline && clear && <div className="flex justify-end">{clear}</div>}
+      {clear && <div className="flex justify-end">{clear}</div>}
     </div>;
   } else if (f.type === "json") {
-    control = <div className="space-y-1">
-      <textarea aria-label={title} className={`${textareaCls} h-32 font-mono text-xs`} placeholder='{"key": "value"}'
+    control = <div className="relative">
+      <textarea aria-label={title} className={`${textareaCls} h-32 pr-9 font-mono text-xs`} placeholder='{"key": "value"}'
         value={value} onChange={e => update(e.target.value)} />
-      {inline && clear && <div className="flex justify-end">{clear}</div>}
+      {clear && <span className="absolute right-1.5 top-1.5 flex items-center">{clear}</span>}
     </div>;
   } else {
     const hints: Record<string, string> = { repository: "Repository UUID", ticket: "#42 or UUID", user: "User UUID", branch: "feature/login",
       url: "https://", markdown: "Write Markdown…", json: '{"key": "value"}' };
     const type = f.type === "datetime" ? "datetime-local" : ["url", "date", "number"].includes(f.type) ? f.type : "text";
-    control = <div className="flex items-center gap-2">
-      <input aria-label={title} className={inputCls} type={type} step="any" placeholder={hints[f.type]} value={value}
+    control = <div className="relative">
+      <input aria-label={title} className={`${inputCls} ${clear ? "pr-9" : ""}`} type={type} step="any" placeholder={hints[f.type]} value={value}
         onChange={e => update(e.target.value)} />
-      {inline && clear}
+      {clear && <span className="absolute inset-y-0 right-1.5 flex items-center">{clear}</span>}
     </div>;
   }
 
-  return <div className="space-y-1.5 text-sm">
-    {!inline && <div className="flex items-center justify-between gap-2">
-      <span className="font-medium">{title}{!label && f.required && " *"}</span>
-      {!optionsAreSingle && !optionsAreList && clear}
-    </div>}
+  return <div className={`space-y-1.5 text-sm ${inline ? "min-w-0" : ""}`}>
+    {!inline && <span className="block font-medium">{title}{!label && f.required && " *"}</span>}
     {control}
     {problem !== undefined && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{problem}</p>}
     {!label && !inline && <p className="text-xs text-slate-500 dark:text-neutral-400">{f.description && `${f.description} · `}<code>{f.key}</code></p>}

@@ -85,8 +85,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
           const editable = canWrite && f.human;
           const rawValue = draft[f.key] ?? displayValue(v, f.type === "json");
           const input = <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />;
-          return <div key={f.key} className={`min-w-0 space-y-1 py-2.5 ${!sidebar && !["markdown", "json"].includes(f.type) ? "sm:grid sm:grid-cols-[30%_1fr] sm:gap-4 sm:space-y-0" : ""}`}>
-            <dt className={`${muted} self-center break-words font-medium`} title={`${f.key} · ${f.description}`}>{f.label}{f.required && " *"}</dt>
+          return <div key={f.key} className="min-w-0 space-y-1.5 py-3 first:pt-2 last:pb-2">
+            <dt className={`${muted} break-words font-medium`} title={`${f.key} · ${f.description}`}>{f.label}{f.required && " *"}</dt>
             <dd className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
               {editable ? <>
                 {f.type === "markdown" ? <>
