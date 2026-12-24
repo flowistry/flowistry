@@ -4,7 +4,7 @@ import { fieldDefinition, fieldTypes, type FieldDefinition, type FieldSettings, 
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
 import Modal from "./Modal.js";
-import { ArchiveIcon, ChevronDownIcon, ChevronUpIcon, GripIcon, PlusIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
+import { ArchiveIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
 
@@ -91,19 +91,6 @@ function reorderGroups(settings: FieldSettings, dragged: string, target: string)
   return replaceGroupedFields(settings, next, fieldsByGroup, archived);
 }
 
-function swapGroups(settings: FieldSettings, name: string, delta: number): FieldSettings {
-  const active = settings.fields.filter(field => !field.archived);
-  const archived = settings.fields.filter(field => field.archived);
-  const names = orderedGroupNames(settings, active);
-  const index = names.indexOf(name);
-  const swapIndex = index + delta;
-  if (index < 0 || swapIndex < 0 || swapIndex >= names.length) return settings;
-  const next = [...names];
-  [next[index], next[swapIndex]] = [next[swapIndex]!, next[index]!];
-  const fieldsByGroup = new Map(next.map(groupName => [groupName, active.filter(field => fieldGroup(field) === groupName)]));
-  return replaceGroupedFields(settings, next, fieldsByGroup, archived);
-}
-
 export default function FieldSettingsPanel({ client, org, project, canWrite }: Props) {
   const api = useMemo(() => client.tickets(org, project), [client, org, project]);
   const config = useResource(api.fieldSettings, [api]);
@@ -111,6 +98,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
   const boards = useResource(() => client.boards(org, project).list(), [client, org, project]);
   const [editing, setEditing] = useState<FieldDefinition | null>(null);
   const [deleting, setDeleting] = useState<FieldDefinition | null>(null);
+  const [archiving, setArchiving] = useState<FieldDefinition | null>(null);
   const [editingGroup, setEditingGroup] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "archived">("all");
@@ -133,7 +121,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
         ...(migrations?.clearOptions && Object.keys(migrations.clearOptions).length > 0 ? { clearOptions: migrations.clearOptions } : {}),
       });
       setSaved(result);
-      setEditing(null); setDeleting(null); setEditingGroup(null);
+      setEditing(null); setDeleting(null); setArchiving(null); setEditingGroup(null);
       setDrag(null); setOver(null);
       usageResource.reload();
     } catch (err) { setError(apiErrorMessage(err)); }
@@ -147,21 +135,12 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
   const activeFields = fields.filter(field => !field.archived && matches(field));
   const archivedFields = fields.filter(field => field.archived && matches(field));
   const groups = groupedFields(settings, activeFields);
-  const activeGroupNames = orderedGroupNames(settings, fields.filter(field => !field.archived));
   const usageFor = (field: FieldDefinition) => usage?.tickets[field.key] ?? 0;
   const showActive = filter !== "archived";
   const showArchived = filter !== "active";
 
   function edit(field: FieldDefinition) { setEditing(field); setError(""); }
-  function moveFieldBy(settingsValue: FieldSettings, field: FieldDefinition, delta: number) {
-    const groupFields = settingsValue.fields.filter(item => !item.archived && fieldGroup(item) === fieldGroup(field));
-    const index = groupFields.findIndex(item => item.key === field.key);
-    const neighbour = groupFields[index + delta];
-    if (!neighbour) return settingsValue;
-    return moveField(settingsValue, field.key, fieldGroup(field),
-      delta < 0 ? { key: neighbour.key, position: "before" } : { key: neighbour.key, position: "after" });
-  }
-  function archiveInstead(field: FieldDefinition) {
+  function archiveField(field: FieldDefinition) {
     void save({ ...settings!, fields: fields.map(item => sameField(item, field) ? { ...item, archived: true } : item) });
   }
   function restoreField(field: FieldDefinition) {
@@ -195,7 +174,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
           </button>)}
         </div>
       </div>}
-      {error !== "" && !editing && !deleting && !editingGroup && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+      {error !== "" && !editing && !deleting && !archiving && !editingGroup && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
       {!fields.length && <p className="mt-5 rounded-lg border border-dashed border-slate-300 p-5 text-center text-slate-500 dark:border-neutral-700 dark:text-neutral-400">
         No custom fields yet. Add a field such as Implementation plan or QA passed.</p>}
       {fields.length > 0 && showActive && groups.length === 0 && filter !== "all" && <p className={`mt-5 ${muted}`}>No active fields match your search.</p>}
@@ -204,7 +183,6 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
 
       {showActive && <div className="mt-4 space-y-3">
         {groups.map(({ name, meta, fields: groupFields }) => {
-          const groupIndex = activeGroupNames.indexOf(name);
           return <section key={name}
           aria-label={`Group ${name}`}
           onDragOver={e => {
@@ -236,17 +214,13 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
             {meta.sidebar && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Sidebar</span>}
             {meta.collapsed && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Collapsed</span>}
             {canWrite && <div className="ml-auto flex items-center gap-1">
-              <button type="button" className={btnSecondary} aria-label={`Move group ${name} up`} title="Move group up"
-                disabled={groupIndex === 0 || busy} onClick={() => void save(swapGroups(settings, name, -1))}><ChevronUpIcon className="size-4" /></button>
-              <button type="button" className={btnSecondary} aria-label={`Move group ${name} down`} title="Move group down"
-                disabled={groupIndex === activeGroupNames.length - 1 || busy} onClick={() => void save(swapGroups(settings, name, 1))}><ChevronDownIcon className="size-4" /></button>
               <button type="button" className={btnSecondary} aria-label={`Edit group ${name}`} onClick={() => { setEditingGroup(name); setError(""); }}>
                 <RenameIcon className="size-4" />Group
               </button>
             </div>}
           </div>
           <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
-            {groupFields.map((field, index) => <li key={field.id ?? field.key}
+            {groupFields.map(field => <li key={field.id ?? field.key}
               onDragOver={e => {
                 if (drag?.kind !== "field" || !canWrite || busy) return;
                 e.preventDefault(); e.stopPropagation(); setOver(`field:${field.key}`);
@@ -274,11 +248,12 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
                 title={`${usageFor(field)} ticket${usageFor(field) === 1 ? "" : "s"} use this field`}>
                 {usageFor(field)} ticket{usageFor(field) === 1 ? "" : "s"}</span>}
               {canWrite && <div className="flex shrink-0 items-center gap-1">
-                <button type="button" className={btnSecondary} aria-label={`Move ${field.label} up`} title="Move field up"
-                  disabled={index === 0 || busy} onClick={() => void save(moveFieldBy(settings, field, -1))}><ChevronUpIcon className="size-4" /></button>
-                <button type="button" className={btnSecondary} aria-label={`Move ${field.label} down`} title="Move field down"
-                  disabled={index === groupFields.length - 1 || busy} onClick={() => void save(moveFieldBy(settings, field, 1))}><ChevronDownIcon className="size-4" /></button>
                 <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
+                <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"
+                  aria-label={`Archive ${field.label}`} title="Archive field" disabled={busy}
+                  onClick={() => { setError(""); setArchiving(field); }}>
+                  <ArchiveIcon className="size-4" aria-hidden="true" />
+                </button>
                 <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10"
                   aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
                   onClick={() => { setError(""); setDeleting(field); }}>
@@ -305,7 +280,10 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
               <p className={`${muted} truncate`}><code>{field.key}</code> · {field.type} · {fieldGroup(field)}</p>
             </div>
             {canWrite && <div className="flex shrink-0 items-center gap-1">
-              <button type="button" className={btnSecondary} disabled={busy} onClick={() => restoreField(field)}>Unarchive</button>
+              <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-600 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"
+                aria-label={`Unarchive ${field.label}`} title="Unarchive field" disabled={busy} onClick={() => restoreField(field)}>
+                <RefreshIcon className="size-4" aria-hidden="true" />
+              </button>
               <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
               <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10"
                 aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
@@ -337,15 +315,37 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
       close={() => { setEditing(null); setError(""); }} save={save} />}
     {editingGroup && <GroupDialog name={editingGroup} settings={settings} busy={busy} error={error}
       close={() => { setEditingGroup(null); setError(""); }} save={save} />}
+    {archiving && <ArchiveFieldDialog field={archiving} usage={usage?.tickets[archiving.key] ?? 0}
+      busy={busy} error={error} close={() => { if (!busy) { setArchiving(null); setError(""); } }}
+      archive={() => archiveField(archiving)} />}
     {deleting && <DeleteFieldDialog field={deleting} usage={usage?.tickets[deleting.key] ?? 0}
       busy={busy} error={error} close={() => { if (!busy) { setDeleting(null); setError(""); } }}
-      archiveInstead={() => archiveInstead(deleting)} remove={() => remove(deleting)} />}
+      remove={() => remove(deleting)} />}
   </div>;
 }
 
-function DeleteFieldDialog({ field, usage, busy, error, close, archiveInstead, remove }: {
+function ArchiveFieldDialog({ field, usage, busy, error, close, archive }: {
   field: FieldDefinition; usage: number;
-  busy: boolean; error: string; close: () => void; archiveInstead: () => void; remove: () => void;
+  busy: boolean; error: string; close: () => void; archive: () => void;
+}) {
+  return <Modal title={`Archive “${field.label}”?`}
+    description="Archived fields stay hidden from tickets and pipelines while keeping their saved values."
+    width="max-w-md" onClose={close}
+    footer={<>
+      <button type="button" className={btnSecondary} disabled={busy} onClick={close}>Keep field</button>
+      <button type="button" className={btnPrimary} disabled={busy} onClick={archive}>{busy ? "Archiving…" : "Archive field"}</button>
+    </>}>
+    <p className="text-sm text-slate-600 dark:text-neutral-300">
+      You can restore it later from the Archived section.
+      {usage > 0 && ` Its saved values on ${usage} ticket${usage === 1 ? "" : "s"} will be kept.`}
+    </p>
+    {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+  </Modal>;
+}
+
+function DeleteFieldDialog({ field, usage, busy, error, close, remove }: {
+  field: FieldDefinition; usage: number;
+  busy: boolean; error: string; close: () => void; remove: () => void;
 }) {
   return <Modal title={`Delete “${field.label}”?`}
     description={usage > 0
@@ -354,13 +354,10 @@ function DeleteFieldDialog({ field, usage, busy, error, close, archiveInstead, r
     width="max-w-md" onClose={close}
     footer={<>
       <button type="button" className={btnSecondary} disabled={busy} onClick={close}>Keep field</button>
-      {!field.archived && <button type="button" className={btnSecondary} disabled={busy} onClick={archiveInstead}>
-        <ArchiveIcon aria-hidden="true" className="size-4" />Archive instead
-      </button>}
       <button type="button" className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-red-600 px-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-red-500 disabled:cursor-default disabled:opacity-50"
         disabled={busy} onClick={remove}>{busy ? "Deleting…" : usage > 0 ? `Delete and clear ${usage} ticket${usage === 1 ? "" : "s"}` : "Delete field"}</button>
     </>}>
-    {usage > 0 && <Alert variant="warning">Archiving keeps the saved values and lets you restore the field later.</Alert>}
+    {usage > 0 && <Alert variant="warning">Deleting will permanently clear these saved values. To keep them, archive the field first.</Alert>}
     {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
   </Modal>;
 }
@@ -421,6 +418,7 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
   const [problem, setProblem] = useState("");
   const [groups, setGroups] = useState(settings.groups);
   const [clearRemoved, setClearRemoved] = useState(false);
+  const [optionDrag, setOptionDrag] = useState<string | null>(null);
   const groupName = f.group.trim() || DEFAULT_GROUP;
   const group = groups.find(item => item.name === groupName) ?? { name: groupName, sidebar: false, collapsed: false };
   const types = useResource(() => f.boardId ? api.types(f.boardId) : Promise.resolve([]), [api, f.boardId]);
@@ -506,7 +504,26 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           {optionRows.map((row, index) => {
             const count = row.original ? (existingOptions[row.original] ?? 0) : 0;
             const renamed = row.original !== undefined && row.original !== row.value.trim();
-            return <div key={row.rowId} className="flex flex-wrap items-center gap-1.5">
+            return <div key={row.rowId} className="flex flex-wrap items-center gap-1.5"
+              onDragOver={e => { if (optionDrag && optionDrag !== row.rowId) e.preventDefault(); }}
+              onDrop={e => {
+                e.preventDefault();
+                if (!optionDrag || optionDrag === row.rowId) return;
+                setOptionRows(rows => {
+                  const next = [...rows];
+                  const from = next.findIndex(item => item.rowId === optionDrag);
+                  if (from < 0) return rows;
+                  const [moved] = next.splice(from, 1);
+                  const to = next.findIndex(item => item.rowId === row.rowId);
+                  next.splice(to < 0 ? next.length : to, 0, moved!);
+                  return next;
+                });
+                setOptionDrag(null);
+              }}>
+              <span draggable={!busy} title="Drag to reorder choice" aria-label={`Drag choice ${index + 1}`}
+                onDragStart={e => { e.stopPropagation(); setOptionDrag(row.rowId); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", row.rowId); }}
+                onDragEnd={() => setOptionDrag(null)}
+                className="inline-flex cursor-grab items-center px-1 text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>
               <input className={`${inputCls} min-w-40 flex-1 font-mono`} maxLength={100} aria-label={`Choice ${index + 1}`} placeholder="Choice value"
                 value={row.value} onChange={e => {
                   const value = e.target.value;
@@ -516,12 +533,6 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
               {row.original && <span className={`shrink-0 ${muted}`}>
                 {renamed ? (count > 0 ? `renamed · migrates ${count} ticket${count === 1 ? "" : "s"}` : "renamed") : count > 0 ? `${count} ticket${count === 1 ? "" : "s"}` : ""}
               </span>}
-              <button type="button" className={btnSecondary} aria-label={`Move choice ${index + 1} up`} disabled={index === 0 || busy}
-                onClick={() => setOptionRows(rows => { const next = [...rows]; [next[index - 1], next[index]] = [next[index]!, next[index - 1]!]; return next; })}>
-                <ChevronUpIcon className="size-4" /></button>
-              <button type="button" className={btnSecondary} aria-label={`Move choice ${index + 1} down`} disabled={index === optionRows.length - 1 || busy}
-                onClick={() => setOptionRows(rows => { const next = [...rows]; [next[index], next[index + 1]] = [next[index + 1]!, next[index]!]; return next; })}>
-                <ChevronDownIcon className="size-4" /></button>
               <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400"
                 aria-label={`Remove choice ${index + 1}`} title="Remove choice" disabled={busy}
                 onClick={() => { setOptionRows(rows => rows.filter(item => item.rowId !== row.rowId)); setClearRemoved(false); }}>
@@ -553,8 +564,8 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           <input type="checkbox" checked={group[key]} onChange={e => updateGroup({ [key]: e.target.checked })} />
           {key === "sidebar" ? "Group in sidebar" : "Group starts collapsed"}</label>)}
         {([["required", "Required"], ["card", "Show on cards"], ["human", "People can edit"], ["pipeline", "Pipelines can edit"],
-          ["dynamic", "Dynamic field"], ["archived", "Archive field"]] as const).map(([key, text]) =>
-          (key === "dynamic" ? field.dynamic : key !== "archived" || existing) && <label key={key} className="flex items-center gap-2">
+          ["dynamic", "Dynamic field"]] as const).map(([key, text]) =>
+          (key === "dynamic" ? field.dynamic : true) && <label key={key} className="flex items-center gap-2">
             <input type="checkbox" checked={f[key]} onChange={e => set({ ...f, [key]: e.target.checked })} />{text}</label>)}
       </div>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}
