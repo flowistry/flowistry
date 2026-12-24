@@ -1,18 +1,18 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { grants, type AuthContext, type FlowistryClient, type Organization, type Project, type PromptTemplate } from "@flowistry/core";
 import { paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "../components/Alert.js";
+import EmptyState from "../components/EmptyState.js";
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
-import { ChevronRightIcon, FileTextIcon, PlusIcon, SaveIcon, TrashIcon } from "../components/icons.js";
+import { FileTextIcon, PlusIcon, SaveIcon, TrashIcon } from "../components/icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "../components/ui.js";
 
 interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; project: Project; }
 
 const card = "rounded-xl border border-slate-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900";
-const accordion = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-[border-color,box-shadow] hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700";
 
 /** A project's reusable prompt templates: text node fields can start from. */
 export default function PromptLibraryPage({ client, ctx, org, project }: Props) {
@@ -43,53 +43,109 @@ function PromptLibrary({ client, org, project, canWrite }: { client: FlowistryCl
   const api = useMemo(() => client.templates(org.slug, project.id), [client, org.slug, project.slug]);
   const resource = useResource(api.list, [api]);
   const [adding, setAdding] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedDirty, setSelectedDirty] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const reportDirty = useCallback((dirty: boolean) => setSelectedDirty(dirty), []);
   if (resource.error !== null) return <Alert variant="error">{resource.error}</Alert>;
   if (resource.data === undefined) return <Loading label="Loading prompts…" />;
 
-  return <section className={`${card} overflow-hidden`}>
-    <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-      <div>
-        <h2 className="text-lg font-semibold">Saved prompts</h2>
-        <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500 dark:text-neutral-400">
-          Reusable text that node fields can start from, with <code className="font-mono">{"{{ $port }}"}</code> slots.
-          A popup copies the chosen text into the field, so editing a prompt here never rewrites a flow that already used it.
-        </p>
-      </div>
-      {canWrite && <button type="button" className={btnSecondary} onClick={() => setAdding(true)}>
-        <PlusIcon aria-hidden="true" className="size-4" />Add prompt
-      </button>}
-    </div>
-    <div className="border-t border-slate-100 bg-slate-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-950/20 sm:p-5">
-      {resource.data.length === 0
-        ? <div className="rounded-xl border border-dashed border-slate-300 bg-white/60 px-4 py-10 text-center dark:border-neutral-700 dark:bg-neutral-900/40">
-            <FileTextIcon aria-hidden="true" className="mx-auto size-8 text-slate-300 dark:text-neutral-600" />
-            <p className="mt-2 text-sm font-medium text-slate-700 dark:text-neutral-200">No saved prompts yet</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
-              Save a prompt once and reuse it from LLM Call, Agent and template fields across your pipelines.
-            </p>
-            {canWrite && <button type="button" className={`${btnPrimary} mt-4`} onClick={() => setAdding(true)}>
+  const prompts = resource.data;
+  const selected = prompts.find(item => item.id === selectedId) ?? prompts[0];
+
+  function requestSelect(id: string) {
+    if (id === selected?.id) return;
+    if (selectedDirty) { setPendingId(id); return; }
+    setSelectedId(id);
+    setSelectedDirty(false);
+  }
+
+  function selectNow(id: string) {
+    setSelectedId(id);
+    setPendingId(null);
+    setSelectedDirty(false);
+  }
+
+  return <>
+    <div className="grid items-start gap-5 xl:grid-cols-[20rem_minmax(0,1fr)]">
+      <aside className={`${card} min-w-0 overflow-hidden xl:sticky xl:top-4`}>
+        <div className="border-b border-slate-100 px-4 py-4 dark:border-neutral-800">
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-neutral-100">
+              Saved prompts <span className="ml-1 text-xs font-normal tabular-nums text-slate-400 dark:text-neutral-500">{prompts.length}</span>
+            </h2>
+            {canWrite && <button type="button" className={btnSecondary} onClick={() => setAdding(true)}>
               <PlusIcon aria-hidden="true" className="size-4" />Add prompt
             </button>}
           </div>
-        : <ul className="space-y-3">
-            {resource.data.map(item => <TemplateAccordion key={item.id} item={item} canWrite={canWrite}
-              onPatch={async input => { const updated = await api.update(item.id, input); resource.reload(); return updated; }}
-              onRemove={async () => { await api.remove(item.id); resource.reload(); }} />)}
-          </ul>}
+          <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-neutral-400">
+            Reusable text for LLM Call, Agent and template fields, with <code className="font-mono">{"{{ $port }}"}</code> slots.
+            Editing never rewrites a flow that already used it.
+          </p>
+        </div>
+        <div className="p-2">
+          {prompts.length === 0
+            ? <p className="px-2 py-6 text-center text-xs text-slate-500 dark:text-neutral-400">No saved prompts yet.</p>
+            : <ul className="max-h-72 space-y-0.5 overflow-y-auto xl:max-h-[calc(100dvh-16rem)]">
+                {prompts.map(item => {
+                  const active = item.id === selected?.id;
+                  return <li key={item.id}>
+                    <button type="button" title={item.name} aria-current={active ? "true" : undefined}
+                      onClick={() => requestSelect(item.id)}
+                      className={`group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${
+                        active
+                          ? "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+                          : "text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                      }`}>
+                      <FileTextIcon aria-hidden="true" className={`size-4 shrink-0 ${
+                        active ? "text-indigo-500 dark:text-indigo-300" : "text-slate-400 dark:text-neutral-500"
+                      }`} />
+                      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                      {active && selectedDirty && <span title="Unsaved changes" aria-label="Unsaved changes"
+                        className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
+                    </button>
+                  </li>;
+                })}
+              </ul>}
+        </div>
+      </aside>
+      {selected === undefined
+        ? <EmptyState icon={FileTextIcon} title="No saved prompts yet"
+            description="Save a prompt once and reuse it from LLM Call, Agent and template fields across your pipelines.">
+            {canWrite && <button type="button" className={btnPrimary} onClick={() => setAdding(true)}>
+              <PlusIcon aria-hidden="true" className="size-4" />Add prompt
+            </button>}
+          </EmptyState>
+        : <PromptEditor key={selected.id} item={selected} canWrite={canWrite}
+            onPatch={async input => { const updated = await api.update(selected.id, input); resource.reload(); return updated; }}
+            onRemove={async () => { await api.remove(selected.id); setSelectedDirty(false); resource.reload(); }}
+            onDirtyChange={reportDirty} />}
     </div>
     {adding && <NewTemplateModal onClose={() => setAdding(false)}
-      onCreate={async input => { await api.create(input); resource.reload(); }} />}
-  </section>;
+      onCreate={async input => {
+        const created = await api.create(input);
+        resource.reload();
+        if (selectedDirty) setPendingId(created.id);
+        else { setSelectedId(created.id); setSelectedDirty(false); }
+      }} />}
+    {pendingId !== null && <Modal title="Discard unsaved changes?" onClose={() => setPendingId(null)}
+      footer={<><button type="button" className={btnSecondary} onClick={() => setPendingId(null)}>Keep editing</button>
+        <button type="button" className={btnDangerSolid} onClick={() => selectNow(pendingId)}>Discard changes</button></>}>
+      <p className="text-sm leading-6 text-slate-600 dark:text-neutral-300">
+        Changes to <strong className="font-semibold text-slate-900 dark:text-neutral-100">“{selected?.name ?? "this prompt"}”</strong> haven’t
+        been saved. Switching prompts will discard them.
+      </p>
+    </Modal>}
+  </>;
 }
 
-/** One saved prompt: a collapsible block whose title becomes an inline rename input when clicked. */
-function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
+/** The selected prompt: editable header, description editor and save/delete actions. */
+function PromptEditor({ item, canWrite, onPatch, onRemove, onDirtyChange }: {
   item: PromptTemplate; canWrite: boolean;
   onPatch: (input: { name?: string; text?: string }) => Promise<PromptTemplate>;
   onRemove: () => Promise<void>;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
-  const panelId = useId();
-  const [expanded, setExpanded] = useState(true);
   const [savedName, setSavedName] = useState(item.name);
   const [savedText, setSavedText] = useState(item.text);
   const [name, setName] = useState(item.name);
@@ -106,12 +162,13 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
   const valid = name.trim() !== "" && text.trim() !== "";
   const dirty = name.trim() !== savedName || text.trim() !== savedText;
 
+  useEffect(() => { onDirtyChange(text.trim() !== savedText); }, [text, savedText, onDirtyChange]);
+
   function startRename() {
     if (!canWrite || locked) return;
     setRenameError("");
     renameCancelled.current = false;
     setRenameStart(name);
-    setExpanded(true);
     setRenaming(true);
   }
 
@@ -151,6 +208,7 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
       setSavedText(updated.text);
       setName(updated.name);
       setText(updated.text);
+      setRenameError("");
       setDialog(null);
     } catch (err) { setError(apiErrorMessage(err)); }
     finally { setBusy(false); }
@@ -163,24 +221,8 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
     finally { setBusy(false); }
   }
 
-  return <li className={accordion}>
-    <div
-      onClick={event => {
-        if (event.target instanceof Element && event.target.closest("button, input, a, textarea") !== null) return;
-        setExpanded(value => !value);
-      }}
-      className={`flex cursor-pointer items-center gap-2 px-2.5 py-2.5 transition-colors sm:gap-2.5 sm:px-3 ${
-        expanded
-          ? "border-b border-slate-200/80 bg-slate-50/90 dark:border-neutral-800 dark:bg-white/[0.035]"
-          : "bg-slate-50/70 dark:bg-white/[0.02]"
-      }`}
-    >
-      <button type="button" aria-label={`${expanded ? "Collapse" : "Expand"} ${savedName}`} aria-expanded={expanded}
-        aria-controls={panelId} onClick={() => setExpanded(value => !value)}
-        className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-neutral-100">
-        <ChevronRightIcon aria-hidden="true"
-          className={`size-4 transition-transform duration-150 motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`} />
-      </button>
+  return <section className={`${card} min-w-0 overflow-hidden`}>
+    <div className="flex items-center gap-2.5 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3 dark:border-neutral-800 dark:bg-white/[0.035]">
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/20">
         <FileTextIcon aria-hidden="true" className="size-4" />
       </span>
@@ -190,7 +232,6 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
               aria-label={`Prompt name for ${savedName}`} maxLength={60} value={name}
               onFocus={event => event.currentTarget.select()}
               onChange={event => setName(event.target.value)}
-              onClick={event => event.stopPropagation()}
               onBlur={() => {
                 if (renameCancelled.current) { renameCancelled.current = false; return; }
                 commitRename();
@@ -215,7 +256,7 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
         <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-500" />Unsaved
       </span>}
     </div>
-    {expanded && <div id={panelId} role="region" aria-label={`${savedName} prompt`} className="p-3.5 sm:p-4">
+    <div className="p-4 sm:p-5">
       {renameError !== "" && <Alert variant="error" className="mb-3">{renameError}</Alert>}
       {canWrite
         ? <>
@@ -242,7 +283,7 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
         : <p className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3 font-mono text-xs leading-6 text-slate-700 dark:border-neutral-800 dark:bg-neutral-950/30 dark:text-neutral-300">
             {savedText}
           </p>}
-    </div>}
+    </div>
 
     {dialog === "save" && <Modal title="Save prompt changes" onClose={closeDialog}
       footer={<><button type="button" className={btnSecondary} disabled={busy} onClick={closeDialog}>Cancel</button>
@@ -266,7 +307,7 @@ function TemplateAccordion({ item, canWrite, onPatch, onRemove }: {
       </p>
       {error !== "" && <Alert variant="error" className="mt-3">{error}</Alert>}
     </Modal>}
-  </li>;
+  </section>;
 }
 
 /** Create dialog for a saved prompt: a name and the text itself. */
