@@ -1,5 +1,5 @@
 # Build context: repository root.
-FROM node:20-alpine AS build
+FROM node:22-bookworm AS build
 RUN corepack enable
 WORKDIR /app
 
@@ -14,8 +14,9 @@ COPY packages/core packages/core
 COPY packages/runtime packages/runtime
 RUN pnpm --filter @flowistry/core build && pnpm --filter @flowistry/runtime build
 
-FROM node:20-alpine
-RUN corepack enable && apk add --no-cache git
+FROM node:22-bookworm-slim
+RUN corepack enable && apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 
