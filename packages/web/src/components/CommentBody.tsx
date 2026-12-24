@@ -110,7 +110,7 @@ export default memo(function CommentBody({ text, resolve = projectImage }: { tex
     openImage(event.target);
   }
   return <>
-    <div ref={body} className="comment-body viewable-images overflow-x-auto" onClick={onClick} onKeyDown={onKeyDown} />
+    <div ref={body} className="comment-body viewable-images -m-1 overflow-x-auto p-1" onClick={onClick} onKeyDown={onKeyDown} />
     {blocks}
     {viewer !== null && <ImageLightbox images={[viewer]} onClose={() => setViewer(null)} />}
   </>;
