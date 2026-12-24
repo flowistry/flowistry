@@ -1784,7 +1784,7 @@ const runCard = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:
 
 /** Run overview page: inputs, timings, resource graphs, workspace and artifacts. */
 function RunOverview({ run, fieldTypes, org, project, took }: {
-  run: PipelineRunDetail; fieldTypes: Map<string, "text" | "number" | "boolean" | "image" | "date">;
+  run: PipelineRunDetail; fieldTypes: Map<string, "text" | "markdown" | "number" | "boolean" | "image" | "date">;
   org: Organization; project: Project; took: string | undefined;
 }) {
   const entries = Object.entries(runValues(run));
@@ -4861,13 +4861,17 @@ function FieldRows<T extends JsonField & { default?: string | undefined }>({
       {fields.map((field, i) => {
         const defaultLabel = `Field ${i + 1} default value`;
         const changeDefault = (value: string) => update(field.id, { default: value || undefined });
-        const defaultField = withDefault && <div className={field.type === "text" ? "space-y-1" : "flex items-center gap-1.5"}>
+        const defaultField = withDefault && <div className={field.type === "text" || field.type === "markdown" ? "space-y-1" : "flex items-center gap-1.5"}>
           <span className="block shrink-0 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-neutral-500">Default</span>
-          {field.type === "text"
+          {field.type === "markdown"
             ? <MarkdownEditor label={defaultLabel} limit={8000} placeholder="Optional — empty by default"
                 body={field.default ?? ""} onChange={changeDefault} />
-            : <input aria-label={defaultLabel} className={inputCls} maxLength={8000} placeholder="Optional — empty by default"
-                value={field.default ?? ""} onChange={e => changeDefault(e.target.value)} />}
+            : field.type === "text"
+              ? <textarea aria-label={defaultLabel} className={`${textareaCls} min-h-24 resize-y`} rows={3}
+                  maxLength={8000} placeholder="Optional — empty by default" value={field.default ?? ""}
+                  onChange={e => changeDefault(e.target.value)} />
+              : <input aria-label={defaultLabel} className={inputCls} maxLength={8000} placeholder="Optional — empty by default"
+                  value={field.default ?? ""} onChange={e => changeDefault(e.target.value)} />}
         </div>;
         const remove = () => onChange(fields.filter(f => f.id !== field.id));
         const removeButton = <button type="button" onClick={remove} aria-label={`Remove ${field.name || "field"}`} title="Remove field"

@@ -2,12 +2,12 @@ import { z } from "zod";
 import { approvalOutputSchema, type ApprovalOutput } from "../approvals.js";
 import { keySchema } from "./types.js";
 
-/** Value kinds a run can supply through the manual input node. */
-export const TRIGGER_FIELD_TYPES = ["text", "number", "boolean", "image", "date"] as const;
+/** Value kinds a run can supply through the manual input node. Markdown is text with rich editing. */
+export const TRIGGER_FIELD_TYPES = ["text", "markdown", "number", "boolean", "image", "date"] as const;
 export type TriggerFieldType = (typeof TRIGGER_FIELD_TYPES)[number];
 
 /** Array ports carry JSON lists; the Run dialog still offers just the trigger types. */
-export const PORT_TYPES = [...TRIGGER_FIELD_TYPES, "json", "enum", "array", "markdown", "approval_items"] as const;
+export const PORT_TYPES = [...TRIGGER_FIELD_TYPES, "json", "enum", "array", "approval_items"] as const;
 export type PortType = (typeof PORT_TYPES)[number];
 
 /** Top-level structured-output field types offered by the editor. */

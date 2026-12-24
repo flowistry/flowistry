@@ -30,7 +30,7 @@ function inputFor(target: Target, action: TicketAction) {
     const node = resolveInputNodeRef(graph, action.inputNodeId);
     const fields: TriggerField[] = triggerFields(node).map(field => ({ ...field }));
     const context = fields.find(f => actionContextFields.includes(f.name)
-      && f.type !== "text" && !(f.name === "ticketNumber" && f.type === "number"));
+      && f.type !== "text" && f.type !== "markdown" && !(f.name === "ticketNumber" && f.type === "number"));
     if (context) throw new Error(`Use a text input for “${context.name}” to receive ticket context.`);
     return { graph, node, fields, plain: fields.length === 0 };
   } catch (err) {

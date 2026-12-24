@@ -20,7 +20,7 @@ const muted = "text-xs text-slate-500 dark:text-neutral-400";
 const panel = "space-y-3 rounded-lg border border-slate-200 p-3 dark:border-neutral-700";
 const small = "cursor-pointer rounded-md p-1.5 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-neutral-700";
 const fieldTypeLabel: Record<TriggerField["type"], string> = {
-  text: "Text", number: "Number", boolean: "Yes / No", image: "Image", date: "Date",
+  text: "Text", markdown: "Text (markdown)", number: "Number", boolean: "Yes / No", image: "Image", date: "Date",
 };
 export const blankAction: TicketAction = { key: "", label: "", description: "", icon: "zap", color: "indigo",
   order: 10, pipelineId: "", inputNodeId: "", confirmation: "", repeat: "always", statusIds: [], typeIds: [] };

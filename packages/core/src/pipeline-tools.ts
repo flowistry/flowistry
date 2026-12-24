@@ -3,7 +3,7 @@ import type { IconName } from "./nodes/types.js";
 import type { ToolSettingField } from "./tools/types.js";
 
 /** A value kind the manual Pipeline input node can ask a caller for. */
-export type PipelineToolInputType = "text" | "number" | "boolean" | "date" | "image";
+export type PipelineToolInputType = "text" | "markdown" | "number" | "boolean" | "date" | "image";
 
 export const PIPELINE_TOOL_DESCRIPTION_LIMIT = 1000;
 export const PIPELINE_TOOL_PRESETS_LIMIT = 8;
@@ -120,7 +120,8 @@ export function pipelineToolParameters(fields: readonly {
     const type = field.type === "number" ? "number" : field.type === "boolean" ? "boolean" : "string";
     const detail = field.type === "image"
       ? "Image URL."
-      : field.type === "date" ? "Date in YYYY-MM-DD format." : `${field.type} value.`;
+      : field.type === "date" ? "Date in YYYY-MM-DD format."
+        : field.type === "markdown" ? "Markdown text." : `${field.type} value.`;
     properties[field.name] = {
       type,
       description: field.default !== undefined ? `${detail} Defaults to ${field.default}.` : detail,

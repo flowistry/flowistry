@@ -3,6 +3,7 @@ import type { FlowistryClient, TriggerField } from "@flowistry/core";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
+import MarkdownEditor from "./MarkdownEditor.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
 
 export type ActionResources = {
@@ -11,7 +12,7 @@ export type ActionResources = {
 type Values = Record<string, string>;
 
 const TYPE_LABEL: Record<TriggerField["type"], string> = {
-  text: "Text", number: "Number", boolean: "Yes / No", image: "Image", date: "Date",
+  text: "Text", markdown: "Text (markdown)", number: "Number", boolean: "Yes / No", image: "Image", date: "Date",
 };
 
 export function submittedValues(fields: readonly TriggerField[], values: Values) {
@@ -69,7 +70,10 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
             {TYPE_LABEL[field.type] ?? field.type}
           </span>
         </div>
-        {field.type === "text" ? <textarea id={`action-field-${field.name}`} aria-label={label}
+        {field.type === "markdown" ? <div className="min-w-0">
+          <MarkdownEditor label={label} limit={8000} body={value} busy={busy} onChange={next => update(field.name, next)} />
+        </div>
+          : field.type === "text" ? <textarea id={`action-field-${field.name}`} aria-label={label}
           className={`${textareaCls} min-h-24 resize-y`} rows={3} maxLength={8000} disabled={busy}
           placeholder={`Enter ${label.toLowerCase()}…`} value={value} onChange={e => update(field.name, e.target.value)} />
           : field.type === "boolean" ? <Checkbox id={`action-field-${field.name}`} checked={value === "true"} disabled={busy}

@@ -260,7 +260,7 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
       if (event && !isApprovalTrigger(event) && isTicketSource(node.kind) && node.fields?.length) {
         const configured = snapshot.nodes.find(n => n.id === node.id)?.fields;
         if (node.kind === event && configured?.length) {
-          const text = configured.find(field => field.type === "text");
+          const text = configured.find(field => field.type === "text" || field.type === "markdown");
           seed = normalizeRunValues(configured, text ? { [text.name]: values.title ?? "" } : {});
         } else if (configured?.some(f => f.name === "number") && values.ticketNumber !== undefined) {
           seed = { ...values, number: values.ticketNumber };
