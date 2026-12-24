@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AuthContext, Board, Organization, Project } from "@flowistry/core";
 import TopBar from "./TopBar.js";
-import Sidebar, { type SidebarContext } from "./Sidebar.js";
+import Sidebar, { type SidebarContext, type SidebarRunStatus } from "./Sidebar.js";
 
 interface Props {
   ctx: AuthContext;
@@ -13,6 +13,7 @@ interface Props {
   active: string;
   boards: Board[];
   activeBoardId?: string | undefined;
+  runStatus?: SidebarRunStatus | undefined;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -28,6 +29,7 @@ export default function AppShell({
   active,
   boards,
   activeBoardId,
+  runStatus,
   onLogout,
   children,
 }: Props) {
@@ -42,7 +44,8 @@ export default function AppShell({
         profileActive={sidebar.kind === "profile"}
       />
       <div className="flex min-h-0 flex-1">
-        <Sidebar context={sidebar} active={active} boards={boards} activeBoardId={activeBoardId} onLogout={onLogout} />
+        <Sidebar context={sidebar} active={active} boards={boards} activeBoardId={activeBoardId}
+          userName={ctx.user.name} runStatus={runStatus} onLogout={onLogout} />
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>

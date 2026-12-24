@@ -1,6 +1,6 @@
 import NewBoard from "./components/NewBoard.js";
 import { grants } from "@flowistry/core";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { AuthContext, FlowistryClient } from "@flowistry/core";
 import { navigate, parseRoute, paths } from "./router.js";
 import { useResource } from "./useResource.js";
@@ -81,6 +81,36 @@ export default function Workspace({ client, ctx, path, onLogout }: Props) {
     window.addEventListener("flowistry:boards-changed", refresh);
     return () => window.removeEventListener("flowistry:boards-changed", refresh);
   }, [boardsResource.reload]);
+
+  // Lightweight latest-run status shown beside Pipelines / Run logs in the sidebar.
+  const statusOrg = route.kind === "project" ? route.org : null;
+  const statusProjectId = route.kind === "project" && projectResource.data != null ? projectResource.data.id : null;
+  const runStatusResource = useResource(
+    statusOrg === null || statusProjectId === null
+      ? async () => []
+      : () => client.pipelines(statusOrg, statusProjectId).list(),
+    [client, statusOrg, statusProjectId],
+  );
+  useEffect(() => {
+    const refresh = () => runStatusResource.reload();
+    window.addEventListener("flowistry:runs-changed", refresh);
+    return () => window.removeEventListener("flowistry:runs-changed", refresh);
+  }, [runStatusResource.reload]);
+  const runStatus = useMemo(() => {
+    let active = 0;
+    let failed = 0;
+    for (const pipeline of runStatusResource.data ?? []) {
+      const status = pipeline.latestRun?.status;
+      if (status === "queued" || status === "running") active += 1;
+      else if (status === "failed" || status === "interrupted") failed += 1;
+    }
+    return { active, failed };
+  }, [runStatusResource.data]);
+  useEffect(() => {
+    if (statusProjectId === null || runStatusResource.data === undefined) return;
+    const timer = window.setTimeout(runStatusResource.reload, runStatus.active > 0 ? 4000 : 15000);
+    return () => window.clearTimeout(timer);
+  }, [runStatus.active, runStatusResource.data, runStatusResource.reload, statusProjectId]);
 
   // Old `/o/:org/p/:project` links still work: once the project is known, move to its product URL.
   useEffect(() => {
@@ -219,9 +249,11 @@ export default function Workspace({ client, ctx, path, onLogout }: Props) {
       ? ({ kind: "profile", userName: ctx.user.name } as const)
       : route.kind === "project" && orgResource.data != null && projectResource.data != null
         ? ({ kind: "project", org: orgResource.data, project: projectResource.data,
+            projects: projectsList.data?.items ?? [], products: productsResource.data?.items ?? [],
             newBoard: grants(ctx.permissions, "project:write") ? () => setCreatingBoard(boardProjectId) : undefined } as const)
         : route.kind === "product" && orgResource.data != null && product !== null
-          ? ({ kind: "product", org: orgResource.data, product, projects: projectsList.data?.items ?? [] } as const)
+          ? ({ kind: "product", org: orgResource.data, product,
+            products: productsResource.data?.items ?? [], projects: projectsList.data?.items ?? [] } as const)
           : route.kind === "org" && orgResource.data != null
             ? ({ kind: "org", org: orgResource.data } as const)
             : ({ kind: "global" } as const);
@@ -247,6 +279,7 @@ export default function Workspace({ client, ctx, path, onLogout }: Props) {
       active={active}
       boards={boardsResource.data ?? []}
       activeBoardId={route.kind === "project" && route.section === "boards" ? route.boardId : undefined}
+      runStatus={runStatus}
       onLogout={onLogout}
     >
       {renderPage()}

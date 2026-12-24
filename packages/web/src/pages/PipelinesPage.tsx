@@ -1494,6 +1494,7 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
     setCancelBusy(true); setCancelError("");
     try {
       await api.cancelRun(pipeline.id, runId);
+      window.dispatchEvent(new Event("flowistry:runs-changed"));
       runResource.reload();
     } catch (err) { setCancelError(apiErrorMessage(err)); }
     finally { setCancelBusy(false); }
@@ -2086,6 +2087,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
       const created = fields.length > 0
         ? await api.run(pipelineId, { requestId, revision, values, ...inputNodePatch })
         : await api.run(pipelineId, { requestId, revision, input: values.text ?? "", ...inputNodePatch });
+      window.dispatchEvent(new Event("flowistry:runs-changed"));
       onQueued(created.id);
     } catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
   }

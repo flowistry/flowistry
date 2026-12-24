@@ -106,6 +106,8 @@ export {
   Puzzle as PuzzleIcon,
   ChevronsDownUp as CollapseIcon,
   ChevronsUpDown as ExpandIcon,
+  PanelLeftClose as SidebarCollapseIcon,
+  PanelLeftOpen as SidebarExpandIcon,
   MessageSquare as CommentIcon,
   Bold as BoldIcon,
   Italic as ItalicIcon,
