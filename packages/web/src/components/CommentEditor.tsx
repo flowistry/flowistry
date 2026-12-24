@@ -246,10 +246,13 @@ export function MarkdownEditor({ label, body, onChange, addImage, resolve = proj
     </fieldset>
     {error && <div className="px-3 py-2"><Alert variant="error">{error}</Alert></div>}
     {showFooter && <fieldset disabled={disabled} className="flex min-w-0 flex-wrap items-center justify-end gap-2 px-2 pb-2">
-      <span className="mr-auto pl-1 text-xs text-slate-500 dark:text-neutral-400">
-        {uploading ? "Uploading image…" : <>{canInsertImages && "Paste or drop images"}{canInsertImages && onSubmit && <span className="hidden @lg:inline"> · </span>}{onSubmit && <span className="hidden @lg:inline">{navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} + Enter to {hint}</span>}</>}
-      </span>
+      {(uploading || canInsertImages) && <span className="mr-auto pl-1 text-xs text-slate-500 dark:text-neutral-400">
+        {uploading ? "Uploading image…" : "Paste or drop images"}
+      </span>}
       {body.length >= limit - 1000 && <span role="status" className={`text-xs tabular-nums ${body.length > limit ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-neutral-400"}`}>{body.length} / {limit}</span>}
+      {onSubmit && <span className="hidden pl-1 text-xs text-slate-500 @lg:inline dark:text-neutral-400">
+        {navigator.platform.includes("Mac") ? "⌘" : "Ctrl"} + Enter to {hint}
+      </span>}
       {children}
     </fieldset>}
   </div>;
