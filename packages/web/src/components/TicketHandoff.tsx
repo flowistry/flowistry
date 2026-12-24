@@ -94,7 +94,10 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
                 {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
                 {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
                 {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
-                  <a key={a.id} className={action} href={`#artifact-${a.id}`}>{a.key} · v{a.version}</a>)}
+                  <a key={a.id} className={action} href={`#artifact-${a.id}`}>
+                    {a.key}
+                    <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{a.version}</span>
+                  </a>)}
                 {f.description && <p className={muted}>{f.description}</p>}
               </> : <FieldValue field={f} value={v} artifacts={artifacts} />}
             </dd>
@@ -146,11 +149,20 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
     {error ? <Alert variant="error">{error}</Alert> : !groups.size && <p className={`mt-2 ${muted}`}>Upload a file or publish one from a pipeline.</p>}
     {[...groups].map(([key, versions]) => {
       const row = (item: TicketArtifact) => <div key={item.id} id={`artifact-${item.id}`} className="flex flex-wrap items-center gap-2 py-2 target:bg-indigo-50 dark:target:bg-indigo-500/10">
-        <FileIcon className="size-4 text-slate-400" />
+        <FileIcon aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
         <div className="min-w-0 flex-1 basis-36">
-          <button className="max-w-full cursor-pointer truncate text-left font-medium hover:underline" onClick={() => setPreview(item)}>{key} · v{item.version}</button>
-          <p className={`${muted} truncate`} title={item.name}>{item.name} · {size(item.size)}</p>
-          <p className={`${muted} truncate`}><Author item={item} runPath={runPath} /> · {formatRelative(item.createdAt)}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button type="button" className="max-w-full cursor-pointer truncate text-left font-medium hover:underline" onClick={() => setPreview(item)}>{key}</button>
+            <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{item.version}</span>
+          </div>
+          <p className={`${muted} flex min-w-0 flex-wrap items-center gap-x-2`} title={item.name}>
+            <span className="truncate">{item.name}</span>
+            <span className="shrink-0 tabular-nums">{size(item.size)}</span>
+          </p>
+          <p className={`${muted} flex flex-wrap items-center gap-x-2`}>
+            <Author item={item} runPath={runPath} />
+            <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{formatRelative(item.createdAt)}</time>
+          </p>
         </div>
         <button className={action} onClick={() => setPreview(item)}>Details</button>
         <a className={action} href={`${base}/${item.id}`} download={item.name}>Download</a>
@@ -178,7 +190,11 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
         <FileIcon aria-hidden="true" className="size-5 shrink-0 text-slate-500 dark:text-neutral-400" />
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className="text-sm font-medium">{removing.name}</p>
-          <p className={muted}>{removing.key} · v{removing.version} · {size(removing.size)}</p>
+          <p className={`${muted} flex flex-wrap items-center gap-1.5`}>
+            <span className="font-mono">{removing.key}</span>
+            <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{removing.version}</span>
+            <span className="tabular-nums">{size(removing.size)}</span>
+          </p>
         </div>
       </div>
       {deleteError && <div className="mt-3"><Alert variant="error">{deleteError}</Alert></div>}
@@ -229,7 +245,8 @@ function ArtifactUploadDialog({ api, number, keys, close, reload }: {
 }
 
 function ArtifactPreview({ item, url, close }: { item: TicketArtifact; url: string; close: () => void }) {
-  return <Modal title={`${item.key} · v${item.version}`} description={`${item.name} · ${size(item.size)} · ${new Date(item.createdAt).toLocaleString()}`}
+  return <Modal title={`${item.key} v${item.version}`}
+    description={<span className="flex flex-wrap items-center gap-x-2"><span>{item.name}</span><span>{size(item.size)}</span><span>{new Date(item.createdAt).toLocaleString()}</span></span>}
     width="max-w-2xl" onClose={close} footer={<a href={url} download={item.name} className={btnPrimary}>Download</a>}>
     <ArtifactContent item={item} url={url} />
   </Modal>;

@@ -6,6 +6,7 @@ import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type Fi
 import { useResource } from "../useResource.js";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 import { ZoomableImage } from "./ImageLightbox.js";
+import DatePicker from "./DatePicker.js";
 import Checkbox from "./Checkbox.js";
 import { Select, type SelectOption } from "./Select.js";
 import { XIcon } from "./icons.js";
@@ -152,6 +153,11 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     </div>;
   } else if (optionsAreSingle && choices) {
     control = <Select value={value} options={singleOptions} onChange={update} label={title} placeholder="Not set" />;
+  } else if (f.type === "date" || f.type === "datetime") {
+    control = <div className="relative">
+      <DatePicker kind={f.type} value={value} onChange={update} ariaLabel={title} className={clear ? "pr-9" : ""} />
+      {clear && <span className="absolute inset-y-0 right-1.5 flex items-center">{clear}</span>}
+    </div>;
   } else if (f.type === "image") {
     control = <div className="space-y-2">
       {isProjectImage(value) && <ZoomableImage src={value} alt={title}
@@ -185,9 +191,10 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   } else {
     const hints: Record<string, string> = { repository: "Repository UUID", ticket: "#42 or UUID", user: "User UUID", branch: "feature/login",
       url: "https://", markdown: "Write Markdown…", json: '{"key": "value"}' };
-    const type = f.type === "datetime" ? "datetime-local" : ["url", "date", "number"].includes(f.type) ? f.type : "text";
+    const type = f.type === "url" || f.type === "number" ? f.type : "text";
     control = <div className="relative">
-      <input aria-label={title} className={`${inputCls} ${clear ? "pr-9" : ""}`} type={type} step="any" placeholder={hints[f.type]} value={value}
+      <input aria-label={title} className={`${inputCls} ${clear ? "pr-9" : ""}`} type={type}
+        {...(f.type === "number" && { step: "any" })} placeholder={hints[f.type]} value={value}
         onChange={e => update(e.target.value)} />
       {clear && <span className="absolute inset-y-0 right-1.5 flex items-center">{clear}</span>}
     </div>;
