@@ -3,6 +3,7 @@ import Checkbox from "./Checkbox.js";
 import type { TriggerField } from "@flowistry/core";
 import { inputCls, PORT_TYPE_STYLE, textareaCls } from "./ui.js";
 import { isProjectImage } from "../projectImage.js";
+import { ZoomableImage } from "./ImageLightbox.js";
 
 export function seedRunValues(fields: readonly TriggerField[], initialValues?: Record<string, string>): Record<string, string> {
   if (fields.length > 0) {
@@ -38,8 +39,8 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
             <input type="file" accept="image/*" disabled={disabled || uploading}
               className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs dark:text-neutral-300 dark:file:bg-neutral-800"
               onChange={e => onPick(e.target.files?.[0])} />
-            {isProjectImage(value) && <img src={value} alt={fileName ?? field.name}
-              className="size-10 shrink-0 rounded border border-slate-200 object-cover dark:border-neutral-700" />}
+            {isProjectImage(value) && <ZoomableImage src={value} alt={fileName ?? field.name}
+              className="shrink-0 rounded-md" imgClassName="size-10 object-cover" />}
           </span>
           : <input className={`${inputCls} mt-1`} disabled={disabled || uploading}
               type={field.type === "number" ? "number" : "date"}

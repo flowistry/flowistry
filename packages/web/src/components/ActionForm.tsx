@@ -3,6 +3,7 @@ import type { FlowistryClient, TriggerField } from "@flowistry/core";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
+import { ZoomableImage } from "./ImageLightbox.js";
 import MarkdownEditor from "./MarkdownEditor.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
 
@@ -84,8 +85,8 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
               <input id={`action-field-${field.name}`} aria-label={label} type="file" accept="image/*" disabled={busy}
                 className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1.5 file:text-xs file:font-medium dark:text-neutral-300 dark:file:bg-neutral-800 dark:file:text-neutral-200"
                 onChange={e => void pick(field, e.target.files?.[0])} />
-              {isProjectImage(value) && <img src={value} alt={label}
-                className="size-12 shrink-0 rounded-md border border-slate-200 object-cover dark:border-neutral-700" />}
+              {isProjectImage(value) && <ZoomableImage src={value} alt={label}
+                className="shrink-0 rounded-md" imgClassName="size-12 object-cover" />}
             </div>
             {value !== "" && !uploading && <button type="button" className="cursor-pointer text-xs text-slate-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400"
               onClick={() => update(field.name, "")}>Remove image</button>}

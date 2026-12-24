@@ -8,6 +8,7 @@ import { isProjectImage } from "../projectImage.js";
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
 import CommentBody from "./CommentBody.js";
+import { ZoomableImage } from "./ImageLightbox.js";
 import JsonTree from "./JsonTree.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
@@ -85,7 +86,9 @@ function ReviewContent({ item, version, artifacts, artifactBase }: Pick<Props, "
   if (item.format === "json") return <JsonTree value={value} />;
   const text = String(value);
   if (item.format === "markdown" || item.format === "choice") return <CommentBody text={text} />;
-  if (item.format === "image" && isProjectImage(text)) return <img src={text} alt={item.name} className="mx-auto max-h-[55dvh] max-w-full" />;
+  if (item.format === "image" && isProjectImage(text)) return <ZoomableImage src={text} alt={item.name}
+    className="mx-auto border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
+    imgClassName="max-h-[55dvh] max-w-full rounded-lg object-contain" />;
   if (item.format === "artifact") {
     const artifact = artifacts.find(a => a.id === text.toLowerCase());
     const url = `${artifactBase}/${encodeURIComponent(text)}`;

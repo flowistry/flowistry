@@ -2,6 +2,7 @@ import { useContext } from "react";
 import type { FieldDefinition, TicketArtifact } from "@flowistry/core";
 import { isProjectImage } from "../projectImage.js";
 import { displayValue, FieldReferences } from "./FieldInputs.js";
+import { ZoomableImage } from "./ImageLightbox.js";
 import CommentBody from "./CommentBody.js";
 
 const badge = "inline-flex max-w-full items-center rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200";
@@ -27,7 +28,9 @@ export function FieldValue({ field, value, artifacts = [], compact = false }: {
     if (!isProjectImage(src)) return <span>{src}</span>;
     return compact
       ? <img src={src} alt={field.label} className="inline-block size-5 rounded object-cover align-middle" />
-      : <img src={src} alt={field.label} className="max-h-64 max-w-full rounded-lg border border-slate-200 object-cover dark:border-neutral-700" />;
+      : <ZoomableImage src={src} alt={field.label}
+          className="my-0.5 border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
+          imgClassName="max-h-[30rem] w-auto max-w-full rounded-lg object-contain" />;
   }
   if (field.type === "multi") {
     const values = Array.isArray(value) ? value.map(item => typeof item === "string" ? item : displayValue(item)) : [String(value)];

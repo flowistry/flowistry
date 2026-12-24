@@ -1,9 +1,10 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import type { ImageSource } from "./useDescriptionImages.js";
 import { isProjectImage } from "../projectImage.js";
+import ImageLightbox from "./ImageLightbox.js";
 import MarkdownCodeBlock from "./MarkdownCodeBlock.js";
 import "./comments.css";
 
@@ -46,6 +47,9 @@ function renderMarkdown(text: string, resolve: ImageSource) {
     if (!src) { fallback(); continue; }
     image.addEventListener("error", fallback, { once: true });
     if (src !== image.getAttribute("src")) image.setAttribute("src", src);
+    image.setAttribute("role", "button");
+    image.tabIndex = 0;
+    image.setAttribute("aria-label", image.alt ? `Open image: ${image.alt}` : "Open image");
   }
   // Mount interactive blocks in place, preserving Markdown nesting (lists, quotes, etc.).
   const blocks = [];
@@ -86,6 +90,28 @@ export function markdownSummary(text: string): string {
 export default memo(function CommentBody({ text, resolve = projectImage }: { text: string; resolve?: ImageSource | undefined }) {
   const body = useRef<HTMLDivElement>(null);
   const { nodes, blocks } = useMemo(() => renderMarkdown(text, resolve), [text, resolve]);
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
   useLayoutEffect(() => { body.current!.replaceChildren(...nodes); }, [nodes]);
-  return <><div ref={body} className="comment-body overflow-x-auto" />{blocks}</>;
+  function openImage(image: HTMLImageElement) {
+    const src = image.currentSrc || image.getAttribute("src") || "";
+    if (src === "") return;
+    setViewer({ src, alt: image.alt });
+  }
+  function onClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (!(event.target instanceof HTMLImageElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openImage(event.target);
+  }
+  function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (!(event.target instanceof HTMLImageElement)) return;
+    event.preventDefault();
+    openImage(event.target);
+  }
+  return <>
+    <div ref={body} className="comment-body viewable-images overflow-x-auto" onClick={onClick} onKeyDown={onKeyDown} />
+    {blocks}
+    {viewer !== null && <ImageLightbox images={[viewer]} onClose={() => setViewer(null)} />}
+  </>;
 });

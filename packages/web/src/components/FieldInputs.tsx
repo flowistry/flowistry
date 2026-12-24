@@ -5,6 +5,7 @@ import { DEFAULT_FIELD_GROUP, grants, validFieldValue, type AuthContext, type Fi
   type FieldValues, type FlowistryClient, type TicketArtifact } from "@flowistry/core";
 import { useResource } from "../useResource.js";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
+import { ZoomableImage } from "./ImageLightbox.js";
 import Checkbox from "./Checkbox.js";
 import { Select, type SelectOption } from "./Select.js";
 import { XIcon } from "./icons.js";
@@ -152,13 +153,14 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   } else if (optionsAreSingle && choices) {
     control = <Select value={value} options={singleOptions} onChange={update} label={title} placeholder="Not set" />;
   } else if (f.type === "image") {
-    control = <div className="space-y-1.5">
+    control = <div className="space-y-2">
+      {isProjectImage(value) && <ZoomableImage src={value} alt={title}
+        className="border border-slate-200/80 bg-slate-50/60 p-1 dark:border-neutral-800 dark:bg-neutral-950/40"
+        imgClassName="max-h-[30rem] w-auto max-w-full rounded-lg object-contain" />}
       <div className="flex flex-wrap items-center gap-2">
-        <input aria-label={title} type="file" accept="image/*" disabled={imageBusy}
+        <input aria-label={`Upload image for ${title}`} type="file" accept="image/*" disabled={imageBusy}
           className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1.5 file:text-xs file:font-medium disabled:cursor-default dark:text-neutral-300 dark:file:bg-neutral-800 dark:file:text-neutral-200"
           onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; void pickImage(file); }} />
-        {isProjectImage(value) && <img src={value} alt={title}
-          className="size-12 shrink-0 rounded-md border border-slate-200 object-cover dark:border-neutral-700" />}
         {clear}
       </div>
       {imageBusy && <p role="status" className="text-xs text-slate-500 dark:text-neutral-400">Uploading…</p>}

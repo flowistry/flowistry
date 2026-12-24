@@ -9,7 +9,10 @@
   & h1 { @apply text-lg; }
   & h2 { @apply text-base; }
   & a { @apply text-indigo-600 underline decoration-indigo-300 underline-offset-2 dark:text-indigo-300 dark:decoration-indigo-500/60; }
-  & img:not(.ProseMirror-separator) { @apply my-1 inline-block h-auto max-h-96 w-auto max-w-full rounded-lg border border-slate-200 object-contain align-middle dark:border-neutral-700; }
+  & img:not(.ProseMirror-separator) { @apply my-1 inline-block h-auto max-h-96 w-auto max-w-full rounded-lg border border-slate-200 object-contain align-middle transition-[outline-color] dark:border-neutral-700; }
+  &.viewable-images img:not(.ProseMirror-separator) { @apply cursor-zoom-in; }
+  &.viewable-images img:not(.ProseMirror-separator):hover { @apply outline-2 outline-offset-2 outline-indigo-400; }
+  &.viewable-images img:not(.ProseMirror-separator):focus-visible { @apply outline-2 outline-offset-2 outline-indigo-500; }
   & img.ProseMirror-selectednode { @apply outline-2 outline-indigo-500; }
   & :is(ol,ul) { @apply pl-6; }
   & ul { @apply list-disc; }

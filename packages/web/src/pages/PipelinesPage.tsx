@@ -39,6 +39,7 @@ import RowActions from "../components/RowActions.js";
 import Modal from "../components/Modal.js";
 import { Select } from "../components/Select.js";
 import PipelineCanvas from "../components/PipelineCanvas.js";
+import { ZoomableImage } from "../components/ImageLightbox.js";
 import RunNodeInspector from "../components/RunNodeInspector.js";
 import ReviewItemsEditor, { newReviewItem, reviewProblem } from "../components/ReviewItemsEditor.js";
 import { PackedJson } from "../components/JsonTree.js";
@@ -1865,8 +1866,8 @@ function RunOverview({ run, fieldTypes, org, project, took }: {
             {entries.map(([port, value]) => <div key={port} className="flex items-start gap-2.5">
               <ValueChip port={port} kind="run" />
               {fieldTypes.get(port) === "image" && value !== ""
-                ? <span className="flex min-w-0 flex-col gap-1">
-                  <img src={value} alt={port} className="h-20 w-20 rounded border border-slate-200 object-cover dark:border-neutral-700" />
+                ? <span className="flex min-w-0 flex-col items-start gap-1">
+                  <ZoomableImage src={value} alt={port} className="rounded-md" imgClassName="size-20 object-cover" />
                   <a href={value} target="_blank" rel="noreferrer"
                     className="break-all text-[11px] text-indigo-600 hover:underline dark:text-indigo-400">Open image</a>
                 </span>
