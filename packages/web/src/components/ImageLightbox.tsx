@@ -38,7 +38,8 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   const offsetRef = useRef({ x: 0, y: 0 });
   const indexRef = useRef(index);
   const countRef = useRef(list.length);
-  const dragRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; originX: number; originY: number } | null>(null);
+  const suppressClick = useRef(false);
   indexRef.current = index;
   countRef.current = list.length;
   const current = list[index]!;
@@ -172,9 +173,10 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || scaleRef.current <= 1 || !(event.target instanceof HTMLImageElement)) return;
     event.preventDefault();
+    suppressClick.current = true;
     dragRef.current = {
       pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-      originX: offsetRef.current.x, originY: offsetRef.current.y, moved: false,
+      originX: offsetRef.current.x, originY: offsetRef.current.y,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -185,7 +187,6 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
     if (drag === null || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
-    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
     setView(scaleRef.current, clampOffset(scaleRef.current, drag.originX + dx, drag.originY + dy));
   }
 
@@ -195,14 +196,17 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
     dragRef.current = null;
     setDragging(false);
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture already released */ }
+    window.setTimeout(() => { suppressClick.current = false; }, 0);
   }
 
   function onStageClick(event: ReactMouseEvent<HTMLDivElement>) {
-    if (event.target === event.currentTarget) close.current();
+    if (event.target !== event.currentTarget) return;
+    if (suppressClick.current) { suppressClick.current = false; return; }
+    close.current();
   }
 
   function onDoubleClick(event: ReactMouseEvent<HTMLDivElement>) {
-    if (!(event.target instanceof HTMLImageElement)) return;
+    if (event.target instanceof Element && event.target.closest("button") !== null) return;
     if (scaleRef.current > 1) resetView();
     else zoomTo(2, event.clientX, event.clientY);
   }
@@ -293,7 +297,7 @@ export function ZoomableImage({ src, alt = "", title, className = "", imgClassNa
       className={`group relative inline-flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-xl align-middle bg-slate-100 outline-none ring-offset-2 ring-offset-white transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:bg-neutral-900 dark:ring-offset-neutral-900 ${className}`}>
       <img src={src} alt={alt} draggable={false} className={`block max-w-full ${imgClassName}`} />
       <span aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-transparent ring-inset transition-[box-shadow] duration-150 group-hover:ring-indigo-400/80 dark:group-hover:ring-indigo-400/70" />
+        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-transparent ring-inset transition-[box-shadow] duration-200 ease-out group-hover:ring-indigo-400/80 dark:group-hover:ring-indigo-400/70" />
     </button>
     {open && <ImageLightbox images={[{ src, alt, title }]} onClose={() => setOpen(false)} />}
   </>;
