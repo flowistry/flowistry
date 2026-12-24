@@ -10,13 +10,13 @@ interface Action {
 }
 
 /** A native popover keeps row actions above neighboring cards, with Escape and light dismissal. */
-export default function RowActions({ label, actions }: { label: string; actions: Action[] }) {
+export default function RowActions({ label, actions, disabled = false }: { label: string; actions: Action[]; disabled?: boolean }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   return <div className="shrink-0" onClick={event => event.stopPropagation()}>
-    <button ref={trigger} type="button" aria-label={label} title={label} popoverTarget={id}
-      className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white pointer-coarse:size-11">
+    <button ref={trigger} type="button" aria-label={label} title={label} popoverTarget={id} disabled={disabled}
+      className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 disabled:cursor-default disabled:opacity-45 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-white pointer-coarse:size-11">
       <MoreIcon aria-hidden="true" className="size-4.5" />
     </button>
     <div ref={panel} id={id} popover="auto" role="group" aria-label={label}

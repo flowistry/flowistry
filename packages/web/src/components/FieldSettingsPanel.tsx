@@ -1,14 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { DEFAULT_FIELD_GROUP, fieldDefinition, fieldTypes, type FieldDefinition, type FieldGroupDefinition,
   type FieldSettings, type FieldSettingsMigrations, type FieldUsage, type FlowistryClient,
   type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
-import { paths } from "../router.js";
+import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
 import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
-import Link from "./Link.js";
 import Modal from "./Modal.js";
-import { ArchiveIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
+import RowActions from "./RowActions.js";
+import { ArchiveIcon, EditIcon, GripIcon, PlusIcon, RefreshIcon, RenameIcon, SearchIcon, TrashIcon } from "./icons.js";
 import { StatusIcon, StatusStylePicker } from "./StatusIcon.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls, Loading, textareaCls } from "./ui.js";
 import { displayValue, FieldInput, parseDraft } from "./FieldInputs.js";
@@ -21,16 +22,44 @@ type GroupMeta = FieldGroupDefinition;
 const muted = "text-xs text-slate-500 dark:text-neutral-400";
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900";
 const DEFAULT_GROUP = DEFAULT_FIELD_GROUP;
-const iconButton = "inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900";
-const indigoIconButton = `${iconButton} text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-indigo-500 dark:text-indigo-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10`;
-const neutralIconButton = `${iconButton} text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus-visible:outline-indigo-500 dark:text-neutral-300 dark:hover:border-indigo-500/40 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300`;
-const dangerIconButton = `${iconButton} text-red-700 hover:border-red-300 hover:bg-red-50 focus-visible:outline-red-500 dark:text-red-400 dark:hover:border-red-500/40 dark:hover:bg-red-500/10`;
 const fieldGroup = (field: FieldDefinition) => field.group.trim() || DEFAULT_GROUP;
 const sameField = (item: FieldDefinition, field: FieldDefinition) => field.id ? item.id === field.id : item.key === field.key;
 const sameGroup = (item: GroupMeta, group: GroupMeta) => group.id ? item.id === group.id : item.name === group.name;
 const defaultGroupMeta = (name: string): GroupMeta => ({
   name, description: "", icon: "clipboard-check", color: "slate", sidebar: false, collapsed: false,
 });
+const dropLine = "pointer-events-none absolute -left-2 -right-2 z-10 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]";
+const dragHandle = "inline-flex cursor-grab touch-none items-center rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing disabled:cursor-default disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-300";
+const typeBadge = "inline-flex shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800/80 dark:text-neutral-300";
+
+type DragItem = { kind: "group"; name: string } | { kind: "field"; key: string };
+type DropTarget =
+  | { kind: "group-slot"; name: string; position: "before" | "after" }
+  | { kind: "field-slot"; key: string; group: string; position: "before" | "after" }
+  | { kind: "group-end"; group: string };
+
+function dropTargetAt(x: number, y: number, item: DragItem): DropTarget | null {
+  const element = document.elementFromPoint(x, y);
+  if (element === null) return null;
+  if (item.kind === "group") {
+    const groupEl = element.closest<HTMLElement>("[data-drag-group]");
+    const name = groupEl?.dataset.dragGroup;
+    if (!groupEl || !name || name === item.name) return null;
+    const rect = groupEl.getBoundingClientRect();
+    return { kind: "group-slot", name, position: y < rect.top + rect.height / 2 ? "before" : "after" };
+  }
+  const fieldEl = element.closest<HTMLElement>("[data-drag-field]");
+  if (fieldEl) {
+    const key = fieldEl.dataset.dragField;
+    if (!key || key === item.key) return null;
+    const group = fieldEl.dataset.group ?? "";
+    const rect = fieldEl.getBoundingClientRect();
+    return { kind: "field-slot", key, group, position: y < rect.top + rect.height / 2 ? "before" : "after" };
+  }
+  const groupEl = element.closest<HTMLElement>("[data-drag-group]");
+  const group = groupEl?.dataset.dragGroup;
+  return group ? { kind: "group-end", group } : null;
+}
 
 function normalizeGroups(groups: GroupMeta[], fields: FieldDefinition[]) {
   const next: GroupMeta[] = [];
@@ -70,7 +99,7 @@ function moveField(settings: FieldSettings, draggedKey: string, targetGroup: str
   return { ...settings, fields: nextFields, groups: normalizeGroups(settings.groups, nextFields) };
 }
 
-function reorderGroups(settings: FieldSettings, dragged: string, target: string): FieldSettings {
+function reorderGroups(settings: FieldSettings, dragged: string, target: string, position: "before" | "after"): FieldSettings {
   const groups = normalizeGroups(settings.groups, settings.fields);
   const names = groups.map(group => group.name);
   const from = names.indexOf(dragged);
@@ -79,7 +108,8 @@ function reorderGroups(settings: FieldSettings, dragged: string, target: string)
   const next = [...names];
   const [moved] = next.splice(from, 1);
   const targetIndex = next.indexOf(target);
-  next.splice(targetIndex < 0 ? next.length : targetIndex, 0, moved!);
+  if (targetIndex < 0) return settings;
+  next.splice(position === "before" ? targetIndex : targetIndex + 1, 0, moved!);
   const active = settings.fields.filter(field => !field.archived);
   const archived = settings.fields.filter(field => field.archived);
   const nextGroups = next.map(name => groups.find(group => group.name === name)!);
@@ -103,13 +133,66 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
   const [deletingGroup, setDeletingGroup] = useState<GroupMeta | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "archived">("all");
-  const [drag, setDrag] = useState<{ kind: "field"; key: string } | { kind: "group"; name: string } | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  const [drag, setDrag] = useState<DragItem | null>(null);
+  const [drop, setDrop] = useState<DropTarget | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<FieldSettings>();
   const usage = usageResource.data;
   const settings = saved ?? config.data;
+  const dragRef = useRef<DragItem | null>(null);
+  const dropRef = useRef<DropTarget | null>(null);
+  const applyDropRef = useRef<(item: DragItem, target: DropTarget) => void>(() => {});
+
+  useEffect(() => {
+    if (!drag) return;
+    const previousSelect = document.body.style.userSelect;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "grabbing";
+    function update(event: PointerEvent) {
+      if (!dragRef.current) return;
+      const target = dropTargetAt(event.clientX, event.clientY, dragRef.current);
+      dropRef.current = target;
+      setDrop(target);
+      setPointer({ x: event.clientX, y: event.clientY });
+    }
+    function cancel() {
+      dragRef.current = null;
+      dropRef.current = null;
+      setDrag(null);
+      setDrop(null);
+      setPointer(null);
+    }
+    function finish(event: PointerEvent) {
+      const item = dragRef.current;
+      if (!item) { cancel(); return; }
+      const target = dropRef.current ?? dropTargetAt(event.clientX, event.clientY, item);
+      dragRef.current = null;
+      dropRef.current = null;
+      setDrag(null);
+      setDrop(null);
+      setPointer(null);
+      if (target) applyDropRef.current(item, target);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") { event.preventDefault(); cancel(); }
+    }
+    window.addEventListener("pointermove", update);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.userSelect = previousSelect;
+      document.body.style.cursor = previousCursor;
+      window.removeEventListener("pointermove", update);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [drag]);
+
   if (config.error) return <Alert variant="error">{config.error}</Alert>;
   if (!settings) return <Loading label="Loading ticket fields…" />;
 
@@ -123,7 +206,8 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
       });
       setSaved(result);
       setEditing(null); setDeleting(null); setArchiving(null); setGroupDialog(null); setDeletingGroup(null);
-      setDrag(null); setOver(null);
+      dragRef.current = null; dropRef.current = null;
+      setDrag(null); setDrop(null); setPointer(null);
       usageResource.reload();
     } catch (err) { setError(apiErrorMessage(err)); }
     finally { setBusy(false); }
@@ -163,6 +247,30 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
     if (!board) return undefined;
     return `${paths.board(org, productSlug, projectSlug, board.id)}?newTicket=1&group=${encodeURIComponent(group.name)}`;
   }
+  function startDrag(event: ReactPointerEvent, item: DragItem) {
+    if (!canWrite || busy || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragRef.current = item;
+    dropRef.current = null;
+    setError("");
+    setDrag(item);
+    setDrop(null);
+    setPointer({ x: event.clientX, y: event.clientY });
+  }
+  applyDropRef.current = (item, target) => {
+    if (item.kind === "group") {
+      if (target.kind === "group-slot") void save(reorderGroups(settings, item.name, target.name, target.position));
+    } else if (target.kind === "field-slot") {
+      void save(moveField(settings, item.key, target.group, { key: target.key, position: target.position }));
+    } else if (target.kind === "group-end") {
+      void save(moveField(settings, item.key, target.group));
+    }
+  };
+  const dragGroup = drag?.kind === "group" ? groupList.find(group => group.name === drag.name) : undefined;
+  const dragField = drag?.kind === "field" ? fields.find(field => field.key === drag.key) : undefined;
+  const dragGroupFieldCount = drag?.kind === "group"
+    ? activeFields.filter(field => fieldGroup(field) === drag.name).length : 0;
 
   return <div className="max-w-5xl space-y-4 text-sm">
     <section className={card}>
@@ -207,100 +315,77 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
         {groups.map(({ group, fields: groupFields, activeCount }) => {
           const name = group.name;
           const href = newTicketHref(group);
-          return <section key={group.id ?? name}
-          aria-label={`Group ${name}`}
-          onDragOver={e => {
-            if (!canWrite || busy) return;
-            if (drag?.kind === "group" && drag.name !== name) { e.preventDefault(); setOver(`group:${name}`); }
-            else if (drag?.kind === "field") { e.preventDefault(); setOver(`group-body:${name}`); }
-          }}
-          onDragLeave={over === `group:${name}` || over === `group-body:${name}` ? e => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
-          } : undefined}
-          onDrop={e => {
-            e.preventDefault();
-            if (!drag || !canWrite || busy) return;
-            if (drag.kind === "group" && drag.name !== name) void save(reorderGroups(settings, drag.name, name));
-            else if (drag.kind === "field") void save(moveField(settings, drag.key, name));
-            setDrag(null); setOver(null);
-          }}
-          className={`rounded-xl border p-3 transition-colors ${
-            over === `group:${name}` || over === `group-body:${name}`
-              ? "border-indigo-400 bg-indigo-50/60 dark:border-indigo-500/70 dark:bg-indigo-500/10"
-              : "border-slate-200 dark:border-neutral-800"}`}>
-          <div className="flex flex-wrap items-start gap-2">
-            {canWrite && <span draggable={!busy} title="Drag to reorder group" aria-label={`Drag group ${name}`}
-              onDragStart={e => { e.stopPropagation(); setDrag({ kind: "group", name }); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", name); }}
-              onDragEnd={() => { setDrag(null); setOver(null); }}
-              className="inline-flex cursor-grab items-center py-0.5 text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>}
-            <StatusIcon name={group.icon} color={group.color} className="mt-0.5 size-4 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold">{name}</h3>
-                <span className={muted}>{activeCount} field{activeCount === 1 ? "" : "s"}</span>
-                {group.sidebar && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Sidebar</span>}
-                {group.collapsed && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Collapsed</span>}
-              </div>
-              {group.description.trim() !== "" && <p className={`${muted} mt-0.5 whitespace-pre-line break-words`}>{group.description}</p>}
-            </div>
-            {canWrite && <div className="ml-auto flex shrink-0 items-center gap-1">
-              {href !== undefined && <Link to={href} className={indigoIconButton} aria-label={`New ticket in ${name}`} title="New ticket in this group">
-                <PlusIcon className="size-4" aria-hidden="true" />
-              </Link>}
-              <button type="button" className={neutralIconButton} aria-label={`Edit group ${name}`} title="Edit group" disabled={busy}
-                onClick={() => { setGroupDialog(group); setError(""); }}>
-                <RenameIcon className="size-4" aria-hidden="true" />
-              </button>
-              <button type="button" className={dangerIconButton} aria-label={`Delete group ${name}`} title="Delete group" disabled={busy}
-                onClick={() => { setDeletingGroup(group); setError(""); }}>
-                <TrashIcon className="size-4" aria-hidden="true" />
-              </button>
-            </div>}
-          </div>
-          {groupFields.length === 0
-            ? <p className={`${muted} mt-3`}>No fields in this group yet.</p>
-            : <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
-            {groupFields.map(field => <li key={field.id ?? field.key}
-              onDragOver={e => {
-                if (drag?.kind !== "field" || !canWrite || busy) return;
-                e.preventDefault(); e.stopPropagation(); setOver(`field:${field.key}`);
-              }}
-              onDragLeave={over === `field:${field.key}` ? e => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
-              } : undefined}
-              onDrop={e => {
-                if (drag?.kind !== "field" || !canWrite || busy) return;
-                e.preventDefault(); e.stopPropagation();
-                if (drag.key !== field.key) void save(moveField(settings, drag.key, name, { key: field.key, position: "before" }));
-                setDrag(null); setOver(null);
-              }}
-              className={`flex items-center gap-3 rounded-md py-3 transition-colors ${over === `field:${field.key}` ? "bg-indigo-50/70 ring-1 ring-indigo-300 dark:bg-indigo-500/10 dark:ring-indigo-500/40" : ""}`}>
-              {canWrite && <span draggable={!busy} title="Drag to reorder field" aria-label={`Drag field ${field.label}`}
-                onDragStart={e => { e.stopPropagation(); setDrag({ kind: "field", key: field.key }); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", field.key); }}
-                onDragEnd={() => { setDrag(null); setOver(null); }}
-                className="inline-flex cursor-grab items-center px-1 text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>}
+          const draggingGroup = drag?.kind === "group" && drag.name === name;
+          const groupSlot = drop?.kind === "group-slot" && drop.name === name ? drop : null;
+          const groupEnd = drop?.kind === "group-end" && drop.group === name;
+          return <section key={group.id ?? name} data-drag-group={name} aria-label={`Group ${name}`}
+            className={`relative rounded-xl border p-3 transition-[border-color,background-color,box-shadow] ${
+              groupSlot ? "border-indigo-300 bg-indigo-50/40 dark:border-indigo-500/50 dark:bg-indigo-500/5"
+                : groupEnd ? "border-indigo-400 bg-indigo-50/60 dark:border-indigo-500/70 dark:bg-indigo-500/10"
+                  : "border-slate-200 dark:border-neutral-800"} ${draggingGroup ? "opacity-45" : ""}`}>
+            {groupSlot && <span aria-hidden="true" className={`${dropLine} ${groupSlot.position === "before" ? "-top-[2px]" : "-bottom-[2px]"}`} />}
+            <div className="flex flex-wrap items-start gap-2">
+              {canWrite && <button type="button" title="Drag to reorder group" aria-label={`Drag group ${name}`} disabled={busy}
+                onPointerDown={e => startDrag(e, { kind: "group", name })} className={`${dragHandle} py-0.5`}>
+                <GripIcon className="size-4" aria-hidden="true" />
+              </button>}
+              <StatusIcon name={group.icon} color={group.color} className="mt-0.5 size-4 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{field.label} {field.required && "*"} {field.dynamic && <span className="font-normal text-slate-400 dark:text-neutral-500">· Dynamic</span>}</p>
-                <p className={`${muted} truncate`} title={field.description || undefined}><code>{field.key}</code> · {field.type}
-                  {field.card && " · Card"} {!field.human && " · Read-only for people"} {!field.pipeline && " · Read-only for pipelines"}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold">{name}</h3>
+                  <span className={muted}>{activeCount} field{activeCount === 1 ? "" : "s"}</span>
+                  {group.sidebar && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Sidebar</span>}
+                  {group.collapsed && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">Collapsed</span>}
+                </div>
+                {group.description.trim() !== "" && <p className={`${muted} mt-0.5 whitespace-pre-line break-words`}>{group.description}</p>}
               </div>
-              {usageFor(field) > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"
-                title={`${usageFor(field)} ticket${usageFor(field) === 1 ? "" : "s"} use this field`}>
-                {usageFor(field)} ticket{usageFor(field) === 1 ? "" : "s"}</span>}
-              {canWrite && <div className="flex shrink-0 items-center gap-1">
-                <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
-                <button type="button" className={neutralIconButton} aria-label={`Archive ${field.label}`} title="Archive field" disabled={busy}
-                  onClick={() => { setError(""); setArchiving(field); }}>
-                  <ArchiveIcon className="size-4" aria-hidden="true" />
-                </button>
-                <button type="button" className={dangerIconButton} aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
-                  onClick={() => { setError(""); setDeleting(field); }}>
-                  <TrashIcon className="size-4" aria-hidden="true" />
-                </button>
+              {canWrite && <div className="ml-auto">
+                <RowActions label={`Group actions for ${name}`} disabled={busy} actions={[
+                  ...(href !== undefined ? [{ label: "New ticket", icon: PlusIcon, run: () => navigate(href) }] : []),
+                  { label: "Edit group", icon: RenameIcon, run: () => { setGroupDialog(group); setError(""); } },
+                  { label: "Delete group", icon: TrashIcon, danger: true, run: () => { setDeletingGroup(group); setError(""); } },
+                ]} />
               </div>}
-            </li>)}
-          </ul>}
-        </section>;
+            </div>
+            {groupFields.length === 0
+              ? <p className={`${muted} mt-3`}>No fields in this group yet.</p>
+              : <ul className="mt-2 divide-y divide-slate-100 dark:divide-neutral-800">
+              {groupFields.map(field => {
+                const draggingField = drag?.kind === "field" && drag.key === field.key;
+                const fieldSlot = drop?.kind === "field-slot" && drop.key === field.key ? drop : null;
+                return <li key={field.id ?? field.key} data-drag-field={field.key} data-group={name}
+                  className={`relative flex items-center gap-3 rounded-md py-3 transition-colors ${
+                    draggingField ? "opacity-40" : ""} ${fieldSlot ? "bg-indigo-50/50 dark:bg-indigo-500/10" : ""}`}>
+                  {fieldSlot && <span aria-hidden="true" className={`${dropLine} ${fieldSlot.position === "before" ? "-top-px" : "-bottom-px"}`} />}
+                  {canWrite && <button type="button" title="Drag to reorder field" aria-label={`Drag field ${field.label}`} disabled={busy}
+                    onPointerDown={e => startDrag(e, { kind: "field", key: field.key })} className={dragHandle}>
+                    <GripIcon className="size-4" aria-hidden="true" />
+                  </button>}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{field.label} {field.required && "*"} {field.dynamic && <span className="font-normal text-slate-400 dark:text-neutral-500">· Dynamic</span>}</p>
+                    <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
+                      <code className="truncate">{field.key}</code>
+                      <span className={typeBadge}>{field.type}</span>
+                      {(field.card || !field.human || !field.pipeline) && <span className="truncate">· {[
+                        field.card ? "Card" : null,
+                        !field.human ? "Read-only for people" : null,
+                        !field.pipeline ? "Read-only for pipelines" : null,
+                      ].filter(Boolean).join(" · ")}</span>}
+                    </p>
+                  </div>
+                  {usageFor(field) > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"
+                    title={`${usageFor(field)} ticket${usageFor(field) === 1 ? "" : "s"} use this field`}>
+                    {usageFor(field)} ticket{usageFor(field) === 1 ? "" : "s"}</span>}
+                  {canWrite && <RowActions label={`Field actions for ${field.label}`} disabled={busy} actions={[
+                    { label: "Edit", icon: EditIcon, run: () => edit(field) },
+                    { label: "Archive", icon: ArchiveIcon, run: () => { setError(""); setArchiving(field); } },
+                    { label: "Delete", icon: TrashIcon, danger: true, run: () => { setError(""); setDeleting(field); } },
+                  ]} />}
+                </li>;
+              })}
+            </ul>}
+            {groupEnd && <div aria-hidden="true" className="mx-1 mt-1 h-0.5 rounded-full bg-indigo-500 shadow-[0_0_0_2px_rgba(99,102,241,0.18)]" />}
+          </section>;
         })}
       </div>}
 
@@ -315,18 +400,17 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
           {archivedFields.map(field => <li key={field.id ?? field.key} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-slate-600 dark:text-neutral-300">{field.label}</p>
-              <p className={`${muted} truncate`}><code>{field.key}</code> · {field.type} · {fieldGroup(field)}</p>
+              <p className={`${muted} flex min-w-0 items-center gap-1.5`}>
+                <code className="truncate">{field.key}</code>
+                <span className={typeBadge}>{field.type}</span>
+                <span className="truncate">· {fieldGroup(field)}</span>
+              </p>
             </div>
-            {canWrite && <div className="flex shrink-0 items-center gap-1">
-              <button type="button" className={neutralIconButton} aria-label={`Unarchive ${field.label}`} title="Unarchive field" disabled={busy} onClick={() => restoreField(field)}>
-                <RefreshIcon className="size-4" aria-hidden="true" />
-              </button>
-              <button type="button" className={btnSecondary} disabled={busy} onClick={() => edit(field)}>Edit</button>
-              <button type="button" className={dangerIconButton} aria-label={`Delete ${field.label}`} title="Delete field" disabled={busy}
-                onClick={() => { setError(""); setDeleting(field); }}>
-                <TrashIcon className="size-4" aria-hidden="true" />
-              </button>
-            </div>}
+            {canWrite && <RowActions label={`Field actions for ${field.label}`} disabled={busy} actions={[
+              { label: "Unarchive", icon: RefreshIcon, run: () => restoreField(field) },
+              { label: "Edit", icon: EditIcon, run: () => edit(field) },
+              { label: "Delete", icon: TrashIcon, danger: true, run: () => { setError(""); setDeleting(field); } },
+            ]} />}
           </li>)}
         </ul>
       </section>}
@@ -346,6 +430,21 @@ export default function FieldSettingsPanel({ client, org, project, canWrite, pro
       </form>
       <p className={muted}>0 keeps all versions. Publishing removes older versions beyond this limit unless a ticket field references them.</p>
     </section>
+
+    {drag && pointer && createPortal(
+      <div className="pointer-events-none fixed z-[90] max-w-64 -translate-x-1/2 -translate-y-1/2 rotate-1 rounded-lg border border-indigo-300 bg-white/95 px-3 py-2 text-sm shadow-xl shadow-indigo-950/10 ring-2 ring-indigo-500/15 backdrop-blur-sm dark:border-indigo-500/60 dark:bg-neutral-900/95 dark:shadow-black/50"
+        style={{ left: pointer.x, top: pointer.y }}>
+        {drag.kind === "group" ? <div className="flex items-center gap-2">
+          {dragGroup && <StatusIcon name={dragGroup.icon} color={dragGroup.color} className="size-4 shrink-0" />}
+          <span className="truncate font-semibold">{drag.name}</span>
+          <span className={`${muted} shrink-0 font-normal`}>{dragGroupFieldCount} field{dragGroupFieldCount === 1 ? "" : "s"}</span>
+        </div> : <div className="min-w-0">
+          <p className="truncate font-medium">{dragField?.label ?? drag.key}</p>
+          <p className={`${muted} truncate font-mono`}>{drag.key}</p>
+        </div>}
+      </div>,
+      document.body,
+    )}
 
     {editing && <DefinitionDialog field={editing} settings={settings} usage={usage} boards={boards.data ?? []} api={api} busy={busy} error={error}
       close={() => { setEditing(null); setError(""); }} save={save} />}
@@ -474,7 +573,7 @@ function GroupDialog({ group, settings, busy, error, close, save }: {
         value={description} onChange={e => setDescription(e.target.value)} /></label>
       <div>
         <span className="block">Icon & color</span>
-        <div className="mt-1.5 inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
+        <div className="mt-1.5">
           <StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
             onChange={({ icon: nextIcon, color: nextColor }) => {
               if (nextIcon !== undefined) setIcon(nextIcon);
@@ -515,7 +614,64 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
   const [initial, setInitial] = useState(displayValue(f.defaultValue, f.type === "json"));
   const [problem, setProblem] = useState("");
   const [clearRemoved, setClearRemoved] = useState(false);
-  const [optionDrag, setOptionDrag] = useState<string | null>(null);
+  const [optionDrag, setOptionDrag] = useState<{ rowId: string; x: number; y: number } | null>(null);
+  const [optionDrop, setOptionDrop] = useState<{ rowId: string; position: "before" | "after" } | null>(null);
+  const optionDragRef = useRef<{ rowId: string } | null>(null);
+  const optionDropRef = useRef<{ rowId: string; position: "before" | "after" } | null>(null);
+  const applyOptionDropRef = useRef<(dragged: string, target: { rowId: string; position: "before" | "after" }) => void>(() => {});
+  const optionDragging = optionDrag !== null;
+
+  useEffect(() => {
+    if (!optionDragging) return;
+    const previousSelect = document.body.style.userSelect;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "grabbing";
+    function targetAt(x: number, y: number, draggedId: string) {
+      const rowEl = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drag-option]");
+      const rowId = rowEl?.dataset.dragOption;
+      if (!rowEl || !rowId || rowId === draggedId) return null;
+      const rect = rowEl.getBoundingClientRect();
+      return { rowId, position: (y < rect.top + rect.height / 2 ? "before" : "after") as "before" | "after" };
+    }
+    function update(event: PointerEvent) {
+      const dragged = optionDragRef.current;
+      if (!dragged) return;
+      const target = targetAt(event.clientX, event.clientY, dragged.rowId);
+      optionDropRef.current = target;
+      setOptionDrop(target);
+      setOptionDrag(prev => prev ? { ...prev, x: event.clientX, y: event.clientY } : prev);
+    }
+    function cancel() {
+      optionDragRef.current = null;
+      optionDropRef.current = null;
+      setOptionDrag(null);
+      setOptionDrop(null);
+    }
+    function finish(event: PointerEvent) {
+      const dragged = optionDragRef.current;
+      if (!dragged) { cancel(); return; }
+      const target = optionDropRef.current ?? targetAt(event.clientX, event.clientY, dragged.rowId);
+      cancel();
+      if (target) applyOptionDropRef.current(dragged.rowId, target);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") { event.preventDefault(); cancel(); }
+    }
+    window.addEventListener("pointermove", update);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.userSelect = previousSelect;
+      document.body.style.cursor = previousCursor;
+      window.removeEventListener("pointermove", update);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [optionDragging]);
+
   const types = useResource(() => f.boardId ? api.types(f.boardId) : Promise.resolve([]), [api, f.boardId]);
   const isChoice = f.type === "enum" || f.type === "multi";
   const typeEditable = !existing || field.dynamic === true;
@@ -530,6 +686,28 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
   function addOption() {
     setOptionRows(rows => [...rows, { rowId: `option-${Date.now()}-${Math.random().toString(36).slice(2)}`, value: "" }]);
   }
+  function startOptionDrag(event: ReactPointerEvent, rowId: string) {
+    if (busy || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    optionDragRef.current = { rowId };
+    optionDropRef.current = null;
+    setOptionDrop(null);
+    setOptionDrag({ rowId, x: event.clientX, y: event.clientY });
+  }
+  applyOptionDropRef.current = (draggedId, target) => {
+    setOptionRows(rows => {
+      const from = rows.findIndex(row => row.rowId === draggedId);
+      if (from < 0) return rows;
+      const next = [...rows];
+      const [moved] = next.splice(from, 1);
+      const to = next.findIndex(row => row.rowId === target.rowId);
+      if (to < 0) return rows;
+      next.splice(target.position === "before" ? to : to + 1, 0, moved!);
+      return next;
+    });
+    setClearRemoved(false);
+  };
   function submit() {
     setProblem("");
     try {
@@ -592,26 +770,16 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           {optionRows.map((row, index) => {
             const count = row.original ? (existingOptions[row.original] ?? 0) : 0;
             const renamed = row.original !== undefined && row.original !== row.value.trim();
-            return <div key={row.rowId} className="flex flex-wrap items-center gap-1.5"
-              onDragOver={e => { if (optionDrag && optionDrag !== row.rowId) e.preventDefault(); }}
-              onDrop={e => {
-                e.preventDefault();
-                if (!optionDrag || optionDrag === row.rowId) return;
-                setOptionRows(rows => {
-                  const next = [...rows];
-                  const from = next.findIndex(item => item.rowId === optionDrag);
-                  if (from < 0) return rows;
-                  const [moved] = next.splice(from, 1);
-                  const to = next.findIndex(item => item.rowId === row.rowId);
-                  next.splice(to < 0 ? next.length : to, 0, moved!);
-                  return next;
-                });
-                setOptionDrag(null);
-              }}>
-              <span draggable={!busy} title="Drag to reorder choice" aria-label={`Drag choice ${index + 1}`}
-                onDragStart={e => { e.stopPropagation(); setOptionDrag(row.rowId); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", row.rowId); }}
-                onDragEnd={() => setOptionDrag(null)}
-                className="inline-flex cursor-grab items-center px-1 text-slate-400 active:cursor-grabbing dark:text-neutral-500"><GripIcon className="size-4" /></span>
+            const dragging = optionDrag?.rowId === row.rowId;
+            const slot = optionDrop?.rowId === row.rowId ? optionDrop : null;
+            return <div key={row.rowId} data-drag-option={row.rowId}
+              className={`relative flex flex-wrap items-center gap-1.5 rounded-md transition-colors ${
+                dragging ? "opacity-40" : ""} ${slot ? "bg-indigo-50/50 dark:bg-indigo-500/10" : ""}`}>
+              {slot && <span aria-hidden="true" className={`${dropLine} ${slot.position === "before" ? "-top-px" : "-bottom-px"}`} />}
+              <button type="button" title="Drag to reorder choice" aria-label={`Drag choice ${index + 1}`} disabled={busy}
+                onPointerDown={e => startOptionDrag(e, row.rowId)} className={dragHandle}>
+                <GripIcon className="size-4" aria-hidden="true" />
+              </button>
               <input className={`${inputCls} min-w-40 flex-1 font-mono`} maxLength={100} aria-label={`Choice ${index + 1}`} placeholder="Choice value"
                 value={row.value} onChange={e => {
                   const value = e.target.value;
@@ -660,6 +828,13 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
             onChange={checked => set({ ...f, [key]: checked })} />)}
       </div>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}
+      {optionDrag && createPortal(
+        <div className="pointer-events-none fixed z-[95] max-w-56 -translate-x-1/2 -translate-y-1/2 rotate-1 rounded-md border border-indigo-300 bg-white/95 px-2.5 py-1.5 font-mono text-xs text-slate-700 shadow-xl shadow-indigo-950/10 ring-2 ring-indigo-500/15 backdrop-blur-sm dark:border-indigo-500/60 dark:bg-neutral-900/95 dark:text-neutral-200 dark:shadow-black/50"
+          style={{ left: optionDrag.x, top: optionDrag.y }}>
+          <span className="block max-w-48 truncate">{optionRows.find(row => row.rowId === optionDrag.rowId)?.value.trim() || "Choice"}</span>
+        </div>,
+        document.body,
+      )}
     </div>
   </Modal>;
 }
