@@ -3465,6 +3465,8 @@ function NodeEditorModal({ node, actionResources, pipelines, pipelineId, initial
               onChange={next => setInputValue(port, next)}
               placeholder={nodeInputPlaceholder(node, port)} library={library}
               code={port === "reviewCollection"}
+              markdown={port === "description" || (node.kind === "ticket.comment" && port === "body")
+                || (node.kind === "fields.set" && selectedField?.type === "markdown" && port === "fieldValue")}
               multiline={port === "description" || (node.kind === "ticket.comment" && port === "body")
                 || (node.kind === "fields.set" && selectedField?.type === "markdown" && port === "fieldValue")
                 || (node.kind === "approval.request" && ["reviewCollection", "revisedValue", "suggestion"].includes(port))

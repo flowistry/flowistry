@@ -60,6 +60,8 @@ interface Props {
   value: DynamicText | undefined;
   onChange: (next: DynamicText | undefined) => void;
   multiline?: boolean;
+  /** Render a rich Markdown editor for Markdown-formatted content (defaults to a plain text editor). */
+  markdown?: boolean;
   /** Commands and structured data keep a plain code editor. */
   code?: boolean;
   rows?: number;
@@ -87,7 +89,7 @@ interface Props {
  * reach outside the run, which is why there is no fetch or database call to configure here.
  */
 export function DynamicField({
-  label, value, onChange, multiline = false, code = false, rows = 4, placeholder, library, onInsert, onFocusField,
+  label, value, onChange, multiline = false, markdown = false, code = false, rows = 4, placeholder, library, onInsert, onFocusField,
   expressionByDefault = false, hideLabel = false, hideModeSwitch = false,
 }: Props) {
   const text = fieldText(value);
@@ -164,7 +166,7 @@ export function DynamicField({
         style={controlStyle} maxLength={8000} value={text} placeholder={placeholder}
         onScroll={e => syncScroll(e.currentTarget)}
         onChange={e => handleChange(e.target.value)} />;
-  const field = multiline && !code && !expression
+  const field = multiline && !code && markdown && !expression
     ? <div onFocus={onFocusField}><MarkdownEditor label={label} body={text} placeholder={placeholder}
         limit={8000} onChange={handleChange} /></div>
     : expression
