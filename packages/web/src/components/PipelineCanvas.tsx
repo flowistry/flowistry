@@ -4,7 +4,7 @@ import {
   isBoardLookup, isTemplate, isUnaryBranch, nodeCatalog, nodeDefinitions, selectedTools, TICKET_EVENT_LABELS,
   triggerFields,
   type Board, type BoardLookupKind, type BranchCondition, type Graph, type GraphNode, type FlowistryClient,
-  type NodeAccent, type NodeKind, type PipelineToolDefinition,
+  type LlmProviderCatalog, type NodeAccent, type NodeKind, type PipelineToolDefinition,
 } from "@flowistry/core";
 import { useResource } from "../useResource.js";
 import ContextMenu, { type ContextMenuItem } from "./ContextMenu.js";
@@ -12,7 +12,7 @@ import NodePicker, { nodeMenu, nodeSearch } from "./NodePicker.js";
 import { Select } from "./Select.js";
 import Tooltip from "./Tooltip.js";
 import { iconFor } from "./iconMap.js";
-import { CenterIcon, ChevronDownIcon, CircleMinusIcon, CopyIcon, ErrorIcon, FlagIcon, InterruptedIcon, LogInIcon, PlusIcon, RunningIcon, SuccessIcon, TrashIcon, XIcon } from "./icons.js";
+import { CenterIcon, ChevronDownIcon, CircleMinusIcon, CopyIcon, ErrorIcon, FlagIcon, InterruptedIcon, LogInIcon, PlusIcon, RunningIcon, SparklesIcon, SuccessIcon, TrashIcon, XIcon } from "./icons.js";
 
 type Point = { x: number; y: number };
 
@@ -90,6 +90,18 @@ const usesTemplate = (node: GraphNode) =>
   dynamicFieldsOf(node).some(field => isTemplate(node[field.key]))
   || Object.values(node.inputValues ?? {}).some(isTemplate);
 
+/** Provider and effective model names shown on LLM / Agent cards. */
+function modelBadge(node: GraphNode, catalog: LlmProviderCatalog | undefined) {
+  const providers = catalog?.providers ?? [];
+  const provider = node.providerId !== undefined
+    ? providers.find(entry => entry.id === node.providerId)
+    : providers.find(entry => entry.id === catalog?.defaultProviderId);
+  return {
+    providerName: provider?.name ?? (node.providerId !== undefined ? "Unavailable provider" : catalog !== undefined ? "No provider" : "Provider"),
+    modelName: node.model?.trim() || provider?.models[0] || (catalog !== undefined ? "Provider default" : "Model"),
+  };
+}
+
 interface Props {
   graph: Graph;
   setGraph: Dispatch<SetStateAction<Graph>>;
@@ -105,6 +117,8 @@ interface Props {
   onNodeInspect?: (id: string) => void;
   /** Project pipeline tools available to Agent nodes as tools. */
   pipelineTools?: readonly PipelineToolDefinition[] | undefined;
+  /** Provider names and default models shown on model-node badges. */
+  llmProviders?: LlmProviderCatalog | undefined;
   /** Editor mode: double-clicking a node opens its settings popup. */
   onNodeEdit?: (node: GraphNode) => void;
   /** Editor mode: double-clicking a tool tile on an Agent edits that tool's settings. */
@@ -123,7 +137,7 @@ export interface RunOverlay {
   runningEdges?: Set<string>;
 }
 
-export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, boards = [], pipelineTools = [], overlay, onNodeSelect, onNodeInspect, onNodeEdit, onToolEdit, viewKey }: Props) {
+export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, boards = [], pipelineTools = [], llmProviders, overlay, onNodeSelect, onNodeInspect, onNodeEdit, onToolEdit, viewKey }: Props) {
   const needsTypes = graph.nodes.some(node => node.kind === "board.types" || (node.kind === "ticket.any" && !!node.typeIds?.length));
   const needsColumns = graph.nodes.some(node => node.kind === "board.columns" || (node.kind === "ticket.any" && !!node.statusIds?.length));
   const boardIdsKey = boards.map(board => board.id).join(",");
@@ -697,6 +711,18 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                   )}
                 </div>
                 <div className="px-3 pb-2.5 pt-1.5 text-xs text-slate-500 dark:text-neutral-400">
+                  {(node.kind === "agent" || node.kind === "llm") && (() => {
+                    const badge = modelBadge(node, llmProviders);
+                    return <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/85 px-2 py-1.5 dark:border-neutral-700/70 dark:bg-neutral-800/45">
+                      <SparklesIcon aria-hidden="true" className={`size-3.5 shrink-0 ${style.role.text}`} />
+                      <div className="min-w-0">
+                        <p title={badge.providerName} className="truncate text-[10px] font-medium leading-3 text-slate-400 dark:text-neutral-500">
+                          {badge.providerName}</p>
+                        <p title={badge.modelName} className="mt-0.5 truncate text-xs font-medium leading-4 text-slate-700 dark:text-neutral-200">
+                          {badge.modelName}</p>
+                      </div>
+                    </div>;
+                  })()}
                   {(node.kind === "agent" || node.kind === "tools") && (() => {
                     // An Agent (and legacy Tools nodes) own their tool lists in settings.
                     const selectedPipelineIds = new Set(node.pipelineTools ?? []);

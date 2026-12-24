@@ -188,7 +188,7 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
                 aria-label={`New ticket in ${status.name}`}
                 title={`New ticket in ${status.name}`}
                 onClick={() => { setCreateGroup(""); setCreatingFor(status.id); }}
-                className="grid size-6 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
+                className="grid size-6 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-300/60 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-500 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
                 <PlusIcon aria-hidden="true" className="size-4" />
               </button>}
             </div>
@@ -196,7 +196,7 @@ function BoardView({ client, canDispatch, api, boardsApi, org, project, boardId,
           <div className="flex min-h-16 flex-col gap-2 px-2.5 pb-2.5">
             {items.map(ticket => <div className="relative" key={ticket.id}>
               {canDispatch && ticket.hasActions && <button type="button"
-                className="absolute right-2 top-2 z-10 grid size-7 cursor-pointer place-items-center rounded-md bg-indigo-50 text-indigo-600 hover:bg-indigo-100 aria-expanded:bg-indigo-100 dark:bg-indigo-500/20 dark:text-indigo-300 dark:aria-expanded:bg-indigo-500/30"
+                className="absolute right-2 top-2 z-10 grid size-7 cursor-pointer place-items-center rounded-md bg-indigo-50 text-indigo-600 transition-colors duration-150 hover:bg-indigo-100 hover:text-indigo-700 aria-expanded:bg-indigo-100 aria-expanded:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 active:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30 dark:aria-expanded:bg-indigo-500/30 dark:active:bg-indigo-500/40"
                 aria-label={`Actions for ticket #${ticket.number}`} aria-haspopup="menu"
                 aria-expanded={actionMenu?.number === ticket.number} title="Ticket actions" disabled={saving === ticket.id}
                 onClick={e => {

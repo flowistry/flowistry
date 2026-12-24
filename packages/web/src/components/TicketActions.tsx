@@ -11,6 +11,7 @@ import Alert from "./Alert.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
 import { seedRunValues } from "./PipelineField.js";
+import { RunningIcon } from "./icons.js";
 import { SWATCH_BG, StatusIcon } from "./StatusIcon.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, Loading, RUN_STATUS, runStatusIconCls } from "./ui.js";
 
@@ -50,6 +51,7 @@ function ActionMenu({ anchor, onClose, label, children }: {
   anchor: HTMLElement; onClose: () => void; label: string; children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const [placed, setPlaced] = useState(false);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
@@ -91,6 +93,7 @@ function ActionMenu({ anchor, onClose, label, children }: {
         popup.style.top = `${y}px`;
         if (popup.style.visibility !== "visible") {
           popup.style.visibility = "visible";
+          setPlaced(true);
           popup.focus({ preventScroll: true });
         }
       });
@@ -109,7 +112,7 @@ function ActionMenu({ anchor, onClose, label, children }: {
           : (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
         items[next]?.focus();
       }}
-      className="fixed left-0 top-0 z-50 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white p-2 shadow-xl shadow-black/10 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:shadow-black/40">
+      className={`fixed left-0 top-0 z-50 origin-top-right overflow-y-auto overscroll-contain rounded-xl border border-slate-200/90 bg-white p-1.5 text-sm shadow-[0_18px_44px_-16px_rgba(15,23,42,0.35)] ring-1 ring-black/5 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.7)] dark:ring-white/5 ${placed ? "animate-[popover-in_160ms_ease-out] motion-reduce:animate-none" : ""}`}>
       {children}
     </div>,
     document.body,
@@ -175,7 +178,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
     const RunStatusIcon = status?.icon;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
       <button type="button" role={menu ? "menuitem" : undefined}
-        className="max-w-full cursor-pointer rounded-lg transition enabled:hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
+        className="max-w-full cursor-pointer rounded-lg transition-[filter,box-shadow,transform] duration-150 enabled:hover:-translate-y-px enabled:hover:brightness-95 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
         disabled={busy || !!reason || !!a.disabledReason} aria-busy={a.running}
         title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
         <ActionLabel action={a} />
@@ -185,6 +188,42 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       {a.disabledReason && <span className="max-w-64 text-xs text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
       {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
         className="flex items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
+        <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
+        {status.label} · Run #{last.number} ↗
+      </Link>}
+    </div>;
+  }
+  function menuActionRow(a: AvailableAction) {
+    const last = a.lastRun;
+    const status = last ? RUN_STATUS[last.status] : null;
+    const RunStatusIcon = status?.icon;
+    const primary = a.form?.style === "primary";
+    return <div key={a.id} className="flex flex-col">
+      <button type="button" role="menuitem"
+        className={`group flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:cursor-not-allowed disabled:opacity-50 ${
+          primary
+            ? "text-indigo-700 hover:bg-indigo-50 active:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/15 dark:active:bg-indigo-500/20"
+            : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:hover:text-neutral-50 dark:active:bg-neutral-700/70"
+        }`}
+        disabled={busy || !!reason || !!a.disabledReason} aria-busy={a.running}
+        title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
+        <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md transition-colors ${
+          primary ? `${SWATCH_BG[a.color]} text-white` : "bg-slate-100 group-hover:bg-white dark:bg-neutral-800 dark:group-hover:bg-neutral-700"
+        }`}>
+          <StatusIcon name={a.icon} color={a.color} className={`size-4 ${primary ? "!text-white" : ""}`} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate font-medium">{a.label || "Action"}</span>
+            {a.running && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-amber-500" />}
+          </span>
+          {a.description && <span className="mt-0.5 block line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
+            {markdownSummary(a.description)}</span>}
+          {a.disabledReason && <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
+        </span>
+      </button>
+      {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
+        className="mb-0.5 ml-10 flex w-fit items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
         <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
         {status.label} · Run #{last.number} ↗
       </Link>}
@@ -207,8 +246,8 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
         {expanded ? "Show less" : `+${list.length - visible.length} more`}</button>}
     </div>
   </div>;
-  const menuContent = <div className="space-y-2.5">{messages}
-    {list.map(a => actionRow(a, true))}
+  const menuContent = <div className="space-y-1">{messages}
+    {list.map(menuActionRow)}
   </div>;
 
   let trigger: ReactNode;

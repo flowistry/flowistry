@@ -1477,6 +1477,7 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
   const runResource = useResource(() => api.runDetail(pipeline.id, runId), [api, pipeline.id, runId]);
   const pipelineToolsApi = useMemo(() => client.pipelineTools(org.slug, project.id), [client, org.slug, project.id]);
   const pipelineToolCatalog = useResource(() => pipelineToolsApi.list(), [pipelineToolsApi]);
+  const llmProviders = useResource(() => client.getLlmProviderCatalog(), [client]);
   const runsPath = paths.pipelineRuns(org.slug, project.productSlug, project.slug, pipeline.id);
   const canDispatch = grants(ctx.permissions, "task:dispatch");
   const [runAgain, setRunAgain] = useState(false);
@@ -1585,6 +1586,7 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
         {run !== undefined && runTab === "flow" && <main className="relative flex min-h-0 flex-1 flex-col">
           <PipelineCanvas graph={run.graph} setGraph={() => {}} readOnly onNodeSelect={setSelected} onNodeInspect={inspectNode}
             pipelineTools={pipelineToolCatalog.data ?? []}
+            llmProviders={llmProviders.data}
             viewKey={`${project.id}:${pipeline.id}`}
             {...(overlay !== undefined && { overlay })} />
           {/* Read-only marker with the run's failure below it, opposite the inspector. */}
@@ -2396,7 +2398,7 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
     </header>
     {error && !runOpen && <Alert variant="error">{error}</Alert>}
     <PipelineCanvas readOnly={!canWrite || busy || runOpen} graph={graph} setGraph={setGraph} boardApi={boardApi} boards={boardList}
-      pipelineTools={pipelineToolCatalog} viewKey={`${project.id}:${initial.id}`}
+      pipelineTools={pipelineToolCatalog} llmProviders={llmProviders.data} viewKey={`${project.id}:${initial.id}`}
       onNodeEdit={node => { setEditingNodeTool(null); setEditingNode(node); }}
       onToolEdit={(nodeId, toolKey) => {
         const node = graph.nodes.find(entry => entry.id === nodeId);

@@ -1,10 +1,10 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { nodeCatalog, type GraphNode, type NodeResult, type PipelineRunDetail } from "@flowistry/core";
 import CommentBody from "./CommentBody.js";
-import JsonTree, { parseJsonValue } from "./JsonTree.js";
+import JsonTree, { parseJsonValue, type JsonTreeHandle } from "./JsonTree.js";
 import { NODE_ICONS } from "./NodePicker.js";
 import { TokenSummary } from "./RunTokenUsage.js";
-import { CheckIcon, ChevronDownIcon, CopyIcon, EyeIcon, XIcon } from "./icons.js";
+import { CheckIcon, ChevronDownIcon, CollapseIcon, CopyIcon, ExpandIcon, EyeIcon, XIcon } from "./icons.js";
 import { formatDuration } from "./ui.js";
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
   onClose: () => void;
 }
 
-const toggle = "cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-indigo-700 aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm dark:text-neutral-400 dark:hover:text-indigo-300 dark:aria-pressed:bg-neutral-700 dark:aria-pressed:text-indigo-200";
+const toggle = "cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:text-indigo-700 aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm dark:text-neutral-400 dark:hover:text-indigo-300 dark:aria-pressed:bg-neutral-700 dark:aria-pressed:text-indigo-200";
+const treeControl = "inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-indigo-300";
 
 /** A read-only view of the live run snapshot. Do not re-evaluate templates or read the editor draft. */
 export default function RunNodeInspector({ node, step, run, onClose }: Props) {
@@ -107,8 +108,10 @@ const RecordedValue = memo(function RecordedValue({ port, value, collapsed }: {
   const [open, setOpen] = useState(!collapsed);
   const [raw, setRaw] = useState<boolean>();
   const [copyState, setCopyState] = useState("Copy");
+  const tree = useRef<JsonTreeHandle>(null);
   const json = useMemo(() => open ? parseJsonValue(value, port === "json") : undefined, [open, port, value]);
   const showRaw = raw ?? (json === undefined && (value.length > 100_000 || ["diff", "stat", "stdout", "stderr", "command"].includes(port)));
+  const hasTreeControls = open && value !== "" && json !== undefined && json !== null && typeof json === "object" && !showRaw;
   async function copy() {
     try { await navigator.clipboard.writeText(value); setCopyState("Copied"); }
     catch { setCopyState("Copy failed"); }
@@ -118,23 +121,33 @@ const RecordedValue = memo(function RecordedValue({ port, value, collapsed }: {
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left font-mono text-xs font-semibold [overflow-wrap:anywhere]">
-        <ChevronDownIcon className={`size-4 shrink-0 text-slate-500 ${open ? "" : "-rotate-90"}`} aria-hidden="true" />
+        <ChevronDownIcon className={`size-4 shrink-0 text-slate-500 transition-transform duration-150 ${open ? "" : "-rotate-90"}`} aria-hidden="true" />
         {port}
       </button>
-      {open && value !== "" && <div role="group" aria-label={`Display ${port}`} className="flex rounded-lg bg-slate-100 p-0.5 dark:bg-neutral-800">
-        <button type="button" className={toggle} aria-pressed={!showRaw} onClick={() => setRaw(false)}>{json === undefined ? "Markdown" : "JSON"}</button>
-        <button type="button" className={toggle} aria-pressed={showRaw} onClick={() => setRaw(true)}>Raw</button>
-      </div>}
-      <button type="button" aria-label={`Copy ${port}`} title={`Copy original ${port}`} onClick={() => void copy()}
-        className="flex h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-xs text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800">
-        {copyState === "Copied" ? <CheckIcon className="size-4 text-emerald-500" aria-hidden="true" /> : <CopyIcon className="size-4" aria-hidden="true" />}
-        <span aria-live="polite" className={copyState === "Copy" ? "sr-only" : ""}>{copyState}</span>
-      </button>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        {open && value !== "" && <div role="group" aria-label={`Display ${port}`} className="flex rounded-lg bg-slate-100 p-0.5 dark:bg-neutral-800">
+          <button type="button" className={toggle} aria-pressed={!showRaw} onClick={() => setRaw(false)}>{json === undefined ? "Markdown" : "JSON"}</button>
+          <button type="button" className={toggle} aria-pressed={showRaw} onClick={() => setRaw(true)}>Raw</button>
+        </div>}
+        {hasTreeControls && <div role="group" aria-label={`Tree controls for ${port}`} className="flex items-center gap-0.5">
+          <button type="button" className={treeControl} onClick={() => tree.current?.expandAll()}>
+            <ExpandIcon aria-hidden="true" className="size-3.5" />Expand all
+          </button>
+          <button type="button" className={treeControl} onClick={() => tree.current?.collapseAll()}>
+            <CollapseIcon aria-hidden="true" className="size-3.5" />Collapse all
+          </button>
+        </div>}
+        <button type="button" aria-label={`Copy ${port}`} title={`Copy original ${port}`} onClick={() => void copy()}
+          className="flex h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200">
+          {copyState === "Copied" ? <CheckIcon className="size-4 text-emerald-500" aria-hidden="true" /> : <CopyIcon className="size-4" aria-hidden="true" />}
+          <span aria-live="polite" className={copyState === "Copy" ? "sr-only" : ""}>{copyState}</span>
+        </button>
+      </div>
     </div>
     {open && <div className="border-t border-slate-100 px-4 py-3 dark:border-neutral-800">
       {value === "" ? <span className="text-sm italic text-slate-500 dark:text-neutral-400">Empty string</span>
         : showRaw ? <pre className="font-mono text-[13px] leading-5 whitespace-pre-wrap text-slate-700 [overflow-wrap:anywhere] dark:text-neutral-200">{value}</pre>
-        : json !== undefined ? <JsonTree value={json} />
+        : json !== undefined ? <JsonTree ref={tree} value={json} hideControls />
         : <CommentBody text={value} />}
     </div>}
   </div>;

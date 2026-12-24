@@ -21,7 +21,7 @@ export const btnPrimary =
   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-default disabled:opacity-50";
 
 export const btnSecondary =
-  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 px-3.5 text-sm font-medium text-slate-700 dark:text-neutral-300 transition-colors hover:bg-slate-50 dark:hover:bg-neutral-800 disabled:cursor-default disabled:opacity-50";
+  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:border-neutral-500 dark:hover:bg-neutral-800";
 
 export const btnDanger =
   "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-red-300 dark:border-red-500/40 bg-white dark:bg-neutral-900 px-3.5 text-sm font-medium text-red-700 dark:text-red-400 transition-colors hover:bg-red-50 dark:hover:bg-red-500/10 disabled:cursor-default disabled:opacity-50";

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { ChevronDownIcon, CollapseIcon, ExpandIcon } from "./icons.js";
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -13,12 +13,23 @@ export function parseJsonValue(text: string, explicit: boolean): JsonValue | und
 const pageSize = 100;
 const control = "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-indigo-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-indigo-300";
 
-export default function JsonTree({ value, compact = false }: { value: JsonValue; compact?: boolean }) {
+export interface JsonTreeHandle {
+  expandAll: () => void;
+  collapseAll: () => void;
+}
+
+export default function JsonTree({ value, compact = false, hideControls = false, ref }: {
+  value: JsonValue; compact?: boolean; hideControls?: boolean; ref?: Ref<JsonTreeHandle>;
+}) {
   // Only a bulk action resets the tree, so polling the run preserves individual toggles.
   const [tree, setTree] = useState({ depth: compact ? 0 : 2, revision: 0 });
   const reset = (depth: number) => setTree(prev => ({ depth, revision: prev.revision + 1 }));
+  useImperativeHandle(ref, () => ({
+    expandAll: () => reset(Infinity),
+    collapseAll: () => reset(0),
+  }), []);
   return <div className="min-w-0">
-    {!compact && value !== null && typeof value === "object" && <div className="mb-1 flex flex-wrap justify-end gap-1">
+    {!compact && !hideControls && value !== null && typeof value === "object" && <div className="mb-1 flex flex-wrap justify-end gap-1">
       <button type="button" className={control} onClick={() => reset(Infinity)}>
         <ExpandIcon aria-hidden="true" className="size-3.5" />Expand all
       </button>
