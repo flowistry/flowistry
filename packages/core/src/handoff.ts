@@ -84,9 +84,6 @@ export function validFieldValue(field: FieldDefinition, value: unknown): boolean
 export interface TicketAuthor {
   authorId: string; authorName: string; pipelineId: string | null; runId: string | null;
 }
-export interface FieldChange extends TicketAuthor {
-  revision: number; createdAt: string; before: FieldValues; after: FieldValues;
-}
 export const artifactLimit = 50 * 1024 * 1024;
 export const artifactKey = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/);
 export const artifactUpload = z.object({

@@ -12,7 +12,7 @@ function prettyDate(type: FieldDefinition["type"], value: unknown) {
   return type === "date" ? parsed.toLocaleDateString() : parsed.toLocaleString();
 }
 
-/** One consistent value renderer for board cards, ticket details and field history. */
+/** One consistent value renderer for board cards and ticket details. */
 export function FieldValue({ field, value, artifacts = [], compact = false }: {
   field: FieldDefinition; value: unknown; artifacts?: TicketArtifact[]; compact?: boolean;
 }) {

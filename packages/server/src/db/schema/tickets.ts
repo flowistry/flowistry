@@ -60,6 +60,8 @@ export const tickets = pgTable("tickets", {
   labels: text("labels").array().notNull().default([]),
   fields: jsonb("fields").$type<FieldValues>().notNull().default({}),
   fieldRevision: integer("field_revision").notNull().default(0),
+  fieldsChangedAt: timestamp("fields_changed_at", { withTimezone: true, mode: "string" }),
+  fieldsChangedRunId: uuid("fields_changed_run_id"),
   createdBy: uuid("created_by").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
@@ -115,11 +117,6 @@ const provenance = () => ({
   pipelineId: uuid("pipeline_id"), runId: uuid("run_id"),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
 });
-export const fieldHistory = pgTable("ticket_field_history", {
-  ...provenance(), revision: integer("revision").notNull(),
-  before: jsonb("before_values").$type<FieldValues>().notNull(),
-  after: jsonb("after_values").$type<FieldValues>().notNull(),
-}, t => [primaryKey({ columns: [t.ticketId, t.revision] })]);
 export const ticketArtifactVersions = pgTable("ticket_artifact_versions", {
   ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
   key: text("key").notNull(), version: integer("version").notNull(),

@@ -373,7 +373,6 @@ export class FlowistryClient {
       fieldUsage: () => this.request<FieldUsage>("GET", `${base}/field-settings/usage`),
       saveFieldSettings: (input: FieldSettingsSave) => this.request<FieldSettings>("PUT", `${base}/field-settings`, input),
       setFields: (number: number, input: FieldPatch) => this.request<FieldSnapshot>("PATCH", `${path(number)}/fields`, input),
-      fieldHistory: (number: number) => this.request<FieldChange[]>("GET", `${path(number)}/fields/history`),
       artifacts: (number: number) => this.request<TicketArtifact[]>("GET", `${path(number)}/artifacts`),
       uploadArtifact: (number: number, input: ArtifactUpload) => this.request<TicketArtifact>("POST", `${path(number)}/artifacts`, input),
       removeArtifact: (number: number, id: string) =>
@@ -566,4 +565,4 @@ export class FlowistryClient {
     };
   }
 }
-import type { ArtifactUpload, FieldChange, FieldPatch, FieldSettings, FieldSettingsSave, FieldSnapshot, FieldUsage, TicketArtifact } from "./handoff.js";
+import type { ArtifactUpload, FieldPatch, FieldSettings, FieldSettingsSave, FieldSnapshot, FieldUsage, TicketArtifact } from "./handoff.js";

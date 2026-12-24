@@ -24,7 +24,7 @@ export async function enqueueRun(tx: Transaction, pipeline: PipelineRow, run: {
     .from(pipelineRuns).where(eq(pipelineRuns.pipelineId, pipeline.id));
   const [created] = await tx.insert(pipelineRuns).values({
     ...run, sourceEvent, pipelineId: pipeline.id, revision: pipeline.revision, graph: pipeline.graph, number: sequence!.next,
-    // Order automatic dispatch after any field history written in the same transaction.
+    // Order automatic dispatch after field changes written in the same transaction.
     poolId: project.agentPoolId, createdAt: sql`clock_timestamp()`,
   }).onConflictDoNothing().returning({ id: pipelineRuns.id });
   if (created) {

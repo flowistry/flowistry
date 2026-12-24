@@ -16,7 +16,7 @@ import { onTicketEvent } from "../pipelines/dispatch.js";
 import { boardVocabulary } from "./vocabulary.js";
 import { ensureDefaultBoard, resolveBoard, toBoard } from "./boards.js";
 import { resolveOrganization, resolveProject } from "../orgs/service.js";
-import { fieldHistory, users } from "../db/schema/index.js";
+import { users } from "../db/schema/index.js";
 import { changeFields, fieldUsage, readSettings, saveSettings, visibleFields } from "./fields.js";
 import { getArtifact, listArtifacts, publishArtifact, removeArtifact } from "./artifacts.js";
 import { decideApproval, listApprovals } from "./approvals.js";
@@ -215,10 +215,6 @@ export function registerTicketRoutes(app: FastifyInstance, db: Db) {
       await assertUnlocked(tx, ticket.id, "Editing");
       return changeFields(tx, ticket, input, author(authOf(req).user));
     });
-  });
-  app.get(`${detail}/fields/history`, read, async req => {
-    const ticket = await ticketInScope(db, (await scoped(req.params)).where);
-    return db.select().from(fieldHistory).where(eq(fieldHistory.ticketId, ticket.id)).orderBy(desc(fieldHistory.revision));
   });
   app.get(`${detail}/approvals`, read, async req => {
     const ticket = await ticketInScope(db, (await scoped(req.params)).where);

@@ -472,14 +472,24 @@ function GroupDialog({ group, settings, busy, error, close, save }: {
       <label className="block">Description<textarea rows={3} className={`${textareaCls} mt-1`} maxLength={500} placeholder="What belongs in this group?"
         value={description} onChange={e => setDescription(e.target.value)} /></label>
       <span className="block">Icon & color
-        <span className="mt-1 block"><StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
-          onChange={({ icon: nextIcon, color: nextColor }) => {
-            if (nextIcon !== undefined) setIcon(nextIcon);
-            if (nextColor !== undefined) setColor(nextColor);
-          }} /></span></span>
-      <div className="flex flex-wrap gap-4">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />Group in sidebar</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />Group starts collapsed</label>
+        <span className="mt-1 inline-flex items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
+          <StatusStylePicker name={icon} color={color} disabled={busy} label="Choose group icon and color"
+            onChange={({ icon: nextIcon, color: nextColor }) => {
+              if (nextIcon !== undefined) setIcon(nextIcon);
+              if (nextColor !== undefined) setColor(nextColor);
+            }} />
+        </span></span>
+      <div className="space-y-2">
+        <label className="flex items-start gap-2.5">
+          <input type="checkbox" className="mt-0.5" checked={sidebar} onChange={e => setSidebar(e.target.checked)} />
+          <span><span className="block font-medium">Group in sidebar</span>
+            <span className={`${muted} block`}>Show this group in the ticket sidebar.</span></span>
+        </label>
+        <label className="flex items-start gap-2.5">
+          <input type="checkbox" className="mt-0.5" checked={collapsed} onChange={e => setCollapsed(e.target.checked)} />
+          <span><span className="block font-medium">Group starts collapsed</span>
+            <span className={`${muted} block`}>Collapse this group by default on tickets.</span></span>
+        </label>
       </div>
       <p className={muted}>{existing
         ? "Renaming a group updates all fields in it and keeps their order."
@@ -643,11 +653,19 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           <option value="">All types</option>{types.data?.map(type => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
       </div>
       <p className={muted}>Choose one of the existing groups. Create and edit groups from the Ticket fields page.</p>
-      <div className="flex flex-wrap gap-x-4 gap-y-2">
-        {([["required", "Required"], ["card", "Show on cards"], ["human", "People can edit"], ["pipeline", "Pipelines can edit"],
-          ["dynamic", "Dynamic field"]] as const).map(([key, text]) =>
-          (key === "dynamic" ? field.dynamic : true) && <label key={key} className="flex items-center gap-2">
-            <input type="checkbox" checked={f[key]} onChange={e => set({ ...f, [key]: e.target.checked })} />{text}</label>)}
+      <div className="space-y-2">
+        {([
+          ["required", "Required", "Must be filled when a ticket is created."],
+          ["card", "Show on cards", "Show the value on board cards."],
+          ["human", "People can edit", "Allow editing from the ticket page."],
+          ["pipeline", "Pipelines can edit", "Allow pipelines and agents to write it."],
+          ["dynamic", "Dynamic field", "Infer the type from the first value."],
+        ] as const).map(([key, text, hint]) =>
+          (key === "dynamic" ? field.dynamic : true) && <label key={key} className="flex items-start gap-2.5">
+            <input type="checkbox" className="mt-0.5" checked={f[key]} onChange={e => set({ ...f, [key]: e.target.checked })} />
+            <span><span className="block font-medium">{text}</span>
+              <span className={`${muted} block`}>{hint}</span></span>
+          </label>)}
       </div>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}
     </div>

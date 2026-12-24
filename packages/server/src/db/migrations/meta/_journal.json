@@ -330,6 +330,13 @@
       "when": 1797457000000,
       "tag": "0046_ticket_field_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797458000000,
+      "tag": "0047_drop_ticket_field_history",
+      "breakpoints": true
     }
   ]
 }

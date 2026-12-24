@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
   appliesTo, DEFAULT_FIELD_GROUP, fieldDefinition, fieldSettings, fieldSettingsMigrations, validFieldValue,
   type FieldDefinition, type FieldGroupDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations,
@@ -9,7 +9,7 @@ import {
 import { AuthError } from "../auth/service.js";
 import type { Db } from "../db/client.js";
 import {
-  boards, fieldHistory, projects, repositories, ticketArtifacts, ticketFieldSettings, tickets, ticketTypes, users,
+  boards, projects, repositories, ticketArtifacts, ticketFieldSettings, tickets, ticketTypes, users,
   type TicketRow,
 } from "../db/schema/index.js";
 import { onTicketEvent } from "../pipelines/dispatch.js";
@@ -274,16 +274,12 @@ export async function saveSettings(
       or(...transforms.map(transform => sql`jsonb_exists(${tickets.fields}, ${transform.key})`)),
     )).for("update");
     for (const ticket of affected) {
-      const before: FieldValues = {};
-      const after: FieldValues = {};
       const fields: FieldValues = { ...ticket.fields };
       const changedKeys: string[] = [];
       for (const transform of transforms) {
         if (!Object.hasOwn(ticket.fields, transform.key)) continue;
         const previous = ticket.fields[transform.key] ?? null;
         if (transform.removed) {
-          before[transform.key] = previous;
-          after[transform.key] = null;
           delete fields[transform.key];
           changedKeys.push(transform.key);
           continue;
@@ -300,8 +296,6 @@ export async function saveSettings(
           nextValue = [...new Set(mapped)];
         }
         if (isDeepStrictEqual(previous, nextValue)) continue;
-        before[transform.key] = previous;
-        after[transform.key] = nextValue === null || nextValue === undefined ? null : nextValue as FieldValues[string];
         if (nextValue === null || nextValue === undefined) delete fields[transform.key];
         else fields[transform.key] = nextValue as FieldValues[string];
         changedKeys.push(transform.key);
@@ -315,8 +309,10 @@ export async function saveSettings(
           throw new AuthError(400, `Choice changes would leave “${definition.label}” invalid on ticket #${ticket.number}.`);
       }
       const fieldRevision = ticket.fieldRevision + 1;
-      await tx.update(tickets).set({ fields, fieldRevision, updatedAt: sql`now()` }).where(eq(tickets.id, ticket.id));
-      await tx.insert(fieldHistory).values({ ...author, ticketId: ticket.id, revision: fieldRevision, before, after });
+      await tx.update(tickets).set({
+        fields, fieldRevision, updatedAt: sql`now()`,
+        fieldsChangedAt: sql`clock_timestamp()`, fieldsChangedRunId: author.runId,
+      }).where(eq(tickets.id, ticket.id));
       await onTicketEvent(tx, "ticket.fields_changed",
         { ...ticket, fieldRevision, changedKeys: changedKeys.join(",") });
     }
@@ -343,7 +339,7 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
     throw new AuthError(409, "Ticket fields changed. Reload the ticket before writing.");
   const config = await lockSettings(tx, ticket.projectId);
   const byKey = new Map(config.fields.map(f => [f.key, f]));
-  const before: FieldValues = {}, after: FieldValues = {}, fields = { ...ticket.fields };
+  const changed: FieldValues = {}, fields = { ...ticket.fields };
   const values = { ...patch.values };
   if (options.single) {
     const { key, raw } = options.single;
@@ -392,24 +388,26 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
         throw new AuthError(400, "Unknown user.");
     }
     if (isDeepStrictEqual(fields[key] ?? null, value)) continue;
-    before[key] = fields[key] ?? null;
-    after[key] = value;
+    changed[key] = value;
     if (value === null) delete fields[key];
     else fields[key] = value;
   }
   if (config.fields.length !== byKey.size) await storeSettings(tx, ticket.projectId, config);
-  const keys = Object.keys(after);
+  const keys = Object.keys(changed);
   if (!keys.length) return { fields: visibleFields(config, ticket), fieldRevision: ticket.fieldRevision };
   if (JSON.stringify(fields).length > 500_000) throw new AuthError(400, "Ticket fields exceed 500,000 characters. Publish an artifact instead.");
   if (options.dispatchedAt && patch.expectedRevision === undefined) {
-    const [conflict] = await tx.select({ revision: fieldHistory.revision }).from(fieldHistory)
-      .where(and(eq(fieldHistory.ticketId, ticket.id), sql`${fieldHistory.createdAt} > ${options.dispatchedAt}::timestamptz`,
-        sql`${fieldHistory.runId} is distinct from ${author.runId}::uuid`)).orderBy(desc(fieldHistory.revision)).limit(1);
+    const [conflict] = await tx.select({ fieldRevision: tickets.fieldRevision }).from(tickets)
+      .where(and(eq(tickets.id, ticket.id),
+        sql`${tickets.fieldsChangedAt} > ${options.dispatchedAt}::timestamptz`,
+        sql`${tickets.fieldsChangedRunId} is distinct from ${author.runId}::uuid`)).limit(1);
     if (conflict) throw new AuthError(409, "Fields changed after dispatch. Read them again and supply the current field revision.");
   }
   const fieldRevision = ticket.fieldRevision + 1;
-  await tx.update(tickets).set({ fields, fieldRevision, updatedAt: sql`now()` }).where(eq(tickets.id, ticket.id));
-  await tx.insert(fieldHistory).values({ ...author, ticketId: ticket.id, revision: fieldRevision, before, after });
+  await tx.update(tickets).set({
+    fields, fieldRevision, updatedAt: sql`now()`,
+    fieldsChangedAt: sql`clock_timestamp()`, fieldsChangedRunId: author.runId,
+  }).where(eq(tickets.id, ticket.id));
   if (!options.initial) await onTicketEvent(tx, "ticket.fields_changed",
     { ...ticket, fieldRevision, changedKeys: keys.join(",") }, options.ancestors);
   return { fields: visibleFields(config, { ...ticket, fields }), fieldRevision };
