@@ -20,7 +20,7 @@ export function FieldValue({ field, value, artifacts = [], compact = false }: {
 }) {
   const refs = useContext(FieldReferences);
   if (value == null || value === "" || (Array.isArray(value) && value.length === 0))
-    return <span className="text-slate-400 dark:text-neutral-500">Not set</span>;
+    return <span className="text-xs text-slate-400 dark:text-neutral-500">Not set</span>;
 
   if (field.type === "boolean") return <span>{value ? "Yes" : "No"}</span>;
   if (field.type === "image") {

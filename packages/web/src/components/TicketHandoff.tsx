@@ -108,11 +108,11 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
           const rawValue = draft[f.key] ?? displayValue(v, f.type === "json");
           const preview = previewFieldValue(f, draft[f.key], v);
           return <div key={f.key}
-            className={`min-w-0 rounded-lg border p-3 text-sm shadow-xs transition-colors dark:shadow-none ${
+            className={`min-w-0 rounded-lg border px-3 py-2.5 text-sm shadow-xs transition-colors dark:shadow-none ${
               editing
                 ? "border-indigo-300 bg-white ring-2 ring-indigo-500/10 dark:border-indigo-500/50 dark:bg-neutral-900"
                 : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/75 dark:hover:border-neutral-700"}`}>
-            <dt className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+            <dt className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-50 ring-1 ring-slate-200/80 dark:bg-neutral-800/80 dark:ring-neutral-700/80">
                 <StatusIcon name={fieldDisplayIcon(f)} color={fieldDisplayColor(f)} className="size-3.5 shrink-0" />
               </span>
@@ -127,24 +127,26 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
               </span>
               {editable && <button type="button" aria-expanded={editing}
                 aria-label={editing ? `Preview ${f.label}` : `Edit ${f.label}`}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
                 onClick={() => setEditingKey(editing ? null : f.key)}>
                 {editing ? <EyeIcon aria-hidden="true" className="size-3.5" /> : <RenameIcon aria-hidden="true" className="size-3.5" />}
                 {editing ? "Preview" : "Edit"}
               </button>}
             </dt>
-            <dd className="mt-2 min-w-0 space-y-1 pl-8 [overflow-wrap:anywhere]">
-              {editing ? <>
-                <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />
-                {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
-                {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
-                {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
-                  <a key={a.id} className={action} href={`#artifact-${a.id}`}>
-                    {a.key}
-                    <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{a.version}</span>
-                  </a>)}
-              </> : <FieldValue field={f} value={preview} artifacts={artifacts} />}
-              {f.description && <p className={muted}>{f.description}</p>}
+            <dd className="mt-1 min-w-0 pl-8 [overflow-wrap:anywhere]">
+              {editing
+                ? <div className="space-y-1.5">
+                    <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />
+                    {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
+                    {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
+                    {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
+                      <a key={a.id} className={action} href={`#artifact-${a.id}`}>
+                        {a.key}
+                        <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{a.version}</span>
+                      </a>)}
+                  </div>
+                : <div className="text-[13px] leading-5"><FieldValue field={f} value={preview} artifacts={artifacts} /></div>}
+              {f.description && <p className={`${muted} mt-2`}>{f.description}</p>}
             </dd>
           </div>;
         })}</dl>
