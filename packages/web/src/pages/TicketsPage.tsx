@@ -409,6 +409,11 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
     finally { setBusy(false); }
   }
   const artifactBase = `/api/orgs/${encodeURIComponent(org.slug)}/projects/${project.id}/tickets/${ticketNumber}/artifacts`;
+  const editBlockedReason = !canWrite
+    ? "You don't have permission to edit tickets in this project."
+    : held !== null
+      ? `Locked by ${held.pipelineName} Run #${held.number}. Ticket edits unlock when the run finishes.`
+      : undefined;
   const handoff = { api, ticket: { ...current, fields: values }, settings: settings.data, artifacts: artifacts.data ?? [],
     canWrite: editable, draft, dirty, onChange: (key: string, value: string) => setDraft(prev => ({ ...prev, [key]: value })),
     reload: () => { ticket.reload(); runs.reload(); },
@@ -496,7 +501,9 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
           {current.description.length > DESCRIPTION_LIMIT && <Alert variant="error">Description exceeds 20,000 characters.</Alert>}
         </article>
         {settings.error && <Alert variant="error">{settings.error}</Alert>}
-        <fieldset disabled={busy} className="min-w-0 space-y-4 empty:hidden"><TicketFields {...handoff} /></fieldset>
+        <fieldset disabled={busy} className="min-w-0 space-y-4 empty:hidden">
+          <TicketFields {...handoff} editBlockedReason={editBlockedReason} />
+        </fieldset>
         <Artifacts {...handoff} canWrite={canWrite} reload={artifacts.reload} error={artifacts.error} base={artifactBase} />
         <TicketApprovals api={api} ticketNumber={ticketNumber} canWrite={editable && !busy && !dirty}
           runState={activeRun ? "running" : summary?.runs[0]?.id}
@@ -533,7 +540,9 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
         </div>}
       </div>
       {sidebar && <aside className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-        <fieldset disabled={busy} className="min-w-0 space-y-4"><TicketFields {...handoff} sidebar /></fieldset>
+        <fieldset disabled={busy} className="min-w-0 space-y-4">
+          <TicketFields {...handoff} sidebar editBlockedReason={editBlockedReason} />
+        </fieldset>
       </aside>}
     </div>
     {removing && <Modal title={`Delete ticket #${t.number}?`} onClose={() => { if (!busy) setRemoving(false); }}

@@ -3,16 +3,17 @@ import { useEffect, useState } from "react";
 import { appliesTo, artifactLimit, fieldKey, type FieldDefinition, type FieldSettings, type FlowistryClient,
   type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
 import { apiFetch } from "../apiFetch.js";
-import { displayValue, FieldInput, type Draft } from "./FieldInputs.js";
+import { displayValue, FieldInput, parseFieldDraftRaw, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
 import { ZoomableImage } from "./ImageLightbox.js";
-import { FileIcon, PackageIcon, PlusIcon, TrashIcon, UploadIcon } from "./icons.js";
+import { EyeIcon, FileIcon, LockIcon, PackageIcon, PlusIcon, RenameIcon, TrashIcon, UploadIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
 import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import CommentBody from "./CommentBody.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
+import Tooltip from "./Tooltip.js";
 
 type Api = ReturnType<FlowistryClient["tickets"]>;
 type RunPath = (pipeline: string, run: string) => string;
@@ -31,8 +32,19 @@ interface Props {
   settings: FieldSettings | undefined; artifacts: TicketArtifact[]; sidebar?: boolean;
 }
 
-export function TicketFields({ api, ticket, settings, artifacts, sidebar = false, canWrite, reload, draft, onChange, dirty }: Props & {
-  draft: Draft; onChange: (key: string, value: string) => void; dirty: boolean;
+/** The pending draft parsed for display in field previews, falling back to the raw text. */
+function previewFieldValue(field: FieldDefinition, raw: string | undefined, saved: unknown): unknown {
+  if (raw === undefined) return saved;
+  if (raw === "") return null;
+  try {
+    const parsed = parseFieldDraftRaw(field, raw);
+    return typeof parsed === "number" && !Number.isFinite(parsed) ? raw : parsed;
+  } catch { return raw; }
+}
+
+export function TicketFields({ api, ticket, settings, artifacts, sidebar = false, canWrite, reload, draft, onChange, dirty,
+  editBlockedReason }: Props & {
+  draft: Draft; onChange: (key: string, value: string) => void; dirty: boolean; editBlockedReason?: string | undefined;
 }) {
   const [creating, setCreating] = useState(false);
   const [key, setKey] = useState("");
@@ -41,6 +53,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  useEffect(() => { setEditingKey(null); }, [ticket.fieldRevision]);
   if (!settings) return null;
   const groups = new Map<string, FieldDefinition[]>();
   for (const f of settings.fields) {
@@ -83,14 +97,37 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
         <dl className="divide-y divide-slate-200/70 dark:divide-neutral-800">{fields.map(f => {
           const v = ticket.fields?.[f.key];
           const isFile = f.type === "artifact" || f.type === "artifacts";
-          const editable = canWrite && f.human;
+          const readOnlyReason = !f.human
+            ? "People can't edit this field. Turn on “People can edit” in field settings to allow it."
+            : !canWrite
+              ? editBlockedReason ?? "You don't have permission to edit tickets in this project."
+              : undefined;
+          const editable = readOnlyReason === undefined;
+          const editing = editable && editingKey === f.key;
           const rawValue = draft[f.key] ?? displayValue(v, f.type === "json");
-          const input = <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />;
+          const preview = previewFieldValue(f, draft[f.key], v);
           return <div key={f.key} className="min-w-0 space-y-1.5 py-3 first:pt-2 last:pb-2">
-            <dt className={`${muted} break-words font-medium`} title={`${f.key} · ${f.description}`}>{f.label}{f.required && " *"}</dt>
+            <dt className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={`${muted} inline-flex min-w-0 flex-wrap items-center gap-1.5 break-words font-medium`}>
+                <span title={`${f.key}${f.description ? ` · ${f.description}` : ""}`}>{f.label}{f.required && " *"}</span>
+                {readOnlyReason !== undefined && <Tooltip title="Can't edit this field" description={readOnlyReason} className="inline-flex shrink-0">
+                  <span tabIndex={0} role="img" aria-label={`Locked: ${readOnlyReason}`}
+                    className="grid size-5 cursor-help place-items-center rounded-md text-slate-400 outline-none transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-300">
+                    <LockIcon aria-hidden="true" className="size-3.5" />
+                  </span>
+                </Tooltip>}
+              </span>
+              {editable && <button type="button" aria-expanded={editing}
+                aria-label={editing ? `Preview ${f.label}` : `Edit ${f.label}`}
+                className="-my-1 ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                onClick={() => setEditingKey(editing ? null : f.key)}>
+                {editing ? <EyeIcon aria-hidden="true" className="size-3.5" /> : <RenameIcon aria-hidden="true" className="size-3.5" />}
+                {editing ? "Preview" : "Edit"}
+              </button>}
+            </dt>
             <dd className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-              {editable ? <>
-                {input}
+              {editing ? <>
+                <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />
                 {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
                 {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
                 {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>
@@ -98,8 +135,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
                     {a.key}
                     <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{a.version}</span>
                   </a>)}
-                {f.description && <p className={muted}>{f.description}</p>}
-              </> : <FieldValue field={f} value={v} artifacts={artifacts} />}
+              </> : <FieldValue field={f} value={preview} artifacts={artifacts} />}
+              {f.description && <p className={muted}>{f.description}</p>}
             </dd>
           </div>;
         })}</dl>

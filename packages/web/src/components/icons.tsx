@@ -27,6 +27,7 @@ export {
   ArrowLeft as ArrowLeftIcon,
   LogIn as LogInIcon,
   LogOut as SignOutIcon,
+  Lock as LockIcon,
   Plus as PlusIcon,
   X as XIcon,
   Activity as ActivityIcon,
