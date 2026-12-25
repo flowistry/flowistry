@@ -45,7 +45,7 @@ export function FieldValue({ field, value, artifacts = [], compact = false }: {
     const ids = Array.isArray(value) ? value.map(String) : [String(value)];
     const labels = ids.map(id => {
       const item = artifacts.find(artifact => artifact.id === id);
-      return { id, label: item ? `${item.key} · v${item.version}` : compact ? `Artifact ${id.slice(0, 8)}` : id };
+      return { id, label: item ? `${item.key} (v${item.version})` : compact ? `Artifact ${id.slice(0, 8)}` : id };
     });
     if (compact) return <span>{labels.map(item => item.label).join(", ")}</span>;
     return <span className="flex flex-wrap gap-x-2 gap-y-1">{labels.map(item => <a key={item.id}

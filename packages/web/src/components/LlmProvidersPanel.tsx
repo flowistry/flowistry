@@ -69,8 +69,9 @@ export default function LlmProvidersPanel({ client, canWrite }: { client: Flowis
               </p>
               <ul aria-label="Models" className="mt-2 flex flex-wrap gap-1.5">
                 {provider.models.map((model, index) => <li key={index}
-                  className="max-w-full break-all rounded-full border border-slate-200 px-2 py-0.5 text-xs dark:border-neutral-700">
-                  {model}{index === 0 && <span className="ml-1 text-slate-500 dark:text-neutral-400">· default</span>}
+                  className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-slate-200 px-2 py-0.5 text-xs dark:border-neutral-700">
+                  <span className="break-all">{model}</span>
+                  {index === 0 && <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">default</span>}
                 </li>)}
               </ul>
             </div>

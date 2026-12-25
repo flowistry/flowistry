@@ -41,7 +41,7 @@ export default function ProjectSettingsPage({ client, ctx, org, project }: Props
     <PageHeader icon={SettingsIcon}
       crumbs={[{ label: org.name, to: paths.org(org.slug) }, { label: "Products", to: paths.org(org.slug, "projects") }, { label: project.productName, to: paths.product(org.slug, project.productSlug) },
     { label: project.name, to: paths.project(org.slug, project.productSlug, project.slug) }, { label: "Settings" }]}
-      title="Project Settings" subtitle={`${project.name} · ${org.name}`} />
+      title="Project Settings" subtitle={`${project.name} — ${org.name}`} />
     <nav aria-label="Settings sections" className="border-b border-slate-200 dark:border-neutral-800">
       <div className="flex gap-1 overflow-x-auto whitespace-nowrap px-4 sm:px-8">
         {tabs.map(t => <button key={t.id} aria-current={tab === t.id ? "page" : undefined} onClick={() => setTab(t.id)}

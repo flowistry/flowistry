@@ -36,7 +36,7 @@ export default function OrgSectionPage({ org, section }: Props) {
         ]}
         title={meta.label}
         icon={meta.icon}
-        subtitle={`${org.name} · ${meta.label.toLowerCase()}`}
+        subtitle={`${meta.label} for ${org.name}`}
       />
       <div className="px-4 py-6 sm:px-8">
         <EmptyState icon={meta.icon} title={`${meta.label} is empty`} description={meta.blurb} />

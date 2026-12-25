@@ -261,7 +261,7 @@ function RepositoryCard({ repo, secrets, syncing, canWrite, onSync, onOpen, onEd
                 ? "Credential configured"
                 : <>Credential <code className="font-mono text-slate-700 dark:text-neutral-300">{secret.name}</code></>}
           </span>
-          <span>Cached locally · kept up to date automatically</span>
+          <span>Cached locally and kept up to date automatically</span>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -609,7 +609,7 @@ function BranchesModal({ api, repo, busy, error, onClose, onSave }: {
     });
   }
 
-  return <Modal title={`Tracked branches · ${repo.name}`}
+  return <Modal title={`Tracked branches for ${repo.name}`}
     description="Every selected branch is fetched into the local cache and kept up to date by the sync loop. Unselected branches are never cached."
     onClose={onClose} width="max-w-lg"
     footer={<><button className={btnSecondary} disabled={busy} onClick={onClose}>Cancel</button>

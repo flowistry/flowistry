@@ -28,12 +28,13 @@ export default function RowActions({ label, actions, disabled = false }: { label
           right: `${Math.max(8, window.innerWidth - rect.right)}px`,
           top: above ? "auto" : `${rect.bottom + 4}px`,
           bottom: above ? `${window.innerHeight - rect.top + 4}px` : "auto",
+          transformOrigin: above ? "bottom right" : "top right",
         });
       }}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.hidePopover();
       }}
-      className="fixed inset-auto m-0 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-800">
+      className="fixed inset-auto m-0 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg animate-[popover-in_160ms_ease-out] motion-reduce:animate-none dark:border-neutral-700 dark:bg-neutral-800">
       {actions.map(({ icon: Icon, label, danger, run }) => <button key={label} type="button"
         className={`flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm pointer-coarse:min-h-11 ${danger
           ? "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-400/10"

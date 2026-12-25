@@ -64,7 +64,7 @@ function Preview({ draft, fields, resources }: {
     </div>}
     {problem && <p className="text-xs text-amber-600 dark:text-amber-400">{problem}</p>}
     <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-neutral-700">
-      <span className={muted}>Preview only · no run will start</span>
+      <span className={muted}>Preview only. No run will start.</span>
       <button type="button" className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white opacity-80" disabled>
         {form.submit || (draft.confirmation ? "Confirm and run" : "Run")}
       </button>
@@ -222,7 +222,7 @@ export default function ActionEditor(props: ActionEditorProps) {
       {render && <p className={muted}>{message}
         {copy && <span className={copy === "Copied" ? "sr-only" : "text-red-500"}>{copy}</span>}
       </p>}
-      {!!props.unresolved?.length && <p className={muted}>Waiting for run data · {props.unresolved.join(", ")}</p>}
+      {!!props.unresolved?.length && <p className={muted}>Waiting for run data: {props.unresolved.join(", ")}</p>}
       <Preview key={`${selected?.id ?? "empty"}:${display.pipelineId}:${display.inputNodeId}`}
         draft={display} fields={props.params} resources={resources} />
     </>}

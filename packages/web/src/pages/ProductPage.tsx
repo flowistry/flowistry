@@ -48,7 +48,7 @@ export default function ProductPage({ client, ctx, org, product }: Props) {
       ]}
       title={product.name}
       badge="Product"
-      subtitle={`${product.description ?? "A product of " + org.name} · ${org.name} · ${product.projectCount} project${product.projectCount === 1 ? "" : "s"}`}
+      subtitle={`${product.description ? `${product.description} — ` : ""}${org.name}, ${product.projectCount} project${product.projectCount === 1 ? "" : "s"}`}
       actions={canWrite ? <>
         <button className={btnDangerSolid} title="Delete this product" aria-label="Delete product"
           onClick={() => setConfirmDelete(true)}><TrashIcon className="size-4" /></button>

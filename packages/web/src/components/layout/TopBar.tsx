@@ -213,7 +213,7 @@ export default function TopBar({
                     <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-neutral-500" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{project.name}</span>
-                      <span className={menuCaption}>{project.productName} · {project.slug}</span>
+                      <span className={menuCaption}>{project.productName} ({project.slug})</span>
                     </span>
                     {active && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
                   </button>;

@@ -310,7 +310,7 @@ function SecretHistoryModal({ secret, api, onClose }: {
   onClose: () => void;
 }) {
   const versions = useResource(() => api.versions(secret.id), [api, secret.id]);
-  return <Modal title={`History · ${secret.name}`} description="Version metadata only; values are never returned."
+  return <Modal title={`History: ${secret.name}`} description="Version metadata only; values are never returned."
     onClose={onClose} width="max-w-lg">
     {versions.error !== null ? <Alert variant="error">{versions.error}</Alert>
       : versions.data === undefined ? <Loading label="Loading versions…" />

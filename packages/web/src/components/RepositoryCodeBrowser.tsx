@@ -328,7 +328,7 @@ export default function RepositoryCodeBrowser({
     })),
     ...runBranches.map(branch => ({
       value: branch.ref,
-      label: `${branch.name} · ${branch.runId.slice(0, 8)}`,
+      label: `${branch.name} (${branch.runId.slice(0, 8)})`,
       caption: "Run branch",
     })),
   ];
@@ -343,7 +343,7 @@ export default function RepositoryCodeBrowser({
         { label: repo.name },
       ]}
       title={repo.name}
-      subtitle={`${REPOSITORY_PROVIDER_LABELS[repo.provider]} · code browser over the local read-only cache`}
+      subtitle={`${REPOSITORY_PROVIDER_LABELS[repo.provider]} code browser backed by the local read-only cache`}
       actions={<>
         <button className={btnSecondary} onClick={onManage}>
           <ArrowLeftIcon aria-hidden="true" className="size-4" />Manage repos
@@ -411,7 +411,7 @@ export default function RepositoryCodeBrowser({
                 : searchResults !== null && <>
                   <p className="px-2 py-1.5 text-xs text-slate-500 dark:text-neutral-400">
                     {searchResults.total} match{searchResults.total === 1 ? "" : "es"}
-                    {searchResults.more ? ` · showing first ${searchResults.results.length}` : ""}
+                    {searchResults.more ? `, showing first ${searchResults.results.length}` : ""}
                   </p>
                   <ul>
                     {searchResults.results.map((result, index) => {
@@ -460,7 +460,7 @@ export default function RepositoryCodeBrowser({
             Pushed by run <code className="font-mono text-slate-700 dark:text-neutral-300">{runBranch.runId.slice(0, 8)}</code>
           </span>}
           {repo.url !== "" && <a href={repo.url} target="_blank" rel="noreferrer" className="max-w-[30rem] truncate font-mono text-indigo-600 hover:underline dark:text-indigo-400">{repo.url}</a>}
-          <span>Read-only · {syncedCount} synced branch{syncedCount === 1 ? "" : "es"}{runBranchCount > 0 ? ` · ${runBranchCount} run branch${runBranchCount === 1 ? "" : "es"}` : ""}</span>
+          <span>Read-only, {syncedCount} synced branch{syncedCount === 1 ? "" : "es"}{runBranchCount > 0 ? ` and ${runBranchCount} run branch${runBranchCount === 1 ? "" : "es"}` : ""}</span>
         </div>
       </section>
 
@@ -491,8 +491,8 @@ export default function RepositoryCodeBrowser({
               ? <>
                 <FileKindIcon name={filePath.split("/").pop() ?? filePath} type="file" className="size-4 shrink-0" />
                 <code className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-slate-800 dark:text-neutral-200" title={filePath}>{filePath}</code>
-                {file !== null && <span className="text-xs text-slate-400 dark:text-neutral-500">
-                  {formatBytes(file.size)} · {shortSha(file.commitSha)}
+                {file !== null && <span className="inline-flex items-center gap-2 text-xs text-slate-400 dark:text-neutral-500">
+                  <span>{formatBytes(file.size)}</span><span className="font-mono">{shortSha(file.commitSha)}</span>
                 </span>}
                 {canPreviewMarkdown && <div className="flex shrink-0 rounded-md border border-slate-300 p-0.5 dark:border-neutral-700" role="group" aria-label="Markdown view">
                   {(["preview", "source"] as const).map(mode => <button key={mode} type="button"

@@ -227,7 +227,7 @@ export async function agent({ node, inputs, llm, data, trace, clock }: NodeConte
         parsedTools.configs.get(pipelineTool.key)?.mode === "queue" ? "queue" : "wait");
       if (pipelineTool !== undefined && pipelineMeta !== undefined) {
         const runText = pipelineMeta.runNumber !== null ? `run #${pipelineMeta.runNumber}` : "call failed";
-        data.log?.(`Pipeline tool “${request.name}” → ${pipelineTool.pipelineName} · ${runText}${pipelineMeta.mode === "queue" ? " (queued)" : ""}`);
+        data.log?.(`Pipeline tool “${request.name}” → ${pipelineTool.pipelineName}, ${runText}${pipelineMeta.mode === "queue" ? " (queued)" : ""}`);
       }
       trace.tools = [...(trace.tools ?? []), {
         name: request.name, arguments: request.arguments, result,

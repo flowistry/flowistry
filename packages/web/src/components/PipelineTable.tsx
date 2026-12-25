@@ -104,9 +104,11 @@ function Row({ item, openPath, onDelete, onMove, onFavorite, favoriteBusy, dragg
     {!compact && <td className="py-2.5 pr-4 text-slate-500 dark:text-neutral-400">{item.revision}</td>}
     <td className="py-2.5 pr-4 text-slate-500 dark:text-neutral-400">
       {run === null ? <span className="text-slate-400 dark:text-neutral-500">Never run</span>
-        : <span title={`${new Date(run.createdAt).toLocaleString()} · Run #${run.number}`}>
+        : <span title={`${new Date(run.createdAt).toLocaleString()} (Run #${run.number})`}
+            className="inline-flex flex-wrap items-center gap-x-2">
           <Link to={runHref(openPath(item.id), run.id)} className="hover:underline">Run #{run.number}</Link>
-          {" · "}{formatRelative(run.createdAt)}{took !== undefined && ` · ${took}`}
+          <span>{formatRelative(run.createdAt)}</span>
+          {took !== undefined && <span>{took}</span>}
         </span>}
     </td>
     {hasActions && <td className="py-1 text-right">

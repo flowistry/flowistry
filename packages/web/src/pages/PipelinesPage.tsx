@@ -749,7 +749,7 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
     const status = latest === null ? undefined : RUN_STATUS[latest.status];
     const summary = [`${stats.total} pipeline${stats.total === 1 ? "" : "s"}`,
       `${stats.enabled} enabled`, `${stats.disabled} disabled`,
-      `${stats.failed} failed`, `${stats.neverRun} never run`].join(" · ");
+      `${stats.failed} failed`, `${stats.neverRun} never run`].join(", ");
     return <section key={node.id} data-folder-drop={node.id}
       className={`${group} transition-opacity ${draggingFolderId === node.id ? "opacity-45" : ""}`}>
       <div
@@ -772,9 +772,9 @@ function PipelineBrowser({ roots, pipelines, statsById, foldersById, openPath, c
         {!expanded && <div className="mr-2 flex items-center gap-3 text-xs text-slate-500 dark:text-neutral-400">
           {stats.failed > 0 && <span className="font-medium text-red-600 dark:text-red-400">{stats.failed} failed</span>}
           {stats.neverRun > 0 && <span className="hidden @2xl:inline">{stats.neverRun} never run</span>}
-          {latest && status && <span className="hidden items-center gap-1.5 @lg:flex" title={`Latest run: #${latest.number} · ${status.label}`}>
+          {latest && status && <span className="hidden items-center gap-2 @lg:flex" title={`Latest run: #${latest.number} (${status.label})`}>
             <status.icon aria-hidden="true" className={`size-4 ${runStatusIconCls(status)}`} />
-            {status.label} · {formatRelative(latest.createdAt)}
+            <span>{status.label}</span><span>{formatRelative(latest.createdAt)}</span>
           </span>}
         </div>}
         {canWrite && <RowActions label={`Folder actions for ${node.name}`} actions={[
@@ -822,7 +822,7 @@ function PipelineCardRow({ item, slot, openPath, canWrite, dragging, favoriteBus
   const state = PIPELINE_STATE[item.state];
   return <div
     data-pipeline-slot={slot} data-pipeline-id={item.id} data-pipeline-folder={item.folderId ?? ""}
-    title={canWrite ? "Click to open · Drag the handle to reorder or move to a folder" : `Open ${item.name}`}
+    title={canWrite ? "Click to open. Drag the handle to reorder or move to a folder." : `Open ${item.name}`}
     onClick={event => {
       if ((event.target as HTMLElement).closest("a, button")) return;
       navigate(openPath(item.id));
@@ -842,14 +842,14 @@ function PipelineCardRow({ item, slot, openPath, canWrite, dragging, favoriteBus
         <StatusIcon name={item.icon} color={item.color} className="size-3.5" />
         <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-white dark:ring-neutral-900 ${item.state === "enabled" ? "bg-emerald-500" : "bg-red-500"}`} />
       </span>
-      <Link to={openPath(item.id)} draggable={false} title={`${item.name} · Revision ${item.revision}`}
+      <Link to={openPath(item.id)} draggable={false} title={`${item.name} (revision ${item.revision})`}
         className="truncate text-sm font-medium text-slate-900 hover:underline group-hover:text-indigo-700 dark:text-neutral-100 dark:group-hover:text-indigo-300">{item.name}</Link>
       <span className="hidden shrink-0 @5xl:inline">rev {item.revision}</span>
     </div>
     <div className="col-span-2 ml-6 min-w-0 @xl:ml-12 @3xl:col-span-1 @3xl:ml-0">
       {run && status
         ? <Link to={`${openPath(item.id)}/runs/${encodeURIComponent(run.id)}`} draggable={false}
-            title={`Run #${run.number} · ${new Date(run.createdAt).toLocaleString()}${took ? ` · ${took}` : ""}`}
+            title={`Run #${run.number} — ${new Date(run.createdAt).toLocaleString()}${took ? `, ${took}` : ""}`}
             className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums hover:underline @3xl:grid @3xl:grid-cols-[6rem_4.5rem_1fr] @5xl:grid-cols-[6rem_4.5rem_5rem_1fr]">
             <span className={`inline-flex items-center gap-1.5 font-medium ${status.cls}`}>
               <status.icon aria-hidden="true" className={`size-4 ${runStatusIconCls(status)}`} />{status.label}
@@ -1224,7 +1224,7 @@ function PipelineSettings({ api, pipeline, ctx, org, project, listPath, tab, onT
       crumbs={[{ label: org.name, to: paths.org(org.slug) }, { label: project.productName, to: paths.product(org.slug, project.productSlug) },
     { label: project.name, to: paths.project(org.slug, project.productSlug, project.slug) },
         { label: "Pipelines", to: listPath }, { label: pipeline.name }]}
-      title="Pipeline settings" subtitle={`Revision ${pipeline.revision} · ${project.name}`} />
+      title="Pipeline settings" subtitle={`Revision ${pipeline.revision} in ${project.name}`} />
     <nav aria-label="Pipeline settings sections" className="border-b border-slate-200 dark:border-neutral-800">
       <div className="flex gap-1 overflow-x-auto whitespace-nowrap px-4 sm:px-8">
         {tabs.map(entry => {
@@ -1524,7 +1524,7 @@ function Runs({ api, client, pipeline, ctx, org, project, listPath }: {
       crumbs={[{ label: org.name, to: paths.org(org.slug) }, { label: project.productName, to: paths.product(org.slug, project.productSlug) },
     { label: project.name, to: paths.project(org.slug, project.productSlug, project.slug) },
         { label: "Pipelines", to: listPath }, { label: pipeline.name }]}
-      title={pipeline.name} subtitle={`Revision ${pipeline.revision} · ${project.name}`}
+      title={pipeline.name} subtitle={`Revision ${pipeline.revision} in ${project.name}`}
       actions={<div className="flex flex-wrap gap-2">
         {canDispatch && <button className={btnPrimary} disabled={pipeline.state === "disabled"} onClick={() => setRunOpen(true)}>
           <RunIcon aria-hidden="true" className="size-4" />Run pipeline
@@ -1536,7 +1536,12 @@ function Runs({ api, client, pipeline, ctx, org, project, listPath }: {
         ? <Alert variant="info">Runs are visible with the run:read permission.</Alert>
         : <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5 dark:border-neutral-800">
-            <h2 className="text-sm font-semibold">Runs{runs.data !== undefined && ` · ${runs.data.length}`}</h2>
+            <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+              Runs
+              {runs.data !== undefined && <span className="rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-medium tabular-nums text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {runs.data.length}
+              </span>}
+            </h2>
             <span className="text-xs text-slate-500 dark:text-neutral-400">Latest 10</span>
           </header>
           {runs.error && <div className="p-4"><Alert variant="error">{runs.error}</Alert></div>}
@@ -1567,8 +1572,12 @@ function RunRow({ run, pipelineName, to }: { run: PipelineRun; pipelineName: str
       <Icon aria-hidden="true" className={`size-4 shrink-0 ${runStatusIconCls(status)}`} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{pipelineName} Run #{run.number}</span>
-        <span className="block truncate text-xs text-slate-500 dark:text-neutral-400">
-          {status.label} · revision {run.revision}{took !== undefined && ` · ${took}`}{run.input.trim() !== "" && ` · ${run.input}`}</span>
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-neutral-400">
+          <span>{status.label}</span>
+          <span>revision {run.revision}</span>
+          {took !== undefined && <span>{took}</span>}
+          {run.input.trim() !== "" && <span className="truncate">{run.input}</span>}
+        </span>
         {run.usage && <TokenSummary usage={run.usage} />}
       </span>
       <time dateTime={run.createdAt} className="hidden shrink-0 text-xs text-slate-500 sm:block dark:text-neutral-400">
@@ -1698,7 +1707,13 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
   const took = run === undefined ? undefined : runDuration(run);
   const subtitle = run === undefined || status === undefined
     ? undefined
-    : `${status.label}${took !== undefined ? ` · ${took}` : ""}${run.sourceEvent ? ` · ${nodeCatalog[run.sourceEvent]!.label}` : ""} · revision ${run.revision} · ${new Date(run.createdAt).toLocaleString()}`;
+    : <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <span>{status.label}</span>
+        {took !== undefined && <span>{took}</span>}
+        {run.sourceEvent && <span>{nodeCatalog[run.sourceEvent]!.label}</span>}
+        <span>revision {run.revision}</span>
+        <span>{new Date(run.createdAt).toLocaleString()}</span>
+      </span>;
   return <>
     <div className="flex h-[calc(100dvh-3rem)] min-h-0">
       <RunRail org={org} project={project} pipeline={pipeline} runId={runId} run={run} tab={runTab} />
@@ -1758,11 +1773,11 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
               <h2 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Flow snapshot</h2>
               <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">Click a node for a preview. Double-click to view inputs and outputs with Markdown.</p>
               <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-neutral-800 dark:text-neutral-400">
-                <li className="flex items-center gap-2"><SuccessIcon aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Executed · green border</li>
-                <li className="flex items-center gap-2"><RunningIcon aria-hidden="true" className="size-3.5 text-amber-500" /> Running · in flight now</li>
-                <li className="flex items-center gap-2"><InterruptedIcon aria-hidden="true" className="size-3.5 text-orange-500" /> Interrupted · the worker died here</li>
-                <li className="flex items-center gap-2"><ErrorIcon aria-hidden="true" className="size-3.5 text-red-600 dark:text-red-400" /> Failed · the run stopped here</li>
-                <li className="flex items-center gap-2"><CircleMinusIcon aria-hidden="true" className="size-3.5 text-slate-400 dark:text-neutral-500" /> Skipped · inactive path</li>
+                <li className="flex items-center gap-2"><SuccessIcon aria-hidden="true" className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Executed — green border</li>
+                <li className="flex items-center gap-2"><RunningIcon aria-hidden="true" className="size-3.5 text-amber-500" /> Running — in flight now</li>
+                <li className="flex items-center gap-2"><InterruptedIcon aria-hidden="true" className="size-3.5 text-orange-500" /> Interrupted — the worker died here</li>
+                <li className="flex items-center gap-2"><ErrorIcon aria-hidden="true" className="size-3.5 text-red-600 dark:text-red-400" /> Failed — the run stopped here</li>
+                <li className="flex items-center gap-2"><CircleMinusIcon aria-hidden="true" className="size-3.5 text-slate-400 dark:text-neutral-500" /> Skipped — inactive path</li>
                 <li className="flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-4 rounded bg-slate-400 dark:bg-neutral-500" /> Not reached</li>
                 <li className="flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-4 rounded bg-emerald-500" /> Carried a value</li>
                 <li className="flex items-center gap-2"><span aria-hidden="true" className="h-0.5 w-4 rounded bg-red-500" /> Flow into the failure</li>
@@ -1779,9 +1794,9 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
                     ? <CircleMinusIcon aria-hidden="true" className="size-4 text-slate-400 dark:text-neutral-500" />
                     : <SuccessIcon aria-hidden="true" className="size-4 text-emerald-600 dark:text-emerald-400" />}
                 {selectedStep.label}
-                {(selectedStep.ms !== undefined || selectedStep.iterations !== undefined) && <span className="ml-auto font-mono text-xs font-normal text-slate-400 dark:text-neutral-500">
-                  {selectedStep.iterations !== undefined && `${selectedStep.iterations} ${selectedStep.iterations === 1 ? "iteration" : "iterations"} · `}
-                  {selectedStep.ms !== undefined && formatDuration(selectedStep.ms)}</span>}
+                {(selectedStep.ms !== undefined || selectedStep.iterations !== undefined) && <span className="ml-auto flex items-center gap-2 font-mono text-xs font-normal text-slate-400 dark:text-neutral-500">
+                  {selectedStep.iterations !== undefined && <span>{selectedStep.iterations} {selectedStep.iterations === 1 ? "iteration" : "iterations"}</span>}
+                  {selectedStep.ms !== undefined && <span>{formatDuration(selectedStep.ms)}</span>}</span>}
               </h2>
               {selectedStep.error !== undefined && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{selectedStep.error}</p>}
               {selectedStep.skipped && <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">No flow path reached this node, so it did not run.</p>}
@@ -1836,7 +1851,7 @@ function RunOverview({ run, fieldTypes, org, project, took }: {
           <h2 className="text-base font-semibold">Why it started</h2>
           {run.parentRun ? <p className="mt-1 text-sm">Called by <Link className="text-indigo-600 hover:underline dark:text-indigo-400"
             to={paths.pipelineRun(org.slug, project.productSlug, project.slug, run.parentRun.pipelineId, run.parentRun.id)}>
-            {run.parentRun.name} · Run #{run.parentRun.number}</Link>{inputNodeName !== undefined && <> · started from input node{" "}
+            {run.parentRun.name} Run #{run.parentRun.number}</Link>{inputNodeName !== undefined && <> from input node{" "}
             <strong className="font-semibold text-slate-900 dark:text-neutral-100">{inputNodeName}</strong></>}</p> : run.sourceEvent !== null ? <>
             <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-neutral-300">
               {ticketNumber !== undefined ? `Ticket #${ticketNumber}` : "A ticket"}
@@ -1867,7 +1882,7 @@ function RunOverview({ run, fieldTypes, org, project, took }: {
             <h3 className="font-medium">Child runs</h3>
             {run.children.map(child => <Link key={child.id} className="block text-indigo-600 hover:underline dark:text-indigo-400"
               to={paths.pipelineRun(org.slug, project.productSlug, project.slug, child.pipelineId, child.id)}>
-              {child.name} · Run #{child.number} · {RUN_STATUS[child.status].label}</Link>)}
+              {child.name} Run #{child.number} ({RUN_STATUS[child.status].label})</Link>)}
           </div>}
         </div>
       </div>
@@ -1950,7 +1965,7 @@ function RunOverview({ run, fieldTypes, org, project, took }: {
             <a href={`/api/orgs/${encodeURIComponent(org.slug)}/projects/${encodeURIComponent(project.id)}/artifacts/${artifact.id}`}
               target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-indigo-600 hover:underline dark:text-indigo-400">
               {artifact.name}</a>
-            <span className="shrink-0 font-mono text-[10px] text-slate-400 dark:text-neutral-500">{artifact.kind} · {artifact.size} B</span>
+            <span className="shrink-0 font-mono text-[10px] text-slate-400 dark:text-neutral-500">{artifact.kind}, {artifact.size} B</span>
           </li>)}
         </ul>
       </section>}
@@ -2084,7 +2099,7 @@ function ToolCalls({ step }: { step: NodeResult }) {
       <span className="rounded-full bg-amber-50 px-1.5 py-px text-[10px] tabular-nums text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
         {calls.length}</span>
       {step.turns !== undefined && <span className="font-normal normal-case tracking-normal text-slate-400 dark:text-neutral-500">
-        · {step.turns} {step.turns === 1 ? "turn" : "turns"}</span>}
+        {step.turns} {step.turns === 1 ? "turn" : "turns"}</span>}
     </h3>
     <ol className="mt-2 space-y-2">
       {calls.map((call, index) => <li key={`${call.name}-${index}`}
@@ -2097,8 +2112,8 @@ function ToolCalls({ step }: { step: NodeResult }) {
           {call.pipeline !== undefined && <span className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
             pipeline
           </span>}
-          <span className="shrink-0 font-mono text-[10px] text-slate-400 dark:text-neutral-500">
-            turn {call.turn} · {formatDuration(call.ms)}</span>
+          <span className="flex shrink-0 items-center gap-2 font-mono text-[10px] text-slate-400 dark:text-neutral-500">
+            <span>turn {call.turn}</span><span>{formatDuration(call.ms)}</span></span>
         </div>
         {call.pipeline !== undefined && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-100 px-2.5 py-1.5 text-[11px] text-slate-500 dark:border-neutral-800 dark:text-neutral-400">
           <span className="font-medium text-slate-700 dark:text-neutral-200">{call.pipeline.pipelineName}</span>
@@ -2306,7 +2321,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
             No tickets exist in this project yet. Create a ticket on a board first.
           </p>}
           {selectedTicket !== undefined && <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/60">
-            <p className="text-sm font-medium text-slate-900 dark:text-neutral-100">#{selectedTicket.number} · {selectedTicket.title}</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-neutral-100">#{selectedTicket.number}: {selectedTicket.title}</p>
             {selectedTicket.description.trim() !== "" && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs text-slate-500 dark:text-neutral-400">
               {selectedTicket.description}
             </p>}
@@ -4408,9 +4423,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium">If</p>
             <p className="text-xs text-slate-500 dark:text-neutral-400">
-              Match → <span className="font-medium text-emerald-700 dark:text-emerald-300">True</span>
-              <span aria-hidden="true"> · </span>
-              otherwise → <span className="font-medium text-rose-700 dark:text-rose-300">False</span>
+              Match → <span className="font-medium text-emerald-700 dark:text-emerald-300">True</span>, otherwise → <span className="font-medium text-rose-700 dark:text-rose-300">False</span>
             </p>
           </div>
           <DynamicField label="Value to check" value={inputValues.input1}
@@ -4567,7 +4580,7 @@ function schemaItemValue(item: JsonFieldItem): SchemaTreeValue {
     );
     raw.push(["items", schemaObject(schemaEntries(approvalOutputProperties.map(key =>
       [key, schemaScalar(JSON.stringify(descriptions[key]), "hljs-string")])), "6 properties", "text-slate-500 dark:text-neutral-400")]);
-    return schemaObject(schemaEntries(withDescription(raw)), `${schemaItemSummary(item)} · ${minItems}–${maxItems}`, schemaTypeClassName(item.type));
+    return schemaObject(schemaEntries(withDescription(raw)), `${schemaItemSummary(item)} (${minItems}–${maxItems})`, schemaTypeClassName(item.type));
   }
   if (item.type === "object") {
     const nested = schemaFieldEntries(item.fields ?? []);

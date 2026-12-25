@@ -1,18 +1,21 @@
 import MarkdownEditor from "./MarkdownEditor.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { appliesTo, artifactLimit, fieldDisplayColor, fieldDisplayIcon, fieldKey, type FieldDefinition, type FieldSettings,
   type FlowistryClient, type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
 import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, parseFieldDraftRaw, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
 import { ZoomableImage } from "./ImageLightbox.js";
-import { EyeIcon, FileIcon, LockIcon, PackageIcon, PlusIcon, RenameIcon, TrashIcon, UploadIcon } from "./icons.js";
+import { CheckIcon, ChevronDownIcon, DownloadIcon, EyeIcon, FileCodeIcon, FileIcon, FileTextIcon, ImageFileIcon,
+  InfoIcon, LockIcon, PackageIcon, PlusIcon, RenameIcon, TrashIcon, UploadIcon } from "./icons.js";
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
 import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import CommentBody from "./CommentBody.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
+import Popover, { type PopoverPosition } from "./Popover.js";
 import { StatusIcon } from "./StatusIcon.js";
 import Tooltip from "./Tooltip.js";
 
@@ -117,7 +120,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
                 <StatusIcon name={fieldDisplayIcon(f)} color={fieldDisplayColor(f)} className="size-3.5 shrink-0" />
               </span>
               <span className={`${muted} inline-flex min-w-0 flex-wrap items-center gap-1.5 break-words font-medium`}>
-                <span title={`${f.key}${f.description ? ` · ${f.description}` : ""}`}>{f.label}{f.required && " *"}</span>
+                <span title={`${f.key}${f.description ? `: ${f.description}` : ""}`}>{f.label}{f.required && " *"}</span>
                 {readOnlyReason !== undefined && <Tooltip title="Can't edit this field" description={readOnlyReason} className="inline-flex shrink-0">
                   <span tabIndex={0} role="img" aria-label={`Locked: ${readOnlyReason}`}
                     className="grid size-5 cursor-help place-items-center rounded-md text-slate-400 outline-none transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-300">
@@ -146,7 +149,10 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
                       </a>)}
                   </div>
                 : <div className="text-[13px] leading-5"><FieldValue field={f} value={preview} artifacts={artifacts} /></div>}
-              {f.description && <p className={`${muted} mt-2`}>{f.description}</p>}
+              {f.description && <p className={`${muted} mt-2 flex items-start gap-1.5`}>
+                <InfoIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <span>{f.description}</span>
+              </p>}
             </dd>
           </div>;
         })}</dl>
@@ -168,6 +174,119 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
   </>;
 }
 
+const artifactAction = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-400 dark:hover:bg-white/10 dark:hover:text-indigo-300";
+const artifactDangerAction = `${artifactAction} hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400`;
+
+function artifactVisual(item: TicketArtifact): { Icon: LucideIcon; tone: string } {
+  const name = item.name.toLowerCase();
+  if (item.contentType.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/.test(name))
+    return { Icon: ImageFileIcon, tone: "bg-violet-50 text-violet-600 ring-violet-200/70 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/20" };
+  if (/\.(md|markdown|txt|csv|log)$/.test(name))
+    return { Icon: FileTextIcon, tone: "bg-sky-50 text-sky-600 ring-sky-200/70 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/20" };
+  if (/\.(json|ya?ml|xml|ts|tsx|js|jsx|py|go|rs|sh|bash|css|html)$/.test(name))
+    return { Icon: FileCodeIcon, tone: "bg-emerald-50 text-emerald-600 ring-emerald-200/70 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20" };
+  return { Icon: FileIcon, tone: "bg-slate-100 text-slate-500 ring-slate-200/70 dark:bg-neutral-800 dark:text-neutral-400 dark:ring-neutral-700" };
+}
+
+function ArtifactVersionPicker({ artifactKey, versions, current, onSelect }: {
+  artifactKey: string; versions: TicketArtifact[]; current: TicketArtifact; onSelect: (id: string) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<PopoverPosition | null>(null);
+  const badge = "inline-flex h-6 shrink-0 items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300";
+  if (versions.length <= 1) return <span className={badge}>v{current.version}</span>;
+  function toggle() {
+    if (open) { setOpen(false); return; }
+    const rect = trigger.current?.getBoundingClientRect();
+    if (rect === undefined) return;
+    const width = 224;
+    const estimatedHeight = Math.min(versions.length, 8) * 34 + 16;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const openUp = rect.bottom + 6 + estimatedHeight > window.innerHeight - 8 && rect.top > estimatedHeight + 14;
+    setPosition(openUp ? { left, bottom: window.innerHeight - rect.top + 6 } : { left, top: rect.bottom + 6 });
+    setOpen(true);
+  }
+  return <>
+    <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open}
+      aria-label={`Version of ${artifactKey}`} title="Switch version" onClick={toggle}
+      className={`${badge} cursor-pointer transition-colors hover:border-slate-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:hover:border-neutral-600 dark:hover:bg-neutral-700`}>
+      v{current.version}
+      <ChevronDownIcon aria-hidden="true" className="ml-1 size-3" />
+    </button>
+    <Popover open={open} position={position} anchorRef={trigger} panelRef={panel}
+      onClose={() => setOpen(false)} className="w-56 p-1">
+      <div role="menu" aria-label={`Versions of ${artifactKey}`} className="space-y-0.5">
+        {versions.map((version, index) => {
+          const selected = version.id === current.id;
+          return <button key={version.id} type="button" role="menuitemradio" aria-checked={selected}
+            onClick={() => { onSelect(version.id); setOpen(false); }}
+            className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+              selected ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                : "text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-neutral-800"}`}>
+            <span className="font-mono font-medium">v{version.version}</span>
+            {index === 0 && <span className="rounded-full border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium leading-none text-slate-500 dark:border-neutral-700 dark:text-neutral-400">latest</span>}
+            <span className="ml-auto shrink-0 text-[11px] text-slate-400 dark:text-neutral-500">{formatRelative(version.createdAt)}</span>
+            {selected && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+          </button>;
+        })}
+      </div>
+    </Popover>
+  </>;
+}
+
+function ArtifactGroup({ artifactKey, versions, current, canWrite, base, runPath, onSelectVersion, onPreview, onUpload, onDelete }: {
+  artifactKey: string; versions: TicketArtifact[]; current: TicketArtifact; canWrite: boolean; base: string; runPath: RunPath;
+  onSelectVersion: (id: string) => void; onPreview: (item: TicketArtifact) => void;
+  onUpload: (key: string) => void; onDelete: (item: TicketArtifact) => void;
+}) {
+  const { Icon, tone } = artifactVisual(current);
+  return <div className="relative rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-2.5 transition-colors hover:border-slate-300 hover:bg-white dark:border-neutral-800 dark:bg-neutral-950/30 dark:hover:border-neutral-700 dark:hover:bg-neutral-900/60">
+    {versions.map(version => <span key={version.id} id={`artifact-${version.id}`} aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 top-1/2 h-0 scroll-mt-24" />)}
+    <div className="flex flex-wrap items-start gap-3">
+      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset ${tone}`}>
+        <Icon aria-hidden="true" className="size-4.5" />
+      </span>
+      <div className="min-w-0 flex-1 basis-48">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <button type="button" onClick={() => onPreview(current)} title={`Open ${artifactKey}`}
+            className="max-w-full cursor-pointer truncate text-left text-sm font-medium text-slate-900 hover:text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-100 dark:hover:text-indigo-300">
+            {artifactKey}
+          </button>
+          <ArtifactVersionPicker artifactKey={artifactKey} versions={versions} current={current} onSelect={onSelectVersion} />
+        </div>
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-neutral-400">
+          {current.name !== artifactKey && <span className="min-w-0 max-w-[22rem] truncate" title={current.name}>{current.name}</span>}
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{size(current.size)}</span>
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <Author item={current} runPath={runPath} /><span aria-hidden="true">,</span>
+            <time dateTime={current.createdAt} title={new Date(current.createdAt).toLocaleString()}>{formatRelative(current.createdAt)}</time>
+          </span>
+        </div>
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <button type="button" className={artifactAction} title="Details" aria-label={`Details for ${artifactKey} version ${current.version}`}
+          onClick={() => onPreview(current)}>
+          <EyeIcon aria-hidden="true" className="size-4" />
+        </button>
+        <a className={artifactAction} href={`${base}/${current.id}`} download={current.name} title="Download" aria-label={`Download ${current.name}`}>
+          <DownloadIcon aria-hidden="true" className="size-4" />
+        </a>
+        {canWrite && <button type="button" className={artifactAction} title="Upload new version" aria-label={`Upload new version of ${artifactKey}`}
+          onClick={() => onUpload(artifactKey)}>
+          <UploadIcon aria-hidden="true" className="size-4" />
+        </button>}
+        {canWrite && <button type="button" className={artifactDangerAction} title="Delete version" aria-label={`Delete ${artifactKey} version ${current.version}`}
+          onClick={() => onDelete(current)}>
+          <TrashIcon aria-hidden="true" className="size-4" />
+        </button>}
+      </div>
+    </div>
+  </div>;
+}
+
 export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, base, error }: Omit<Props, "settings"> & {
   base: string; error: string | null;
 }) {
@@ -176,6 +295,22 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
   const [removing, setRemoving] = useState<TicketArtifact>();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [selectedVersions, setSelectedVersions] = useState<Record<string, string>>({});
+  useEffect(() => {
+    function syncArtifactHash() {
+      const match = /^#artifact-([0-9a-f-]+)$/i.exec(window.location.hash);
+      if (!match) return;
+      const target = artifacts.find(item => item.id.toLowerCase() === match[1]!.toLowerCase());
+      if (!target) return;
+      setSelectedVersions(prev => prev[target.key] === target.id ? prev : { ...prev, [target.key]: target.id });
+      window.requestAnimationFrame(() => {
+        document.getElementById(`artifact-${target.id}`)?.scrollIntoView({ block: "center" });
+      });
+    }
+    syncArtifactHash();
+    window.addEventListener("hashchange", syncArtifactHash);
+    return () => window.removeEventListener("hashchange", syncArtifactHash);
+  }, [artifacts]);
   async function remove() {
     if (!removing || deleting) return;
     setDeleting(true); setDeleteError("");
@@ -190,44 +325,41 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
   for (const item of artifacts) groups.set(item.key, [...groups.get(item.key) ?? [], item]);
   return <section className={card}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 font-semibold"><PackageIcon className="size-4" />Artifacts <span className={muted}>{groups.size}</span></h2>
-      {canWrite && <button className={action} onClick={() => setUpload({})}><PlusIcon className="size-4" />Upload</button>}
+      <h2 className="flex items-center gap-2 font-semibold">
+        <PackageIcon aria-hidden="true" className="size-4" />
+        Artifacts
+        {groups.size > 0 && <span className="rounded-full bg-slate-100 px-1.5 py-px text-[11px] font-medium tabular-nums text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{groups.size}</span>}
+      </h2>
+      {canWrite && <button type="button" onClick={() => setUpload({})}
+        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-800">
+        <PlusIcon aria-hidden="true" className="size-3.5" />Upload
+      </button>}
     </div>
-    {error ? <Alert variant="error">{error}</Alert> : !groups.size && <p className={`mt-2 ${muted}`}>Upload a file or publish one from a pipeline.</p>}
-    {[...groups].map(([key, versions]) => {
-      const row = (item: TicketArtifact) => <div key={item.id} id={`artifact-${item.id}`} className="flex flex-wrap items-center gap-2 py-2 target:bg-indigo-50 dark:target:bg-indigo-500/10">
-        <FileIcon aria-hidden="true" className="size-4 shrink-0 text-slate-400" />
-        <div className="min-w-0 flex-1 basis-36">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <button type="button" className="max-w-full cursor-pointer truncate text-left font-medium hover:underline" onClick={() => setPreview(item)}>{key}</button>
-            <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{item.version}</span>
-          </div>
-          <p className={`${muted} flex min-w-0 flex-wrap items-center gap-x-2`} title={item.name}>
-            <span className="truncate">{item.name}</span>
-            <span className="shrink-0 tabular-nums">{size(item.size)}</span>
-          </p>
-          <p className={`${muted} flex flex-wrap items-center gap-x-2`}>
-            <Author item={item} runPath={runPath} />
-            <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{formatRelative(item.createdAt)}</time>
-          </p>
-        </div>
-        <button className={action} onClick={() => setPreview(item)}>Details</button>
-        <a className={action} href={`${base}/${item.id}`} download={item.name}>Download</a>
-        {canWrite && <button type="button" className={action} onClick={() => setUpload({ key })}>
-          <UploadIcon aria-hidden="true" className="size-3.5" />Upload new version
-        </button>}
-        {canWrite && <button type="button" title="Delete artifact" aria-label={`Delete ${key} version ${item.version}`}
-          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-red-500 dark:text-neutral-400 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-          onClick={() => { setDeleteError(""); setRemoving(item); }}>
-          <TrashIcon aria-hidden="true" className="size-4" />
-        </button>}
-      </div>;
-      return <div key={key} className="mt-2 border-t border-slate-100 pt-1 dark:border-neutral-800">{row(versions[0]!)}
-        {versions.length > 1 && <details className="pl-6"><summary className={`${muted} cursor-pointer`}>Previous versions ({versions.length - 1})</summary>
-          {versions.slice(1).map(row)}</details>}</div>;
-    })}
+    {error ? <div className="mt-3"><Alert variant="error">{error}</Alert></div>
+      : groups.size === 0 && <div className="mt-3 rounded-lg border border-dashed border-slate-200 px-4 py-5 text-center dark:border-neutral-800">
+        <p className={muted}>No artifacts yet. Upload a file or publish one from a pipeline.</p>
+      </div>}
+    {groups.size > 0 && <div className="mt-3 space-y-2">
+      {[...groups].map(([key, versions]) => {
+        const current = versions.find(item => item.id === selectedVersions[key]) ?? versions[0]!;
+        return <ArtifactGroup key={key} artifactKey={key} versions={versions} current={current}
+          canWrite={canWrite} base={base} runPath={runPath}
+          onSelectVersion={id => setSelectedVersions(prev => ({ ...prev, [key]: id }))}
+          onPreview={setPreview} onUpload={nextKey => setUpload({ key: nextKey })}
+          onDelete={item => { setDeleteError(""); setRemoving(item); }} />;
+      })}
+    </div>}
     {upload !== null && <ArtifactUploadDialog api={api} number={ticket.number} fixedKey={upload.key}
-      close={() => setUpload(null)} reload={reload} />}
+      close={() => setUpload(null)}
+      reload={uploadedKey => {
+        if (uploadedKey !== undefined) setSelectedVersions(prev => {
+          if (!(uploadedKey in prev)) return prev;
+          const next = { ...prev };
+          delete next[uploadedKey];
+          return next;
+        });
+        reload();
+      }} />}
     {preview && <ArtifactPreview item={preview} url={`${base}/${preview.id}`} close={() => setPreview(undefined)} />}
     {removing && <Modal title="Delete artifact?" description="This permanently deletes this version from the ticket. Other versions will be kept."
       onClose={() => { if (!deleting) setRemoving(undefined); }}
@@ -242,7 +374,7 @@ export function Artifacts({ api, ticket, canWrite, artifacts, reload, runPath, b
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className="text-sm font-medium">{removing.name}</p>
           <p className={`${muted} flex flex-wrap items-center gap-1.5`}>
-            <span className="font-mono">{removing.key}</span>
+            {removing.key !== removing.name && <span className="font-mono">{removing.key}</span>}
             <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-slate-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">v{removing.version}</span>
             <span className="tabular-nums">{size(removing.size)}</span>
           </p>
@@ -258,7 +390,7 @@ function artifactKeyFromName(name: string): string {
 }
 
 function ArtifactUploadDialog({ api, number, fixedKey, close, reload }: {
-  api: Api; number: number; fixedKey?: string | undefined; close: () => void; reload: () => void;
+  api: Api; number: number; fixedKey?: string | undefined; close: () => void; reload: (key?: string) => void;
 }) {
   const [file, setFile] = useState<File>();
   const [description, setDescription] = useState("");
@@ -279,7 +411,7 @@ function ArtifactUploadDialog({ api, number, fixedKey, close, reload }: {
         reader.readAsDataURL(file);
       });
       await api.uploadArtifact(number, { data, key, name: file.name, description, contentType: file.type || "application/octet-stream" });
-      reload(); close();
+      reload(key); close();
     } catch (e) { setError(apiErrorMessage(e)); setBusy(false); }
   }
   return <Modal title={uploadingVersion ? "Upload new version" : "Upload artifact"} width="max-w-2xl"
@@ -308,7 +440,11 @@ function ArtifactUploadDialog({ api, number, fixedKey, close, reload }: {
 
 function ArtifactPreview({ item, url, close }: { item: TicketArtifact; url: string; close: () => void }) {
   return <Modal title={`${item.key} v${item.version}`}
-    description={<span className="flex flex-wrap items-center gap-x-2"><span>{item.name}</span><span>{size(item.size)}</span><span>{new Date(item.createdAt).toLocaleString()}</span></span>}
+    description={<span className="flex flex-wrap items-center gap-x-2">
+      {item.name !== item.key && <span>{item.name}</span>}
+      <span>{size(item.size)}</span>
+      <span>{new Date(item.createdAt).toLocaleString()}</span>
+    </span>}
     width="max-w-2xl" onClose={close} footer={<a href={url} download={item.name} className={btnPrimary}>Download</a>}>
     <ArtifactContent item={item} url={url} />
   </Modal>;
@@ -345,7 +481,7 @@ export function ArtifactContent({ item, url }: { item: TicketArtifact; url: stri
       {image ? <ZoomableImage src={image} alt={item.name}
           imgClassName="max-h-[30rem] max-w-full object-contain" /> : error ? <p>{error}</p> : text
         ? <pre className="max-h-96 overflow-auto rounded-lg bg-slate-50 p-3 text-xs dark:bg-neutral-950">{text}</pre> : <Loading label="Opening preview…" />}
-      <p className={muted}>SHA-256 · <code>{item.checksum}</code></p>
+      <p className={`${muted} flex flex-wrap items-center gap-1.5`}>SHA-256 <code className="break-all">{item.checksum}</code></p>
       {Object.keys(item.metadata).length > 0 && <pre className="overflow-auto text-xs">{displayValue(item.metadata)}</pre>}
   </div>;
 }

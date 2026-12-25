@@ -193,7 +193,7 @@ function AgentPoolsPanel({ client, canWrite }: { client: FlowistryClient; canWri
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold">{pool.name}</h3>
                     <span className="text-xs text-slate-400 dark:text-neutral-500">
-                      {pool.projectCount} project{pool.projectCount === 1 ? "" : "s"} · {pool.managerCount} manager{pool.managerCount === 1 ? "" : "s"} ({pool.onlineManagerCount} online)
+                      {pool.projectCount} project{pool.projectCount === 1 ? "" : "s"}, {pool.managerCount} manager{pool.managerCount === 1 ? "" : "s"} ({pool.onlineManagerCount} online)
                     </span>
                     {!pool.hasEnrollmentToken && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">no enrollment token</span>}
                   </div>
@@ -243,10 +243,10 @@ function AgentPoolsPanel({ client, canWrite }: { client: FlowistryClient; canWri
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
                   {manager.status === "offline"
-                    ? <>Offline — no live runners reporting{manager.lastSeenAt !== null && ` · last seen ${formatRelative(manager.lastSeenAt)}`}</>
+                    ? <>Offline — no live runners reporting{manager.lastSeenAt !== null && `, last seen ${formatRelative(manager.lastSeenAt)}`}</>
                     : <>
-                      {manager.busyRunners} busy · {manager.readyRunners} ready · {manager.startingRunners} starting / {manager.maxRunners} max (min idle {manager.minIdleRunners})
-                      {manager.lastSeenAt !== null && ` · last seen ${formatRelative(manager.lastSeenAt)}`}
+                      {manager.busyRunners} busy, {manager.readyRunners} ready, {manager.startingRunners} starting / {manager.maxRunners} max (min idle {manager.minIdleRunners})
+                      {manager.lastSeenAt !== null && `, last seen ${formatRelative(manager.lastSeenAt)}`}
                     </>}
                 </p>
                 <p className="mt-1 break-all text-xs text-slate-500 dark:text-neutral-400">
@@ -258,10 +258,12 @@ function AgentPoolsPanel({ client, canWrite }: { client: FlowistryClient; canWri
                     className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-neutral-700 dark:text-neutral-400">{capability}</span>)}
                 </div>
                 {manager.lastSeenAt !== null && <p className="mt-1 text-[11px] text-slate-400 dark:text-neutral-500">
-                  {typeof manager.resources.availableMemoryMb === "number" && `~${manager.resources.availableMemoryMb} MiB free`}
-                  {typeof manager.resources.availableDiskGb === "number" && ` · ~${manager.resources.availableDiskGb} GiB disk`}
-                  {typeof manager.resources.cpus === "number" && ` · ${manager.resources.cpus} CPUs`}
-                  {(manager.activeRuns?.length ?? 0) > 0 && ` · ${manager.activeRuns!.length} active run${manager.activeRuns!.length === 1 ? "" : "s"}`}
+                  {[
+                    typeof manager.resources.availableMemoryMb === "number" ? `~${manager.resources.availableMemoryMb} MiB free` : null,
+                    typeof manager.resources.availableDiskGb === "number" ? `~${manager.resources.availableDiskGb} GiB disk` : null,
+                    typeof manager.resources.cpus === "number" ? `${manager.resources.cpus} CPUs` : null,
+                    (manager.activeRuns?.length ?? 0) > 0 ? `${manager.activeRuns!.length} active run${manager.activeRuns!.length === 1 ? "" : "s"}` : null,
+                  ].filter(Boolean).join(", ")}
                 </p>}
               </div>
               {canWrite && <div className="flex flex-wrap gap-1.5">
@@ -285,7 +287,7 @@ function AgentPoolsPanel({ client, canWrite }: { client: FlowistryClient; canWri
               ? <div className="mt-3 overflow-hidden rounded-md border border-slate-200 dark:border-neutral-800">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-2.5 py-1.5 dark:border-neutral-800 dark:bg-neutral-800/30">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Local runners</span>
-                  <span className="text-[11px] text-slate-400 dark:text-neutral-500">{manager.runners.length} runner{manager.runners.length === 1 ? "" : "s"} · one job per runner</span>
+                  <span className="text-[11px] text-slate-400 dark:text-neutral-500">{manager.runners.length} runner{manager.runners.length === 1 ? "" : "s"}, one job per runner</span>
                 </div>
                 <ul className="divide-y divide-slate-100 dark:divide-neutral-800">
                   {manager.runners.map(runner => <li key={runner.runnerId}

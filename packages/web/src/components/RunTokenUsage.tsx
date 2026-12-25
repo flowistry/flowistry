@@ -72,7 +72,7 @@ export function TicketTokenUsage({ summary }: { summary: TicketRunSummary }) {
         {usage?.partial && <PartialBadge />}
       </h2>
       {runCount > 0 && <span className="text-xs text-slate-500 dark:text-neutral-400">
-        {format(runCount)} {runCount === 1 ? "run" : "runs"} · {format(pipelineCount)} {pipelineCount === 1 ? "pipeline" : "pipelines"}
+        {format(runCount)} {runCount === 1 ? "run" : "runs"} across {format(pipelineCount)} {pipelineCount === 1 ? "pipeline" : "pipelines"}
       </span>}
     </div>
     {usage === null
@@ -106,7 +106,7 @@ export function RunTokenUsage({ usage, results }: { usage: TokenUsage; results: 
             LLM Usage {usage.partial && <PartialBadge />}
           </h2>
           <p className="mt-0.5 text-sm text-slate-600 [overflow-wrap:anywhere] dark:text-neutral-400">
-            {nodes.length === 1 ? nodes[0]!.label : `Run total · ${nodes.length} nodes`}
+            {nodes.length === 1 ? nodes[0]!.label : `Run total across ${nodes.length} nodes`}
           </p>
         </div>
       </div>

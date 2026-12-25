@@ -21,7 +21,7 @@ const logStats = (log: string): string => {
   const lines = log.split("\n").length - (log.endsWith("\n") ? 1 : 0);
   const bytes = new TextEncoder().encode(log).byteLength;
   const size = bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-  return `${lines} line${lines === 1 ? "" : "s"} · ${size}`;
+  return `${lines} line${lines === 1 ? "" : "s"}, ${size}`;
 };
 
 /**
@@ -66,7 +66,7 @@ export default function RunLogsPage({ client, org, project }: Props) {
     <PageHeader icon={ActivityIcon}
       crumbs={[{ label: org.name, to: paths.org(org.slug) }, { label: "Products", to: paths.org(org.slug, "projects") }, { label: project.productName, to: paths.product(org.slug, project.productSlug) },
         { label: project.name, to: paths.project(org.slug, project.productSlug, project.slug) }, { label: "Run logs" }]}
-      title="Run logs" subtitle={`${project.name} · logs written by pipeline runs and Log nodes`}
+      title="Run logs" subtitle={`${project.name} — logs written by pipeline runs and Log nodes`}
       actions={<button type="button" className={btnSecondary} disabled={logs.data === undefined} onClick={logs.reload}>
         <RunningIcon aria-hidden="true" className={`size-4 ${active ? "animate-spin text-indigo-500" : "text-slate-400 dark:text-neutral-500"}`} />
         Refresh
@@ -126,11 +126,11 @@ export default function RunLogsPage({ client, org, project }: Props) {
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">
                   {RUN_STATUS[selected.status].label}</span>
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
-                {new Date(selected.createdAt).toLocaleString()}
-                {selected.startedAt !== null && ` · started ${formatRelative(selected.startedAt)}`}
-                {selected.finishedAt !== null && ` · finished ${formatRelative(selected.finishedAt)}`}
-                {` · ${logStats(selected.log)}`}
+              <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-neutral-400">
+                <span>{new Date(selected.createdAt).toLocaleString()}</span>
+                {selected.startedAt !== null && <span>started {formatRelative(selected.startedAt)}</span>}
+                {selected.finishedAt !== null && <span>finished {formatRelative(selected.finishedAt)}</span>}
+                <span>{logStats(selected.log)}</span>
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">

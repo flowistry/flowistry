@@ -76,10 +76,13 @@ export function Select({
           } }),
           hide(),
         ],
-      }).then(({ x, y, middlewareData }) => {
+      }).then(({ x, y, placement, middlewareData }) => {
         if (menu.current !== popup) return;
         if (middlewareData.hide?.referenceHidden) return setQuery(null);
-        Object.assign(popup.style, { left: `${x}px`, top: `${y}px` });
+        Object.assign(popup.style, {
+          left: `${x}px`, top: `${y}px`,
+          transformOrigin: placement.startsWith("top") ? "top left" : "bottom left",
+        });
         if (popup.style.visibility !== "visible") {
           popup.style.visibility = "visible";
           search.current?.focus({ preventScroll: true });
@@ -150,7 +153,7 @@ export function Select({
     </button>
     {open && createPortal(
       <div ref={menu} style={{ visibility: "hidden" }}
-        className={`fixed left-0 top-0 z-[70] flex max-h-80 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white text-sm text-slate-800 shadow-xl shadow-slate-900/10 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:shadow-black/50 ${menuClassName ?? ""}`}>
+        className={`fixed left-0 top-0 z-[70] flex max-h-80 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-white text-sm text-slate-800 shadow-xl shadow-slate-900/10 animate-[popover-in_160ms_ease-out] motion-reduce:animate-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:shadow-black/50 ${menuClassName ?? ""}`}>
         <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 dark:border-neutral-800">
           <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-slate-400 dark:text-neutral-500" />
           <input ref={search} role="combobox" aria-label={`Search ${label}`} aria-expanded="true" aria-autocomplete="list"

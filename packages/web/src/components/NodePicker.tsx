@@ -50,7 +50,7 @@ export function nodeSearch(onPick: (kind: NodeKind) => void): MenuSearch {
       const subgroup = group?.subgroups?.find(entry => entry.id === subgroupOf(definition));
       return {
         ...nodeItem(definition, onPick),
-        description: `${group?.label ?? definition.group}${subgroup ? ` · ${subgroup.label}` : ""}`,
+        description: `${group?.label ?? definition.group}${subgroup ? ` — ${subgroup.label}` : ""}`,
         keywords: `${definition.hint} ${definition.kind}`,
       };
     }),
@@ -59,6 +59,7 @@ export function nodeSearch(onPick: (kind: NodeKind) => void): MenuSearch {
 
 export default function NodePicker({ onPick, onClose }: { onPick: (kind: NodeKind) => void; onClose: () => void }) {
   return <div className="absolute right-0 top-full z-30 w-72 pt-1">
-    <MenuPanel label="Add node" items={nodeMenu(onPick)} search={nodeSearch(onPick)} onClose={onClose} />
+    <MenuPanel label="Add node" items={nodeMenu(onPick)} search={nodeSearch(onPick)} onClose={onClose}
+      originClassName="origin-top-right" />
   </div>;
 }

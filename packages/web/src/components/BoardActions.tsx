@@ -39,7 +39,11 @@ export default function BoardActions(props: Props) {
     {(error || actions.error) && <Alert variant="error">{error || actions.error}</Alert>}
     {actions.data?.map(a => <div key={a.id} className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3 dark:border-neutral-800">
       <ActionLabel action={a} />
-      <span className={`flex-1 ${muted}`}><code className="break-all">{a.key}</code> · {a.statusIds.length ? `${a.statusIds.length} selected columns` : "All columns"} · {a.typeIds.length ? `${a.typeIds.length} selected types` : "All types"}</span>
+      <span className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 ${muted}`}>
+        <code className="break-all">{a.key}</code>
+        <span>{a.statusIds.length ? `${a.statusIds.length} selected columns` : "All columns"}</span>
+        <span>{a.typeIds.length ? `${a.typeIds.length} selected types` : "All types"}</span>
+      </span>
       {canWrite && <><button className={btnSecondary} onClick={() => { setError(""); setEditing(a); }}>Edit</button>
         <button className={btnDanger} onClick={() => { setError(""); setRemoving(a); }}>Remove</button></>}
     </div>)}
@@ -61,7 +65,7 @@ function Filters({ label, selected, options, onChange }: {
   return <fieldset>
     <legend className="mb-2 font-medium">{label} <span className={muted}>{selected.length ? "Selected only" : "All"}</span></legend>
     <div className="flex flex-wrap gap-2">
-      {[...options, ...missing.map(id => ({ id, name: "Removed · uncheck to clear" }))].map(item =>
+      {[...options, ...missing.map(id => ({ id, name: "Removed (uncheck to clear)" }))].map(item =>
         <Checkbox key={item.id} checked={selected.includes(item.id)} label={item.name}
           onChange={checked => onChange(checked ? [...selected, item.id] : selected.filter(id => id !== item.id))}
           className="px-2.5 py-2 text-xs" />)}
@@ -116,7 +120,7 @@ function Editor({ client, org, project, boardId, original, taken, save, onClose 
     <fieldset disabled={disabled} className="min-w-0 space-y-5 text-sm">
       <ActionEditor resources={{ client, org, project }} draft={draft} change={patch} params={params}
         contextNames={contextNames}
-        pipelines={available} entries={inputs.map(n => ({ id: n.id, label: inputs.filter(i => i.label === n.label).length > 1 ? n.label + " · " + n.id : n.label }))}
+        pipelines={available} entries={inputs.map(n => ({ id: n.id, label: inputs.filter(i => i.label === n.label).length > 1 ? n.label + " (" + n.id + ")" : n.label }))}
         lockedKey={!!original} conflict={conflict} checking={!taken} samples={samples.data ?? []}
         filter={<>
           <Filters label="Columns" options={statuses.data ?? []} selected={draft.statusIds} onChange={statusIds => patch({ statusIds })} />

@@ -425,14 +425,14 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
         { label: "Board", to: boardPath }, { label: `#${t.number}` }]}
       title={current.title || `Ticket #${t.number}`}
       titleControl={editable && <InlineTitle disabled={busy} value={current.title} onChange={title => setEdits(prev => ({ ...prev, title }))} />}
-      subtitle={<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <span>Ticket #{t.number}</span><span aria-hidden="true">·</span>
+      subtitle={<span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span>Ticket #{t.number}</span>
         <span>Created by</span>
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-slate-700 dark:text-neutral-200">
           <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-indigo-100 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200">{creator[0]?.toUpperCase()}</span>
           <span className="break-words">{creator}</span>
         </span>
-        <span aria-hidden="true">·</span><time dateTime={t.createdAt} title={new Date(t.createdAt).toLocaleString()}>
+        <time dateTime={t.createdAt} title={new Date(t.createdAt).toLocaleString()}>
           {new Date(t.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</time>
       </span>}
       actions={canWrite && <div className="flex flex-wrap gap-2">
@@ -566,8 +566,8 @@ function TicketRunRow({ run, org, project }: { run: TicketRun; org: Organization
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{run.pipelineName} Run #{run.number}</span>
         <span className="block truncate text-xs text-slate-500 dark:text-neutral-400">
-          {status.label} · {run.actionLabel ?? (run.sourceEvent === null ? "Manual" : TICKET_EVENT_LABELS[run.sourceEvent])}
-          {took !== undefined && ` · ${took}`}{run.error !== null && ` · ${run.error}`}</span>
+          {status.label} — {run.actionLabel ?? (run.sourceEvent === null ? "Manual" : TICKET_EVENT_LABELS[run.sourceEvent])}
+          {took !== undefined && `, ${took}`}{run.error !== null && `, ${run.error}`}</span>
       </span>
       <time dateTime={run.createdAt} className="hidden shrink-0 text-xs text-slate-500 sm:block dark:text-neutral-400">
         {formatRelative(run.createdAt)}

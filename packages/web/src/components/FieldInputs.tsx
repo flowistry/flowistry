@@ -80,7 +80,7 @@ function fieldOptions(field: FieldDefinition, refs: { user?: Reference[] | undef
   }
   if (field.type === "enum" || field.type === "multi") return field.options.map(value => [value, value]);
   if (field.type === "artifact" || field.type === "artifacts")
-    return artifacts.map(item => [item.id, `${item.key} · v${item.version} · ${item.name}`]);
+    return artifacts.map(item => [item.id, `${item.key} v${item.version} — ${item.name}`]);
   return undefined;
 }
 
@@ -204,7 +204,8 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     {!inline && <span className="block font-medium">{title}{!label && f.required && " *"}</span>}
     {control}
     {problem !== undefined && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{problem}</p>}
-    {!label && !inline && <p className="text-xs text-slate-500 dark:text-neutral-400">{f.description && `${f.description} · `}<code>{f.key}</code></p>}
+    {!label && !inline && <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500 dark:text-neutral-400">
+      {f.description && <span>{f.description}</span>}<code>{f.key}</code></p>}
   </div>;
 }
 

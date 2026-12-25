@@ -50,10 +50,12 @@ export default function RunNodeInspector({ node, step, run, onClose }: Props) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="truncate text-base font-semibold" title={node.label}>{node.label}</h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-neutral-400">
-            Run #{run.number} · {nodeCatalog[node.kind]?.label ?? node.kind} · {status}
-            {step?.ms !== undefined && ` · ${formatDuration(step.ms)}`}
-            {step?.iterations !== undefined && ` · ${step.iterations} ${step.iterations === 1 ? "iteration" : "iterations"}`}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-neutral-400">
+            <span>Run #{run.number}</span>
+            <span>{nodeCatalog[node.kind]?.label ?? node.kind}</span>
+            <span>{status}</span>
+            {step?.ms !== undefined && <span>{formatDuration(step.ms)}</span>}
+            {step?.iterations !== undefined && <span>{step.iterations} {step.iterations === 1 ? "iteration" : "iterations"}</span>}
           </p>
           {step?.usage && <TokenSummary usage={step.usage} />}
         </div>

@@ -82,7 +82,7 @@ export default function OrgSettingsPage({ client, ctx, org, onSaved, onDeleted }
           { label: "Settings" },
         ]}
         title="Org Settings"
-        subtitle={`${org.name} · organization details`}
+        subtitle={`${org.name} — organization details`}
       />
       <div className="space-y-6 px-4 py-6 sm:px-8">
         <form

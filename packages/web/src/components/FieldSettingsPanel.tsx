@@ -397,7 +397,11 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
                   </button>}
                   <StatusIcon name={fieldDisplayIcon(field)} color={fieldDisplayColor(field)} className="size-4 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{field.label} {field.required && "*"} {field.dynamic && <span className="font-normal text-slate-400 dark:text-neutral-500">· Dynamic</span>}</p>
+                    <p className="flex min-w-0 items-center gap-1.5 truncate font-medium">
+                      <span className="truncate">{field.label}</span>
+                      {field.required && <span aria-label="Required" title="Required">*</span>}
+                      {field.dynamic && <span className={`${typeBadge} font-normal`}>Dynamic</span>}
+                    </p>
                     <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
                       <code className="truncate">{field.key}</code>
                       <span className={typeBadge}>{FIELD_TYPE_LABELS[field.type] ?? field.type}</span>
@@ -434,7 +438,7 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
               <p className={`${muted} flex min-w-0 items-center gap-1.5`}>
                 <code className="truncate">{field.key}</code>
                 <span className={typeBadge}>{FIELD_TYPE_LABELS[field.type] ?? field.type}</span>
-                <span className="truncate">· {fieldGroup(field)}</span>
+                <span className="truncate">{fieldGroup(field)}</span>
               </p>
             </div>
             <FieldFlagIcons field={field} />
@@ -829,7 +833,9 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
                   setClearRemoved(false);
                 }} />
               {row.original && <span className={`shrink-0 ${muted}`}>
-                {renamed ? (count > 0 ? `renamed · migrates ${count} ticket${count === 1 ? "" : "s"}` : "renamed") : count > 0 ? `${count} ticket${count === 1 ? "" : "s"}` : ""}
+                {renamed
+                  ? `renamed${count > 0 ? `, migrates ${count} ticket${count === 1 ? "" : "s"}` : ""}`
+                  : count > 0 ? `${count} ticket${count === 1 ? "" : "s"}` : ""}
               </span>}
               <button type="button" className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-red-400"
                 aria-label={`Remove choice ${index + 1}`} title="Remove choice" disabled={busy}

@@ -143,10 +143,12 @@ function MetricChart({ title, points, domainStart, domainEnd, valueLabel, subLab
     <div className="mt-1 flex items-baseline justify-between gap-2 text-[10px] text-slate-400 dark:text-neutral-500">
       <span className="truncate">
         {activePoint !== null
-          ? `at +${formatDuration(activeOffset)} · peak ${valueLabel(peak)}`
+          ? `at +${formatDuration(activeOffset)}, peak ${valueLabel(peak)}`
           : `peak ${valueLabel(peak)}`}
       </span>
-      <span className="shrink-0 truncate text-right font-mono">{subLabel} · {durationLabel}</span>
+      <span className="flex shrink-0 items-center gap-2 truncate text-right font-mono">
+        <span>{subLabel}</span><span>{durationLabel}</span>
+      </span>
     </div>
   </div>;
 }

@@ -98,7 +98,7 @@ export default function ProjectPage({ client, ctx, org, project, section, reposi
   if (section !== "overview") {
     return (
       <>
-        <PageHeader icon={meta.icon} crumbs={crumbs} title={meta.label} badge="Project" subtitle={`${project.name} · ${project.productName} · ${org.name}`} />
+        <PageHeader icon={meta.icon} crumbs={crumbs} title={meta.label} badge="Project" subtitle={`${project.productName} — ${org.name}`} />
         <div className="px-4 py-6 sm:px-8">
           <EmptyState icon={meta.icon} title={`${meta.label} is empty`} description={meta.blurb} />
         </div>
@@ -113,7 +113,7 @@ export default function ProjectPage({ client, ctx, org, project, section, reposi
         title={project.name}
         badge="Project"
         icon={FolderIcon}
-        subtitle={`Project · ${project.productName} · ${org.name}`}
+        subtitle={`${project.productName} — ${org.name}`}
       />
       <div className="grid items-start gap-5 px-4 py-6 sm:px-8 lg:grid-cols-3">
         <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">

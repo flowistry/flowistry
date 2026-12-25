@@ -216,7 +216,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
         className="flex items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
         <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
-        {status.label} · Run #{last.number} ↗
+        {status.label} — Run #{last.number} ↗
       </Link>}
     </div>;
   }
@@ -252,7 +252,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
         className="mb-0.5 ml-10 flex w-fit items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
         <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
-        {status.label} · Run #{last.number} ↗
+        {status.label} — Run #{last.number} ↗
       </Link>}
     </div>;
   }
@@ -291,7 +291,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
   return <>
     {trigger}
     {selected && <Modal title={selected.label || "Action"} width="max-w-lg" stickyFooter
-      description={`#${ticket.number} · ${selected.pipelineName}${selected.source === "ticket" ? " · ticket action" : ""}`}
+      description={`Ticket #${ticket.number} — ${selected.pipelineName}${selected.source === "ticket" ? " (ticket action)" : ""}`}
       onClose={closeAction}
       footer={<><button className={btnSecondary} disabled={busy || uploading} onClick={closeAction}>Cancel</button>
         <button className={btnPrimary} disabled={busy || uploading || !!reason || !!problem}

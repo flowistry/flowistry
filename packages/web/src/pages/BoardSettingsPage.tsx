@@ -93,7 +93,7 @@ function BoardSettingsInner({ client, org, project, board, canWrite, refreshBoar
         { label: "Settings" },
       ]}
       title={`${board.name} settings`}
-      subtitle={`${project.name} · columns and ticket types for this board`}
+      subtitle={`${project.name} — columns and ticket types for this board`}
       actions={<Link to={paths.board(org.slug, project.productSlug, project.slug, board.id)} className={btnSecondary}>
         <ArrowLeftIcon aria-hidden="true" className="size-4" />Board
       </Link>} />

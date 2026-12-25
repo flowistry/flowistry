@@ -351,7 +351,7 @@ export function AgentToolsModal({ selected, selectedPipelineTools, pipelineTools
                       <p className="text-xs leading-5 text-slate-500 dark:text-neutral-400">{choice.hint}</p>
                       {choice.pipeline !== undefined && <p className="mt-1 text-[11px] leading-4 text-slate-400 dark:text-neutral-500">
                         Tool name <code className="font-mono text-slate-500 dark:text-neutral-400">{choice.functionName}</code>
-                        {" · "}starts at input node <span className="font-medium text-slate-500 dark:text-neutral-400">{choice.pipeline.inputNodeLabel}</span>
+                        {" "}starts at input node <span className="font-medium text-slate-500 dark:text-neutral-400">{choice.pipeline.inputNodeLabel}</span>
                       </p>}
                       {choice.settings.length > 0
                         ? <ToolSettingFields settings={choice.settings} values={values}

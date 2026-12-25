@@ -47,7 +47,7 @@ const formats = {
 
 function Source({ source, runPath }: { source: ApprovalSource; runPath: RunPath }) {
   return <Link className={link} to={runPath(source.pipelineId, source.runId)}>
-    {source.pipelineName} · Run #{source.runNumber}
+    {source.pipelineName} Run #{source.runNumber}
   </Link>;
 }
 
@@ -93,7 +93,7 @@ function ReviewContent({ item, version, artifacts, artifactBase }: Pick<Props, "
     const artifact = artifacts.find(a => a.id === text.toLowerCase());
     const url = `${artifactBase}/${encodeURIComponent(text)}`;
     return <div className="space-y-3">
-      <a href={url} className={link} download={artifact?.name ?? true}>Download {artifact ? `${artifact.name} · v${artifact.version}` : "artifact"}</a>
+      <a href={url} className={link} download={artifact?.name ?? true}>Download {artifact ? `${artifact.name} (v${artifact.version})` : "artifact"}</a>
       {artifact && <ArtifactContent item={artifact} url={url} />}
     </div>;
   }
@@ -193,7 +193,7 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
                 {approved}/{required.length} required items approved</span>}
               {isPending && hasRejected && <span className="font-medium text-rose-700 dark:text-rose-400">
                 {rejectedCount} {rejectedCount === 1 ? "item" : "items"} rejected</span>}
-              {set.cancelledBy && <span>Cancelled by {set.cancelledBy.name} · {new Date(set.cancelledBy.at).toLocaleString()}</span>}
+              {set.cancelledBy && <span>Cancelled by {set.cancelledBy.name} on {new Date(set.cancelledBy.at).toLocaleString()}</span>}
               {canWrite && isPending && <div className="ml-auto flex flex-wrap items-center gap-2">
                 <button type="button" disabled={busy || !canSubmitApprovals}
                   title={hasRejected ? "This set has a rejected item. Submit reject instead."
@@ -228,11 +228,11 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
       </>}>{error && <Alert variant="error">{error}</Alert>}</Modal>}
     {review && <Modal width={review.item.format === "choice" ? "max-w-2xl" : "max-w-4xl"} stickyFooter
       title={review.item.name} onClose={() => { if (!busy) close(); }}
-      description={<div className={`flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere] ${muted}`}>
+      description={<div className={`flex flex-wrap items-center gap-x-3 gap-y-1 [overflow-wrap:anywhere] ${muted}`}>
         <span>{review.set.title}</span>
-        <span>·</span>
-        <span>{review.item.required ? "Required" : "Optional"}</span>
-        <span>·</span>
+        <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-medium dark:border-neutral-700">
+          {review.item.required ? "Required" : "Optional"}
+        </span>
         {review.item.versions.length === 1 ? <span>Version {review.version.version}</span> : (
           <label className="inline-flex items-center gap-1 rounded-md hover:text-indigo-600 focus-within:ring-2 focus-within:ring-indigo-500 dark:hover:text-indigo-300">
             <HistoryIcon className="size-3.5" aria-hidden="true" />
@@ -247,17 +247,19 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
               }}
               options={[...review.item.versions].reverse().map(v => ({
                 value: String(v.version),
-                label: `Version ${v.version} · ${v.decision ? states[v.decision.action].label : "Unreviewed"}`,
+                label: `Version ${v.version} (${v.decision ? states[v.decision.action].label : "Unreviewed"})`,
               }))} />
           </label>
         )}
       </div>}
       footer={<div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
         <div className={`min-w-0 flex-auto [overflow-wrap:anywhere] ${muted}`}>
-          <Source source={review.version.source} runPath={runPath} /> · <time dateTime={review.version.createdAt}
-            title={new Date(review.version.createdAt).toLocaleString()}>
-            {new Date(review.version.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-          </time>
+          <span className="inline-flex flex-wrap items-center gap-x-2">
+            <Source source={review.version.source} runPath={runPath} />
+            <time dateTime={review.version.createdAt} title={new Date(review.version.createdAt).toLocaleString()}>
+              {new Date(review.version.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            </time>
+          </span>
         </div>
         <div className="ml-auto flex items-center gap-2">
           {pending ? <>
@@ -310,7 +312,7 @@ export default function TicketApprovals({ api, ticketNumber, canWrite, reload, r
           <strong>Suggested related changes: </strong>{review.version.suggestion}
         </p>}
         {review.version.decision && <div className="space-y-1">
-          <p className={muted}>{states[review.version.decision.action].label} by {review.version.decision.name} · {new Date(review.version.decision.at).toLocaleString()}</p>
+          <p className={muted}>{states[review.version.decision.action].label} by {review.version.decision.name} on {new Date(review.version.decision.at).toLocaleString()}</p>
           {review.version.decision.customAnswer && <div><strong>Answer</strong><CommentBody text={review.version.decision.answer ?? ""} /></div>}
           {review.version.decision.feedback && <div><strong>Comment</strong><CommentBody text={review.version.decision.feedback} /></div>}
         </div>}

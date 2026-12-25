@@ -42,7 +42,7 @@ export default function MemoryPage({ client, ctx, org, project }: Props) {
     <PageHeader icon={BookOpenIcon}
       crumbs={[{ label: org.name, to: paths.org(org.slug) }, { label: "Products", to: paths.org(org.slug, "projects") }, { label: project.productName, to: paths.product(org.slug, project.productSlug) },
     { label: project.name, to: paths.project(org.slug, project.productSlug, project.slug) }, { label: "Memory" }]}
-      title="Memory" subtitle={`${project.name} · what pipelines know before they run`} />
+      title="Memory" subtitle={`${project.name} — what pipelines know before they run`} />
     {list.error !== null ? <div className="px-4 py-6 sm:px-8"><Alert variant="error">{list.error}</Alert></div>
       : !list.data ? <Loading />
         : <div className="grid items-start gap-5 px-4 py-6 sm:px-8 xl:grid-cols-[20rem_minmax(0,1fr)]">

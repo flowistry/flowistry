@@ -41,9 +41,9 @@ function position(x: number, y: number, count: number, panelWidth = width): CSSP
 }
 
 /** A panel at any depth. Only the hovered (or keyboard-opened) branch is mounted. */
-export function MenuPanel({ items, label, onClose, onBack, style, focusFirst = false, search }: {
+export function MenuPanel({ items, label, onClose, onBack, style, focusFirst = false, search, originClassName = "origin-top-left" }: {
   items: ContextMenuItem[]; label: string; onClose: () => void; onBack?: () => void;
-  style?: CSSProperties; focusFirst?: boolean; search?: MenuSearch | undefined;
+  style?: CSSProperties; focusFirst?: boolean; search?: MenuSearch | undefined; originClassName?: string | undefined;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -70,7 +70,7 @@ export function MenuPanel({ items, label, onClose, onBack, style, focusFirst = f
     setChild({ item, opener, focus, style: position(x, opener.getBoundingClientRect().top - 4, item.submenu.length, childWidth) });
   }
   return <div ref={panel} role="menu" aria-label={label} style={style}
-    className="z-50 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+    className={`z-50 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl animate-[popover-in_160ms_ease-out] motion-reduce:animate-none dark:border-neutral-700 dark:bg-neutral-900 ${originClassName}`}
     onKeyDown={e => {
       if (e.key === "Escape" || (e.key === "ArrowLeft" && onBack)) {
         e.preventDefault(); e.stopPropagation(); (onBack ?? onClose)();

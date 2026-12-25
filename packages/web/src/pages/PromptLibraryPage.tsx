@@ -27,7 +27,7 @@ export default function PromptLibraryPage({ client, ctx, org, project }: Props) 
         { label: "Prompt Library" },
       ]}
       title="Prompt Library"
-      subtitle={`${project.name} · reusable prompt templates for LLM Call, Agent and template fields`} />
+      subtitle={`${project.name} — reusable prompt templates for LLM Call, Agent and template fields`} />
     <div className="px-4 py-6 sm:px-8">
       <PromptLibrary client={client} org={org} project={project} canWrite={canWrite} />
     </div>
