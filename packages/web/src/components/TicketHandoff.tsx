@@ -1,7 +1,7 @@
 import MarkdownEditor from "./MarkdownEditor.js";
 import { useEffect, useState } from "react";
-import { appliesTo, artifactLimit, fieldKey, type FieldDefinition, type FieldSettings, type FlowistryClient,
-  type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
+import { appliesTo, artifactLimit, fieldDisplayColor, fieldDisplayIcon, fieldKey, type FieldDefinition, type FieldSettings,
+  type FlowistryClient, type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
 import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, parseFieldDraftRaw, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
@@ -13,6 +13,7 @@ import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import CommentBody from "./CommentBody.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
+import { StatusIcon } from "./StatusIcon.js";
 import Tooltip from "./Tooltip.js";
 
 type Api = ReturnType<FlowistryClient["tickets"]>;
@@ -94,7 +95,7 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
         onToggle={() => setExpandedOverrides(current => ({ ...current, [name]: !expanded }))}
         countLabel={`${fields.length} field${fields.length === 1 ? "" : "s"}`}
         className={sidebar ? "text-sm" : undefined}>
-        <dl className="divide-y divide-slate-200/70 dark:divide-neutral-800">{fields.map(f => {
+        <dl className="space-y-2.5 pt-2 pb-1">{fields.map(f => {
           const v = ticket.fields?.[f.key];
           const isFile = f.type === "artifact" || f.type === "artifacts";
           const readOnlyReason = !f.human
@@ -106,8 +107,15 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
           const editing = editable && editingKey === f.key;
           const rawValue = draft[f.key] ?? displayValue(v, f.type === "json");
           const preview = previewFieldValue(f, draft[f.key], v);
-          return <div key={f.key} className="min-w-0 space-y-1.5 py-3 first:pt-2 last:pb-2">
+          return <div key={f.key}
+            className={`min-w-0 rounded-lg border p-3 text-sm shadow-xs transition-colors dark:shadow-none ${
+              editing
+                ? "border-indigo-300 bg-white ring-2 ring-indigo-500/10 dark:border-indigo-500/50 dark:bg-neutral-900"
+                : "border-slate-200/90 bg-white hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/75 dark:hover:border-neutral-700"}`}>
             <dt className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="grid size-6 shrink-0 place-items-center rounded-md bg-slate-50 ring-1 ring-slate-200/80 dark:bg-neutral-800/80 dark:ring-neutral-700/80">
+                <StatusIcon name={fieldDisplayIcon(f)} color={fieldDisplayColor(f)} className="size-3.5 shrink-0" />
+              </span>
               <span className={`${muted} inline-flex min-w-0 flex-wrap items-center gap-1.5 break-words font-medium`}>
                 <span title={`${f.key}${f.description ? ` · ${f.description}` : ""}`}>{f.label}{f.required && " *"}</span>
                 {readOnlyReason !== undefined && <Tooltip title="Can't edit this field" description={readOnlyReason} className="inline-flex shrink-0">
@@ -119,13 +127,13 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
               </span>
               {editable && <button type="button" aria-expanded={editing}
                 aria-label={editing ? `Preview ${f.label}` : `Edit ${f.label}`}
-                className="-my-1 ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
                 onClick={() => setEditingKey(editing ? null : f.key)}>
                 {editing ? <EyeIcon aria-hidden="true" className="size-3.5" /> : <RenameIcon aria-hidden="true" className="size-3.5" />}
                 {editing ? "Preview" : "Edit"}
               </button>}
             </dt>
-            <dd className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <dd className="mt-2 min-w-0 space-y-1 pl-8 [overflow-wrap:anywhere]">
               {editing ? <>
                 <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />
                 {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
