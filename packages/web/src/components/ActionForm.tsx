@@ -47,6 +47,7 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
 }) {
   const [uploading, setUploading] = useState("");
   const [uploadingName, setUploadingName] = useState("");
+  const [uploadedMeta, setUploadedMeta] = useState<Record<string, { name: string; size: number }>>({});
   const [error, setError] = useState("");
   const update = (name: string, value: string) => setValues({ ...values, [name]: value });
 
@@ -54,7 +55,11 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
     if (!file) return;
     if (preview) { update(field.name, file.name); return; }
     setUploading(field.name); setUploadingName(file.name); onUploading(true); setError("");
-    try { update(field.name, (await uploadProjectImage(files, file)).url); }
+    try {
+      const uploaded = await uploadProjectImage(files, file);
+      setUploadedMeta(prev => ({ ...prev, [field.name]: { name: uploaded.name, size: uploaded.size } }));
+      update(field.name, uploaded.url);
+    }
     catch (err) { setError(apiErrorMessage(err)); }
     finally { setUploading(""); setUploadingName(""); onUploading(false); }
   }
@@ -86,12 +91,17 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
             {isProjectImage(value) && <ZoomableImage src={value} alt={label}
               imgClassName="max-h-40 w-auto max-w-full object-contain" />}
             <FileDropzone id={`action-field-${field.name}`} label={label}
-              prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+              prompt="Drop an image here or click to browse"
               activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
               accept="image/*" maxSize={8 * 1024 * 1024}
               disabled={disabled} busy={uploading === field.name}
               fileName={uploading === field.name ? uploadingName || undefined
-                : preview && value !== "" && !isProjectImage(value) ? value : undefined}
+                : value === "" ? undefined
+                  : preview && !isProjectImage(value) ? value
+                    : uploadedMeta[field.name]?.name ?? "Current image"}
+              fileSize={uploading !== field.name && value !== "" && !preview ? uploadedMeta[field.name]?.size : undefined}
+              thumbnail={uploading !== field.name && isProjectImage(value)
+                ? <img src={value} alt="" className="size-full object-cover" /> : undefined}
               onFile={file => void pick(field, file)}
               onClear={value !== "" && uploading !== field.name ? () => update(field.name, "") : undefined}
               clearLabel={`Remove ${label}`} />

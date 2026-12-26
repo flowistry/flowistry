@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { FileIcon, RunningIcon, UploadIcon, XIcon } from "./icons.js";
 
 function formatSize(bytes: number): string {
@@ -24,7 +24,7 @@ function matchesAccept(file: File, accept: string | undefined): boolean {
 /** Dashed drag-and-drop upload area with click/keyboard file picking and a selected-file state. */
 export default function FileDropzone({
   id, label, prompt, activePrompt, hint, accept, disabled = false, busy = false, busyLabel,
-  fileName, fileSize, maxSize, onFile, onClear, clearLabel, className,
+  fileName, fileSize, thumbnail, maxSize, onFile, onClear, clearLabel, className,
 }: {
   id?: string | undefined;
   /** Accessible label for the file input. */
@@ -38,6 +38,8 @@ export default function FileDropzone({
   busyLabel?: string | undefined;
   fileName?: string | undefined;
   fileSize?: number | undefined;
+  /** Optional thumbnail shown instead of the file icon in the selected state. */
+  thumbnail?: ReactNode | undefined;
   /** Maximum file size in bytes; larger files are rejected before upload. */
   maxSize?: number | undefined;
   onFile: (file: File) => void;
@@ -117,8 +119,11 @@ export default function FileDropzone({
           </span>
         : selected
           ? <span className="flex w-full min-w-0 items-center gap-3 pr-6 text-left">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
-                <FileIcon aria-hidden="true" className="size-4.5" />
+              <span className={`grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg ${
+                thumbnail !== undefined
+                  ? "border border-slate-200 bg-slate-100 dark:border-neutral-700 dark:bg-neutral-800"
+                  : "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300"}`}>
+                {thumbnail ?? <FileIcon aria-hidden="true" className="size-4.5" />}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-slate-900 dark:text-neutral-100">{fileName}</span>

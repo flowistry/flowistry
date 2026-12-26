@@ -40,12 +40,16 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
             {isProjectImage(value) && <ZoomableImage src={value} alt={fileName ?? field.name}
               imgClassName="max-h-40 w-auto max-w-full object-contain" />}
             <FileDropzone label={`Upload image for ${field.name}`}
-              prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+              prompt="Drop an image here or click to browse"
               activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
               accept="image/*" maxSize={8 * 1024 * 1024}
               disabled={disabled} busy={uploading}
-              fileName={uploading ? fileName : undefined}
-              onFile={file => onPick(file)} />
+              fileName={!uploading && value !== "" ? fileName ?? "Current image" : undefined}
+              thumbnail={!uploading && isProjectImage(value)
+                ? <img src={value} alt="" className="size-full object-cover" /> : undefined}
+              onFile={file => onPick(file)}
+              onClear={value !== "" && !uploading ? () => onChange("") : undefined}
+              clearLabel={`Remove image from ${field.name}`} />
           </div>
           : <input className={`${inputCls} mt-1`} disabled={disabled || uploading}
               type={field.type === "number" ? "number" : "date"}
@@ -58,9 +62,6 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
       <span className={`rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide dark:bg-neutral-800 ${PORT_TYPE_STYLE[field.type].label}`}>
         {field.type}</span>
       {uploading && <span className="text-xs text-slate-400 dark:text-neutral-500">Uploading…</span>}
-      {field.type === "image" && value !== "" && !uploading && <button type="button"
-        className="ml-auto cursor-pointer text-xs text-slate-400 transition-colors hover:text-red-600 dark:text-neutral-500"
-        onClick={() => onChange("")}>Remove</button>}
     </span>
     {control}
   </Container>;

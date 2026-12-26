@@ -93,6 +93,7 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   const [choiceQuery, setChoiceQuery] = useState("");
   const [imageBusy, setImageBusy] = useState(false);
   const [imageName, setImageName] = useState("");
+  const [imageMeta, setImageMeta] = useState<{ url: string; name: string; size: number } | null>(null);
   const [imageError, setImageError] = useState("");
   const multiple = f.type === "multi" || f.type === "artifacts";
   const refs = useContext(FieldReferences);
@@ -108,7 +109,11 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     if (refs.files === undefined) { setImageError("Image uploads are unavailable here."); return; }
     setImageName(file.name);
     setImageBusy(true); setImageError("");
-    try { update((await uploadProjectImage(refs.files, file)).url); }
+    try {
+      const uploaded = await uploadProjectImage(refs.files, file);
+      setImageMeta({ url: uploaded.url, name: uploaded.name, size: uploaded.size });
+      update(uploaded.url);
+    }
     catch (err) { setImageError(apiErrorMessage(err)); }
     finally { setImageBusy(false); setImageName(""); }
   }
@@ -162,17 +167,22 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
       {clear && <span className="absolute inset-y-0 right-1.5 flex items-center">{clear}</span>}
     </div>;
   } else if (f.type === "image") {
+    const hasImage = value !== "";
+    const selectedMeta = imageMeta?.url === value ? imageMeta : null;
     control = <div className="space-y-2">
       {isProjectImage(value) && <ZoomableImage src={value} alt={title}
         imgClassName="max-h-[30rem] w-auto max-w-full object-contain" />}
       <FileDropzone label={`Upload image for ${title}`}
-        prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+        prompt="Drop an image here or click to browse"
         activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
         accept="image/*" maxSize={8 * 1024 * 1024}
         disabled={imageBusy} busy={imageBusy}
-        fileName={imageBusy ? imageName || undefined : undefined}
+        fileName={imageBusy ? imageName || undefined : hasImage ? selectedMeta?.name ?? "Current image" : undefined}
+        fileSize={!imageBusy && hasImage ? selectedMeta?.size : undefined}
+        thumbnail={!imageBusy && isProjectImage(value)
+          ? <img src={value} alt="" className="size-full object-cover" /> : undefined}
         onFile={file => void pickImage(file)}
-        onClear={value !== "" && !imageBusy ? () => update("") : undefined}
+        onClear={hasImage && !imageBusy ? () => { setImageMeta(null); update(""); } : undefined}
         clearLabel={`Clear ${title}`} />
       {imageError !== "" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{imageError}</p>}
     </div>;
