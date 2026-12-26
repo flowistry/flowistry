@@ -25,6 +25,7 @@ export {
   ChevronRight as ChevronRightIcon,
   ChevronUp as ChevronUpIcon,
   ArrowLeft as ArrowLeftIcon,
+  ArrowUpRight as ArrowUpRightIcon,
   LogIn as LogInIcon,
   LogOut as SignOutIcon,
   Lock as LockIcon,

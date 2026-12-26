@@ -11,9 +11,10 @@ import Alert from "./Alert.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
 import { seedRunValues } from "./PipelineField.js";
-import { RunningIcon } from "./icons.js";
+import { ArrowUpRightIcon, CircleMinusIcon, CircleXIcon, ClockIcon, RunningIcon } from "./icons.js";
 import { SWATCH_BG, StatusIcon } from "./StatusIcon.js";
-import { apiErrorMessage, btnPrimary, btnSecondary, Loading, RUN_STATUS, runStatusIconCls } from "./ui.js";
+import Tooltip from "./Tooltip.js";
+import { apiErrorMessage, btnPrimary, btnSecondary, Loading, RUN_STATUS } from "./ui.js";
 
 const ACTION_SECONDARY: Record<TicketStatusColor, string> = {
   slate: "border-slate-300 bg-slate-400/5 text-slate-600 dark:border-slate-600 dark:bg-slate-400/10 dark:text-slate-300",
@@ -70,6 +71,32 @@ interface Props {
   reload: () => void; blocked?: string;
   /** Board mode: show the actions as a context menu anchored to the trigger button. */
   menu?: { anchor: HTMLElement; onClose: () => void };
+}
+
+const neutralBadge = "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-neutral-300 dark:hover:bg-white/10";
+const runBadges = {
+  succeeded: { icon: RUN_STATUS.succeeded.icon, cls: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20" },
+  failed: { icon: CircleXIcon, cls: "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20" },
+  running: { icon: RunningIcon, cls: "bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20" },
+  interrupted: { icon: RUN_STATUS.interrupted.icon, cls: "bg-orange-50 text-orange-800 hover:bg-orange-100 dark:bg-orange-500/10 dark:text-orange-400 dark:hover:bg-orange-500/20" },
+  queued: { icon: ClockIcon, cls: neutralBadge },
+  cancelled: { icon: CircleMinusIcon, cls: neutralBadge },
+};
+
+function LastRunBadge({ run, runPath, inMenu = false }: {
+  run: NonNullable<AvailableAction["lastRun"]>; runPath: Props["runPath"]; inMenu?: boolean;
+}) {
+  const { icon: Icon, cls } = runBadges[run.status];
+  const title = `Run #${run.number}: ${RUN_STATUS[run.status].label}`;
+  const time = `${run.startedAt ? "Started" : "Queued"} ${new Date(run.startedAt ?? run.createdAt).toLocaleString()}`;
+  return <Tooltip title={title} description={time} className="inline-flex shrink-0">
+    <Link to={runPath(run.pipelineId, run.id)} role={inMenu ? "menuitem" : undefined} aria-label={`${title}, ${time}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 ${cls}`}>
+      <Icon aria-hidden="true" className={`size-3.5 ${run.status === "running" ? "motion-safe:animate-spin" : ""}`} />
+      Run #{run.number}
+      <ArrowUpRightIcon aria-hidden="true" className="-ml-0.5 size-3 opacity-75" />
+    </Link>
+  </Tooltip>;
 }
 
 /** Floating menu anchored to a board card's actions button, styled like the canvas context menu. */
@@ -198,36 +225,26 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
 
   const problem = selected ? fieldsProblem(selected.fields, values) : undefined;
   const visible = list.slice(0, 3);
-  function actionRow(a: AvailableAction, withDescription: boolean) {
-    const last = a.lastRun;
-    const status = last ? RUN_STATUS[last.status] : null;
-    const RunStatusIcon = status?.icon;
+  function actionRow(a: AvailableAction) {
     const disabled = busy || !!reason || !!a.disabledReason;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
-      <button type="button" role={menu ? "menuitem" : undefined}
-        className="max-w-full cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-neutral-900"
-        disabled={disabled} aria-busy={a.running}
-        title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
-        <ActionLabel action={a} interactive={!disabled} />
-      </button>
-      {withDescription && a.description && <p className="line-clamp-2 text-xs leading-5 text-slate-500 dark:text-neutral-400">
-        {markdownSummary(a.description)}</p>}
+      <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+        <button type="button"
+          className="max-w-full cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-neutral-900"
+          disabled={disabled} aria-busy={a.running}
+          title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
+          <ActionLabel action={a} interactive={!disabled} />
+        </button>
+        {a.lastRun && <LastRunBadge run={a.lastRun} runPath={runPath} />}
+      </div>
       {a.disabledReason && <span className="max-w-64 text-xs text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
-      {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
-        className="flex items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
-        <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
-        {status.label} — Run #{last.number} ↗
-      </Link>}
     </div>;
   }
   function menuActionRow(a: AvailableAction) {
-    const last = a.lastRun;
-    const status = last ? RUN_STATUS[last.status] : null;
-    const RunStatusIcon = status?.icon;
     const primary = a.form?.style === "primary";
-    return <div key={a.id} className="flex flex-col">
+    return <div key={a.id} className="flex items-center gap-1">
       <button type="button" role="menuitem"
-        className={`group flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:cursor-not-allowed disabled:opacity-50 ${
           primary
             ? "text-indigo-700 hover:bg-indigo-50 active:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/15 dark:active:bg-indigo-500/20"
             : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:hover:text-neutral-50 dark:active:bg-neutral-700/70"
@@ -241,19 +258,15 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-medium">{a.label || "Action"}</span>
-            {a.running && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-amber-500" />}
+            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{a.label || "Action"}</span>
+            {a.running && !a.lastRun && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 text-amber-500 motion-safe:animate-spin" />}
           </span>
           {a.description && <span className="mt-0.5 block line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
             {markdownSummary(a.description)}</span>}
           {a.disabledReason && <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
         </span>
       </button>
-      {last && status && RunStatusIcon && <Link to={runPath(last.pipelineId, last.id)}
-        className="mb-0.5 ml-10 flex w-fit items-center gap-1 text-xs text-indigo-600 hover:underline dark:text-indigo-400">
-        <RunStatusIcon aria-hidden="true" className={`size-3 shrink-0 ${runStatusIconCls(status)}`} />
-        {status.label} — Run #{last.number} ↗
-      </Link>}
+      {a.lastRun && <LastRunBadge run={a.lastRun} runPath={runPath} inMenu />}
     </div>;
   }
   const messages = <>
@@ -268,7 +281,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
     {actions.data && !list.length && <p className="text-sm">No matching actions.</p>}
     {reason && <p className="text-xs text-slate-500 dark:text-neutral-400">{reason}</p>}
     <div className="flex flex-wrap items-start gap-3">
-      {(expanded ? list : visible).map(a => actionRow(a, false))}
+      {(expanded ? list : visible).map(actionRow)}
       {list.length > visible.length && <button className={btnSecondary} onClick={() => setExpanded(!expanded)}>
         {expanded ? "Show less" : `+${list.length - visible.length} more`}</button>}
     </div>

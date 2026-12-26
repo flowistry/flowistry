@@ -117,6 +117,7 @@ async function applicable(db: Pick<Db, "select">, ticket: Subject) {
 async function history(db: Pick<Db, "selectDistinctOn">, ticketId: string, ids: string[]) {
   const rows = await db.selectDistinctOn([pipelineRuns.actionId], {
     actionId: pipelineRuns.actionId, pipelineId: pipelineRuns.pipelineId, id: pipelineRuns.id, number: pipelineRuns.number, status: pipelineRuns.status,
+    createdAt: pipelineRuns.createdAt, startedAt: pipelineRuns.startedAt,
     succeeded: sql<boolean>`bool_or(${pipelineRuns.status} = 'succeeded') over (partition by ${pipelineRuns.actionId})`,
   }).from(pipelineRuns).where(and(eq(pipelineRuns.ticketId, ticketId), inArray(pipelineRuns.actionId, ids)))
     .orderBy(pipelineRuns.actionId, desc(pipelineRuns.createdAt));
@@ -152,7 +153,10 @@ export async function listActions(db: Db, ticket: Subject, canReadRuns: boolean)
     catch (err) { disabledReason = err instanceof Error ? err.message : "Pipeline input unavailable."; }
     return [{ ...action, fields, running: inProgress(last), source: row.ticketId ? "ticket" : "board", pipelineName: target.name,
       pipelineRevision: target.revision, ...(disabledReason && { disabledReason }),
-      ...(canReadRuns && last && { lastRun: { id: last.id, pipelineId: last.pipelineId, number: last.number, status: last.status } }) }];
+      ...(canReadRuns && last && { lastRun: {
+        id: last.id, pipelineId: last.pipelineId, number: last.number, status: last.status,
+        createdAt: last.createdAt, startedAt: last.startedAt,
+      } }) }];
   });
 }
 

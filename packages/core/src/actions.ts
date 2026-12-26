@@ -54,7 +54,7 @@ export interface AvailableAction extends SavedAction {
   fields: TriggerField[];
   running: boolean;
   disabledReason?: string;
-  lastRun?: Pick<PipelineRun, "id" | "number" | "status"> & { pipelineId: string };
+  lastRun?: Pick<PipelineRun, "id" | "number" | "status" | "createdAt" | "startedAt"> & { pipelineId: string };
 }
 export const actionLaunchSchema = z.object({
   requestId: z.uuid(), revision: z.uuid(), pipelineRevision: z.number().int().positive(),
