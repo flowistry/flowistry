@@ -27,16 +27,24 @@ export function projectImageId(value: string): string | null {
   return PROJECT_IMAGE_ID.exec(value)?.[1]?.toLowerCase() ?? null;
 }
 
+/** Positions of project image URLs inside plain text, used to turn bare links into images in previews. */
+export function projectImageReferences(text: string): { url: string; start: number; end: number }[] {
+  return [...text.matchAll(PROJECT_IMAGE_URL)].map(match => {
+    const start = match.index ?? 0;
+    return { url: match[0], start, end: start + match[0].length };
+  });
+}
+
 /** Every distinct project image URL embedded in the given texts, in order of appearance. */
 export function projectImageUrls(...values: readonly (string | null | undefined)[]): string[] {
   const seen = new Set<string>();
   const urls: string[] = [];
   for (const value of values) {
     if (value === null || value === undefined || value === "") continue;
-    for (const match of value.matchAll(PROJECT_IMAGE_URL)) {
-      if (seen.has(match[0])) continue;
-      seen.add(match[0]);
-      urls.push(match[0]);
+    for (const { url } of projectImageReferences(value)) {
+      if (seen.has(url)) continue;
+      seen.add(url);
+      urls.push(url);
     }
   }
   return urls;

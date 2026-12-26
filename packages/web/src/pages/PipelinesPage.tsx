@@ -3,7 +3,7 @@ import ActionEditor, { blankAction, type ControlRenderer } from "../components/A
 import type { ActionResources } from "../components/ActionForm.js";
 import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm } from "@flowistry/core";
 import { FieldInput, seedRunValues } from "../components/PipelineField.js";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
@@ -2703,6 +2703,7 @@ type NodePatch = {
   maxSteps?: number | undefined;
   maxMessages?: number | undefined;
   rootDirectory?: string | undefined;
+  logRawHttp?: boolean | undefined;
   maxIterations?: number | undefined;
   logLevel?: LogLevel | undefined;
   memoryRequirements?: MemoryRequirement[] | undefined;
@@ -2929,6 +2930,13 @@ const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
 const nodeFieldLabelCls = "flex items-baseline justify-between gap-2 text-[13px] font-medium text-slate-700 dark:text-neutral-200";
 const nodeFieldHintCls = "text-[11px] font-normal tabular-nums text-slate-400 dark:text-neutral-500";
 const nodeFieldHelpCls = "mt-1.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400";
+const MODEL_NODE_TABS = [
+  { key: "prompt", label: "Prompt" },
+  { key: "output", label: "Output" },
+  { key: "model", label: "Model settings" },
+  { key: "log", label: "Log" },
+] as const;
+type ModelNodeTab = typeof MODEL_NODE_TABS[number]["key"];
 
 function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId, initialEditingTool, boardApi, boards, preview, upstream, loopVariables, dockerBuilds, pipelineTools, library, repositories, repositoriesLoading, repositoriesError, loops, llmProviders, llmProvidersError, onClose, onSave }: {
   actionResources: ActionResources; images: ReturnType<typeof useDescriptionImages>; pipelines: Api; pipelineId: string;
@@ -3019,6 +3027,8 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [llmOutputMode, setLlmOutputMode] = useState<"text" | "fields">(
     () => modelNode && llmUsesFields(node) ? "fields" : "text");
   const [llmRetries, setLlmRetries] = useState(node.retries?.toString() ?? "");
+  const [modelTab, setModelTab] = useState<ModelNodeTab>("prompt");
+  const [logRawHttp, setLogRawHttp] = useState(node.logRawHttp !== false);
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [arrayFields, setArrayFields] = useState<JsonField[]>(() => (node.arrayFields ?? []).map(f => ({ ...f })));
   const [tools, setTools] = useState<ToolKind[]>(() => node.tools ?? []);
@@ -3397,10 +3407,11 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const invalidMessageLimit = node.kind === "agent" && messageLimit !== undefined
     && (!Number.isSafeInteger(messageLimit) || messageLimit < MIN_AGENT_MESSAGE_LIMIT);
   const switchError = node.kind === "switch" ? switchProblem(switchCases, inputValues, true) : null;
+  const modelOutputInvalid = modelNode && llmOutputMode === "fields" && (jsonFields.length === 0 || structuredProblem !== null);
   const invalid = invalidMessageLimit || !!ticketInputError || !!switchError || badField !== undefined || badArrayField !== undefined
     || (!modelNode && badJsonField !== undefined)
     || badRequirement !== -1
-    || (modelNode && llmOutputMode === "fields" && (jsonFields.length === 0 || structuredProblem !== null));
+    || modelOutputInvalid;
 
   /** Switching value kind keeps a test that still applies and falls back to “equals”. */
   function changeCompareType(value: BranchCompareType) {
@@ -3541,6 +3552,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         patch.jsonFields = undefined;
         patch.retries = undefined;
       }
+      patch.logRawHttp = logRawHttp ? undefined : false;
       if (node.kind === "agent") {
         const steps = maxSteps.trim() === "" ? undefined : Number(maxSteps);
         patch.maxSteps = steps !== undefined && Number.isFinite(steps) ? Math.max(0, Math.round(steps)) : undefined;
@@ -3631,6 +3643,34 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     }
     onSave(patch);
   }
+  const modelTabId = (key: ModelNodeTab) => `model-tab-${node.id}-${key}`;
+  const modelPanelId = (key: ModelNodeTab) => `model-panel-${node.id}-${key}`;
+  function onModelTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | undefined;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % MODEL_NODE_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + MODEL_NODE_TABS.length) % MODEL_NODE_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = MODEL_NODE_TABS.length - 1;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const next = MODEL_NODE_TABS[nextIndex]!;
+    setModelTab(next.key);
+    document.getElementById(modelTabId(next.key))?.focus();
+  }
+  const modelTabNeedsAttention: Record<ModelNodeTab, boolean> = {
+    prompt: false,
+    output: modelOutputInvalid,
+    model: invalidMessageLimit,
+    log: false,
+  };
+  const agentToolsSummary = (node.kind === "agent" || node.kind === "tools")
+    ? <AgentToolsSummary
+        id={`agent-tools-${node.id}`}
+        selected={tools}
+        selectedPipelineTools={pipelineToolIds}
+        pipelineTools={pipelineTools}
+        onEdit={tool => setToolPicker(tool === undefined ? {} : { tool })} />
+    : null;
   return <>
   <ExpressionInputs.Provider value={inputGroups}>
   <Modal title="Node settings" onClose={onClose} width={writable ? "max-w-7xl" : "max-w-md"}
@@ -3944,12 +3984,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
           {badJsonField !== undefined && <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
             Field names: letters, digits, “_” or “-”, unique per node.</p>}
         </div>}
-        {(node.kind === "agent" || node.kind === "tools") && <AgentToolsSummary
-          id={`agent-tools-${node.id}`}
-          selected={tools}
-          selectedPipelineTools={pipelineToolIds}
-          pipelineTools={pipelineTools}
-          onEdit={tool => setToolPicker(tool === undefined ? {} : { tool })} />}
+        {node.kind === "tools" && agentToolsSummary}
         {node.kind === "array" && <div className="text-sm">
           <p className="text-slate-500 dark:text-neutral-400">Fields <span className="text-slate-400 dark:text-neutral-500">— each one is a value input and one array item</span></p>
           {arrayFields.length === 0 && <p className="mt-1.5 text-xs text-slate-500 dark:text-neutral-400">
@@ -3980,14 +4015,38 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
             : node.kind === "ticket.deleted" ? "This event runs after deletion, so there is no ticket left to lock."
             : "Lock ticket edits and approval decisions while this event’s run is queued or running."} />}
         {modelNode && <>
-          <DynamicField label="System prompt" value={systemPrompt} onChange={setSystemPrompt} multiline markdown
-            addImage={images.stage} resolve={images.resolve}
-            placeholder="You are Flowistry, a step inside a software-production pipeline. Answer concisely." library={library}
-            onInsert={fn => { inserters.current.systemPrompt = fn; }} onFocusField={() => setActiveKey("systemPrompt")} />
-          <DynamicField label="Prompt" value={prompt} onChange={setPrompt} multiline markdown
-            addImage={images.stage} resolve={images.resolve}
-            placeholder={"Write acceptance criteria for {{ $title }}."} library={library}
-            onInsert={fn => { inserters.current.prompt = fn; }} onFocusField={() => setActiveKey("prompt")} />
+          <div role="tablist" aria-label="Model node settings"
+            className="flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-neutral-700 dark:bg-neutral-800/60">
+            {MODEL_NODE_TABS.map((tab, index) => {
+              const selected = modelTab === tab.key;
+              return <button key={tab.key} type="button" role="tab" id={modelTabId(tab.key)} aria-selected={selected}
+                aria-controls={modelPanelId(tab.key)} tabIndex={selected ? 0 : -1}
+                title={modelTabNeedsAttention[tab.key] ? `${tab.label} — needs attention` : undefined}
+                onKeyDown={event => onModelTabKeyDown(event, index)}
+                onClick={() => setModelTab(tab.key)}
+                className={`inline-flex min-w-fit flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-500 ${
+                  selected
+                    ? "bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-200 dark:bg-neutral-900 dark:text-indigo-300 dark:ring-indigo-500/40"
+                    : "text-slate-500 hover:bg-white/60 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-200"}`}>
+                {tab.label}
+                {modelTabNeedsAttention[tab.key] && <span aria-hidden="true" className="size-1.5 rounded-full bg-red-500" />}
+              </button>;
+            })}
+          </div>
+          <div role="tabpanel" id={modelPanelId("prompt")} aria-labelledby={modelTabId("prompt")}
+            hidden={modelTab !== "prompt"} className={modelTab === "prompt" ? "space-y-3" : "hidden"}>
+            {node.kind === "agent" && agentToolsSummary}
+            <DynamicField label="System prompt" value={systemPrompt} onChange={setSystemPrompt} multiline markdown
+              addImage={images.stage} resolve={images.resolve}
+              placeholder="You are Flowistry, a step inside a software-production pipeline. Answer concisely." library={library}
+              onInsert={fn => { inserters.current.systemPrompt = fn; }} onFocusField={() => setActiveKey("systemPrompt")} />
+            <DynamicField label="Prompt" value={prompt} onChange={setPrompt} multiline markdown
+              addImage={images.stage} resolve={images.resolve}
+              placeholder={"Write acceptance criteria for {{ $title }}."} library={library}
+              onInsert={fn => { inserters.current.prompt = fn; }} onFocusField={() => setActiveKey("prompt")} />
+          </div>
+          <div role="tabpanel" id={modelPanelId("output")} aria-labelledby={modelTabId("output")}
+            hidden={modelTab !== "output"} className={modelTab === "output" ? "" : "hidden"}>
           <section aria-labelledby={`llm-output-title-${node.id}`}
             className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-neutral-800 dark:bg-neutral-950/30">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -4075,6 +4134,9 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
                   </div>
                 </div>}
           </section>
+          </div>
+          <div role="tabpanel" id={modelPanelId("model")} aria-labelledby={modelTabId("model")}
+            hidden={modelTab !== "model"} className={modelTab === "model" ? "space-y-3" : "hidden"}>
           <section aria-labelledby={`llm-settings-title-${node.id}`}
             className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-4 dark:border-neutral-800 dark:bg-neutral-950/25">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -4190,6 +4252,27 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
               </label>
             </section>
           </>}
+          </div>
+          <div role="tabpanel" id={modelPanelId("log")} aria-labelledby={modelTabId("log")}
+            hidden={modelTab !== "log"} className={modelTab === "log" ? "space-y-3" : "hidden"}>
+            <section aria-labelledby={`llm-log-title-${node.id}`}
+              className="rounded-xl border border-slate-200/80 bg-slate-50/55 p-4 dark:border-neutral-800 dark:bg-neutral-950/25">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 id={`llm-log-title-${node.id}`} className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
+                  Run logging</h3>
+                <p className="text-xs text-slate-500 dark:text-neutral-400">Applies to future runs.</p>
+              </div>
+              <div className="mt-3">
+                <Checkbox checked={logRawHttp} onChange={setLogRawHttp} label="Save Raw HTTP in run log"
+                  description="Store each provider request and response, including prompts and images, for this run’s Raw HTTP tab. Turn off to avoid saving raw payloads for this node." />
+              </div>
+              <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-neutral-400">
+                {logRawHttp
+                  ? "Requests and responses are saved with the run and available in its Raw HTTP tab. Authorization headers are redacted."
+                  : "Future runs will not save provider requests or responses for this node. Previously saved runs keep their Raw HTTP data."}
+              </p>
+            </section>
+          </div>
         </>}
         {node.kind === "pipeline.fail" && <div className="space-y-3">
           <DynamicField label="Error message" value={gitMessage} onChange={setGitMessage} multiline rows={4}

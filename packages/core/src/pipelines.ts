@@ -101,6 +101,8 @@ export interface GraphNode {
   outputMode?: "text" | "fields" | undefined;
   /** Extra attempts when the final structured output fails validation. */
   retries?: number | undefined;
+  /** Model nodes: save provider HTTP requests and responses with this run for the Raw HTTP inspector. Defaults to true. */
+  logRawHttp?: boolean | undefined;
   /** Maximum iterations a While loop may run before failing. */
   maxIterations?: number | undefined;
   /** Runs this node inside the named loop controller's body once per iteration. */

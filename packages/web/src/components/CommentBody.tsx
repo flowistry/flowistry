@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import type { ImageSource } from "./useDescriptionImages.js";
-import { isProjectImage } from "../projectImage.js";
+import { isProjectImage, projectImageReferences } from "../projectImage.js";
 import ImageLightbox from "./ImageLightbox.js";
 import MarkdownCodeBlock from "./MarkdownCodeBlock.js";
 import "./comments.css";
@@ -31,6 +31,33 @@ export function needsSource(text: string, resolve: ImageSource = projectImage): 
   return source;
 }
 
+/** Replace bare project image URLs in rendered prose with image elements, skipping code and explicit links. */
+function embedProjectImages(fragment: DocumentFragment, resolve: ImageSource) {
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node instanceof Text && node.parentElement?.closest("pre, code, a") === null) nodes.push(node);
+  }
+  for (const node of nodes) {
+    const text = node.data;
+    const refs = projectImageReferences(text).filter(ref => resolve(ref.url) !== null);
+    if (refs.length === 0) continue;
+    const replacement = document.createDocumentFragment();
+    let cursor = 0;
+    for (const ref of refs) {
+      if (ref.start > cursor) replacement.append(text.slice(cursor, ref.start));
+      const image = document.createElement("img");
+      image.setAttribute("src", ref.url);
+      image.setAttribute("alt", "Image");
+      replacement.append(image);
+      cursor = ref.end;
+    }
+    if (cursor < text.length) replacement.append(text.slice(cursor));
+    node.replaceWith(replacement);
+  }
+}
+
 function renderMarkdown(text: string, resolve: ImageSource) {
   const renderer = resolve === projectImage ? markdown : parser(resolve);
   const fragment = DOMPurify.sanitize(renderer.parse(text, { async: false }), {
@@ -41,6 +68,7 @@ function renderMarkdown(text: string, resolve: ImageSource) {
     ADD_URI_SAFE_ATTR: ["start", "type", "disabled", "checked"],
     ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i,
   }) ?? document.createDocumentFragment();
+  embedProjectImages(fragment, resolve);
   for (const image of fragment.querySelectorAll("img")) {
     const src = resolve(image.getAttribute("src") ?? "");
     const fallback = () => image.replaceWith(document.createTextNode(`[Image unavailable: ${image.alt || "attachment"}]`));

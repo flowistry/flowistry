@@ -182,6 +182,8 @@ export interface NodeView {
   readonly outputMode?: "text" | "fields" | undefined;
   /** Extra attempts when structured output fails validation. */
   readonly retries?: number | undefined;
+  /** Model nodes: save provider HTTP requests and responses with the run. Defaults to true. */
+  readonly logRawHttp?: boolean | undefined;
   /** Safety bound for a While loop node. */
   readonly maxIterations?: number | undefined;
   /** The loop controller whose body this node belongs to, if any. */

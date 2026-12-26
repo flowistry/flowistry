@@ -52,5 +52,7 @@ export const llmNode = {
     jsonFields: z.array(jsonFieldSchema).max(12).optional(),
     /** Extra attempts when a structured reply fails JSON parsing or field validation. */
     retries: z.number().int().min(0).max(10).optional(),
+    /** Save provider HTTP requests and responses with the run for the Raw HTTP inspector. Defaults to true. */
+    logRawHttp: z.boolean().optional(),
   },
 } satisfies NodeDefinition;

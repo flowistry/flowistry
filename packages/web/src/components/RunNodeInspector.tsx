@@ -107,6 +107,7 @@ function RequestPane({ api, pipelineId, run, node }: Pick<Props, "api" | "pipeli
   }, [live, requests.reload]);
   const rows = requests.data ?? [];
   const current = rows.find(row => row.id === selected) ?? rows[0];
+  const disabled = node.logRawHttp === false;
   return <section aria-label="Raw HTTP" className="flex min-h-0 flex-1 flex-col bg-slate-50 dark:bg-neutral-950">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 px-4 py-2 text-xs dark:border-neutral-800">
       <h3 className="text-sm font-semibold">Requests ({rows.length})</h3>
@@ -115,8 +116,10 @@ function RequestPane({ api, pipelineId, run, node }: Pick<Props, "api" | "pipeli
     </div>
     {requests.error && <p role="alert" className="px-4 py-3 text-sm text-red-700 dark:text-red-300">{requests.error}</p>}
     {!current ? <p role="status" className="m-auto px-4 text-center text-sm text-slate-600 dark:text-neutral-400">
-      {requests.error ? "" : !requests.data ? "Loading requests…" : live ? "Waiting for a provider request…"
-        : "No HTTP requests were recorded for this node. Earlier runs have no request history."}
+      {requests.error ? "" : !requests.data ? "Loading requests…" : disabled
+        ? "Raw HTTP logging is disabled for this node. Enable it in the node’s Log tab and run the pipeline again."
+        : live ? "Waiting for a provider request…"
+          : "No HTTP requests were recorded for this node. Earlier runs have no request history."}
     </p> : <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div role="group" aria-label="Provider calls" className="flex max-h-36 shrink-0 flex-col gap-1 overflow-y-auto border-b border-slate-200 p-2 md:max-h-none md:w-60 md:border-r md:border-b-0 dark:border-neutral-800">
         {rows.map((row, index) => <button type="button" key={row.id} aria-pressed={current.id === row.id}

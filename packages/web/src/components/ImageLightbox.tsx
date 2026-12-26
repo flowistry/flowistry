@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRightIcon, ExpandIcon, ImageFileIcon, MinusIcon, PlusIcon, XIcon } from "./icons.js";
 
@@ -30,7 +30,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const close = useRef(onClose);
   const scaleRef = useRef(1);
@@ -44,6 +44,13 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
   const current = list[index]!;
 
   useEffect(() => { close.current = onClose; }, [onClose]);
+
+  // A native modal dialog enters the browser's top layer, above other modal dialogs such as the run inspector.
+  useLayoutEffect(() => {
+    const el = dialogRef.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -201,8 +208,9 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
 
   const title = current.title ?? current.alt ?? "";
   return createPortal(
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Image viewer"
-      className="fixed inset-0 z-[120] flex flex-col overflow-hidden bg-slate-950/90 text-white backdrop-blur-sm animate-[fade_150ms_ease-out] motion-reduce:animate-none">
+    <dialog ref={dialogRef} aria-label="Image viewer"
+      onCancel={event => { event.preventDefault(); event.stopPropagation(); close.current(); }}
+      className="fixed inset-0 m-0 flex h-dvh w-dvw max-h-none max-w-none flex-col overflow-hidden border-0 bg-slate-950/90 p-0 text-white backdrop-blur-sm backdrop:bg-transparent animate-[fade_150ms_ease-out] motion-reduce:animate-none">
       <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 text-white/90">
           <ImageFileIcon aria-hidden="true" className="size-4 shrink-0 opacity-70" />
@@ -265,7 +273,7 @@ export default function ImageLightbox({ images, initialIndex = 0, onClose }: {
           </button>
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

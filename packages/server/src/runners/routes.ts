@@ -858,7 +858,9 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
   app.post(`${base}/llm/complete`, async (req) => {
     const { run, project } = requireRun(req);
     const input = llmCompleteSchema.parse(req.body);
-    if (input.llmNodeId !== undefined && !run.graph.nodes.some(node => node.id === input.llmNodeId && node.kind === "llm")) {
+    const llmNode = input.llmNodeId === undefined ? undefined
+      : run.graph.nodes.find(node => node.id === input.llmNodeId && node.kind === "llm");
+    if (input.llmNodeId !== undefined && llmNode === undefined) {
       throw new AuthError(400, "LLM node was not found in this run's graph.");
     }
     const cfg = await llmProviders.resolve(input.providerId, input.model);
@@ -876,7 +878,8 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
         fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id,
-          recordedModelFetch(db, req.log, run.id, input.llmNodeId, cfg.apiKey)),
+          llmNode?.logRawHttp === false ? undefined
+            : recordedModelFetch(db, req.log, run.id, input.llmNodeId, cfg.apiKey)),
       });
     } catch (err) { throw llmAgentError(err); }
   });
@@ -926,7 +929,8 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
         fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id,
-          recordedModelFetch(db, req.log, run.id, agent?.id, cfg.apiKey)),
+          agent?.logRawHttp === false ? undefined
+            : recordedModelFetch(db, req.log, run.id, agent?.id, cfg.apiKey)),
       });
     } catch (err) { throw llmAgentError(err); }
   });
