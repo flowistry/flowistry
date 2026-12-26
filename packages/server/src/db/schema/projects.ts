@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations.js";
 import { products } from "./products.js";
 
@@ -17,6 +17,7 @@ export const projects = pgTable(
     description: text("description"),
     /** Scheduling pool for new runs; null blocks dispatch until assigned. */
     agentPoolId: uuid("agent_pool_id"),
+    artifactRetention: integer("artifact_retention").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

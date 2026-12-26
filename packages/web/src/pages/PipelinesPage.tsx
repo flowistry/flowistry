@@ -2842,7 +2842,7 @@ function inputLabel(port: string): string {
     sourceBranch: "Source branch", targetBranch: "Target branch",
     fieldKey: "Field key", fieldValue: "Field value", expectedRevision: "Expected field revision",
     options: "Allowed values", fields: "Field definitions", text: "Options text",
-    inputNode: "Input node", create: "Create missing fields", pipelineId: "Pipeline",
+    inputNode: "Input node", pipelineId: "Pipeline",
     waitSeconds: "Timeout (seconds)", readText: "Read text content", metadata: "Metadata (JSON)",
   };
   if (labels[port] !== undefined) return labels[port]!;
@@ -3241,7 +3241,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
       return [{ id: "true", label: "Yes" }, { id: "false", label: "No" }];
     if (node.kind === "fields.set" && port === "fieldValue" && selectedField?.type === "enum")
       return selectedField.options.map(option => ({ id: option, label: option }));
-    if (isHandoff && (port === "create" || port === "readText")) return [{ id: "false", label: "No" }, { id: "true", label: "Yes" }];
+    if (isHandoff && port === "readText") return [{ id: "false", label: "No" }, { id: "true", label: "Yes" }];
     if (createsTicket && port === "boardId") return boards.map(board => ({ id: board.id, label: board.name }));
     if (!needsTicketLists && !createsTicket) return undefined;
     if (port === "ticketId") return (ticketOptions.data?.tickets ?? []).map(ticket => ({
@@ -3710,7 +3710,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
               : port === "format" && node.kind === "approval.item" ? "Markdown (default)"
               : port === "mode" ? "Wait for completion (default)"
               : port === "fieldValue" ? "Choose a value"
-              : port === "create" || port === "readText" ? "No (default)" : "Don't change";
+              : port === "readText" ? "No (default)" : "Don't change";
             const selectedMulti: string[] = (() => {
               try {
                 const parsed: unknown = JSON.parse(saved || "[]");

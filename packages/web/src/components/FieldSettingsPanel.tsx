@@ -400,7 +400,6 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
                     <p className="flex min-w-0 items-center gap-1.5 truncate font-medium">
                       <span className="truncate">{field.label}</span>
                       {field.required && <span aria-label="Required" title="Required">*</span>}
-                      {field.dynamic && <span className={`${typeBadge} font-normal`}>Dynamic</span>}
                     </p>
                     <p className={`${muted} flex min-w-0 items-center gap-1.5`} title={field.description || undefined}>
                       <code className="truncate">{field.key}</code>
@@ -450,22 +449,6 @@ export default function FieldSettingsPanel({ client, org, project, canWrite }: P
           </li>)}
         </ul>
       </section>}
-    </section>
-
-    <section className={`${card} space-y-4`}>
-      <h2 className="font-semibold">Automation & storage</h2>
-      <Checkbox checked={settings.dynamic} disabled={busy || !canWrite}
-        onChange={checked => void save({ ...settings, dynamic: checked })}
-        label="Allow dynamic field creation"
-        description="When a writer requests creation, Flowistry infers the field type from its first value. Edit a dynamic field to promote it to a typed field." />
-      <form key={settings.keepVersions} onSubmit={e => {
-        e.preventDefault(); void save({ ...settings, keepVersions: Number(new FormData(e.currentTarget).get("versions")) });
-      }} className="flex flex-wrap items-end gap-2">
-        <label>Versions to keep per artifact key
-          <input name="versions" className={`${inputCls} mt-1`} type="number" required min={0} max={1000} disabled={!canWrite || busy} defaultValue={settings.keepVersions} /></label>
-        {canWrite && <button className={btnSecondary} disabled={busy}>Save retention</button>}
-      </form>
-      <p className={muted}>0 keeps all versions. Publishing removes older versions beyond this limit unless a ticket field references them.</p>
     </section>
 
     {drag && pointer && createPortal(
@@ -714,7 +697,6 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
 
   const types = useResource(() => f.boardId ? api.types(f.boardId) : Promise.resolve([]), [api, f.boardId]);
   const isChoice = f.type === "enum" || f.type === "multi";
-  const typeEditable = !existing || field.dynamic === true;
   const existingOptions = original ? (usage?.options[original.key] ?? {}) : {};
   const removedOptions = original
     ? original.options.filter(option => !optionRows.some(row => row.original === option))
@@ -760,9 +742,8 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
       if (isChoice && removedUsed.length > 0 && !clearRemoved)
         throw new Error("Rename removed choices to migrate values or confirm clearing saved values.");
       if (renamedUsed.some(item => item.to === "")) throw new Error("A renamed choice cannot be empty.");
-      const promoted = existing && original !== undefined && original.type !== f.type;
       const group = groupNames.includes(f.group) ? f.group : groupNames[0]!;
-      const next = { ...f, group, options, ...(promoted ? { dynamic: false } : {}), defaultValue: undefined };
+      const next = { ...f, group, options, defaultValue: undefined };
       const defaultValue = initial ? parseDraft([{ ...next, id: next.id } as FieldDefinition], { [f.key]: initial })[f.key] : undefined;
       if (!existing && settings.fields.some(item => item.key === f.key)) throw new Error("This field key is already taken.");
       const def = fieldDefinition.safeParse({ ...next, defaultValue });
@@ -790,9 +771,9 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
         onChange={e => set({ ...f, label: e.target.value, ...(!keyEdited && { key: e.target.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 64) }) })} /></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Field key<input disabled={existing} className={`${inputCls} mt-1 font-mono`} value={f.key} onChange={e => { setKeyEdited(true); set({ ...f, key: e.target.value }); }} /></label>
-        <label>Type<Select className="mt-1" label="Type" disabled={!typeEditable} value={f.type} onChange={value => {
+        <label>Type<Select className="mt-1" label="Type" disabled={existing} value={f.type} onChange={value => {
           const type = value as FieldDefinition["type"];
-          set({ ...f, type, ...(existing && field.dynamic ? { dynamic: false } : {}) }); setInitial("");
+          set({ ...f, type }); setInitial("");
         }} options={fieldTypes
           .filter(type => type !== "multi" || f.type === "multi")
           .map(type => ({
@@ -802,9 +783,7 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           }))} /></label>
       </div>
       <p className={muted}>{existing
-        ? typeEditable
-          ? "Changing the type promotes this dynamic field to a regular field. Existing values must fit the new type."
-          : "Key and type are permanent. Archive this field and add a new field to change them."
+        ? "Key and type are permanent. Archive this field and add a new field to change them."
         : <>Pipelines read this value as <code>fields.{f.key || "key"}</code>.</>}</p>
       {isChoice && <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -881,9 +860,8 @@ function DefinitionDialog({ field, settings, usage, boards, api, busy, error, cl
           ["card", "Show on cards", "Show the value on board cards."],
           ["human", "People can edit", "Allow editing from the ticket page."],
           ["pipeline", "Pipelines can edit", "Allow pipelines and agents to write it."],
-          ["dynamic", "Dynamic field", "Infer the type from the first value."],
         ] as const).map(([key, text, hint]) =>
-          (key === "dynamic" ? field.dynamic : true) && <Checkbox key={key} checked={f[key]} label={text} description={hint}
+          <Checkbox key={key} checked={f[key]} label={text} description={hint}
             onChange={checked => set({ ...f, [key]: checked })} />)}
       </div>
       {(problem || error) && <Alert variant="error">{problem || error}</Alert>}

@@ -3,7 +3,7 @@ import { and, desc, eq, getTableColumns, lt, notInArray, sql } from "drizzle-orm
 import { artifactLimit, artifactUpload, type FieldSettings, type TicketAuthor } from "@flowistry/core";
 import { AuthError } from "../auth/service.js";
 import type { Db } from "../db/client.js";
-import { ticketArtifacts as artifacts, ticketArtifactVersions as versions, ticketApprovals, tickets, type TicketRow } from "../db/schema/index.js";
+import { projects, ticketArtifacts as artifacts, ticketArtifactVersions as versions, ticketApprovals, tickets, type TicketRow } from "../db/schema/index.js";
 import { readSettings } from "./fields.js";
 
 const { data: _data, ...summary } = getTableColumns(artifacts);
@@ -70,11 +70,13 @@ export async function publishArtifact(db: Db, ticketId: string, body: unknown, a
     const [created] = await tx.insert(artifacts).values({
       ...input, ...author, ticketId, version, checksum, size: bytes.length,
     }).returning(summary);
-    const config = await readSettings(tx, ticket.projectId);
-    if (config.keepVersions && version > config.keepVersions) {
+    const [project] = await tx.select({ keep: projects.artifactRetention }).from(projects)
+      .where(eq(projects.id, ticket.projectId));
+    if (project && project.keep > 0 && version > project.keep) {
       // Count retained files rather than version numbers: manual deletion can leave gaps.
       const [oldest] = await tx.select({ version: artifacts.version }).from(artifacts).where(scope)
-        .orderBy(desc(artifacts.version)).offset(config.keepVersions - 1).limit(1);
+        .orderBy(desc(artifacts.version)).offset(project.keep - 1).limit(1);
+      const config = await readSettings(tx, ticket.projectId);
       const pinned = [...(await artifactPins(tx, config, ticket)).keys()];
       if (oldest) await tx.delete(artifacts).where(and(scope, lt(artifacts.version, oldest.version),
         pinned.length ? notInArray(artifacts.id, pinned) : undefined));

@@ -351,6 +351,13 @@
       "when": 1797460000000,
       "tag": "0049_pipeline_run_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797461000000,
+      "tag": "0050_project_artifact_retention",
+      "breakpoints": true
     }
   ]
 }

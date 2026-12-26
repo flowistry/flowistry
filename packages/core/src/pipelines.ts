@@ -224,12 +224,21 @@ function stripRetiredAgentTools(graph: Graph): Graph {
 
 export function migrateGraph(graph: Graph): Graph {
   graph = stripRetiredAgentTools(graph);
-  // Rename the old default label on the generic pipeline input node; custom labels are kept.
-  const relabelInput = (node: GraphNode): GraphNode =>
-    node.kind === "trigger" && node.label === "Manual input" ? { ...node, label: "Pipeline input" } : node;
+  const migrateNode = (node: GraphNode): GraphNode => {
+    if (node.kind === "trigger" && node.label === "Manual input") return { ...node, label: "Pipeline input" };
+    // Retired inputs may contain expressions; don't evaluate them in saved graphs.
+    if (node.kind === "fields.set" && (node.inputValues?.create !== undefined || node.inputModes?.create !== undefined)) {
+      const inputValues = { ...node.inputValues };
+      const inputModes = { ...node.inputModes };
+      delete inputValues.create;
+      delete inputModes.create;
+      return { ...node, inputValues, inputModes };
+    }
+    return node;
+  };
   const legacyTools = graph.nodes.filter(node => (node.kind as string) === "tools");
   if (legacyTools.length === 0) {
-    const nodes = graph.nodes.map(relabelInput);
+    const nodes = graph.nodes.map(migrateNode);
     return migrateForEachWiring(nodes.some((node, i) => node !== graph.nodes[i]) ? { ...graph, nodes } : graph);
   }
   const legacyIds = new Set(legacyTools.map(node => node.id));
@@ -290,7 +299,7 @@ export function migrateGraph(graph: Graph): Graph {
       edges.push(bridge);
   }
   return migrateForEachWiring({
-    ...graph, nodes: nodes.filter(node => !legacyIds.has(node.id)).map(relabelInput), edges,
+    ...graph, nodes: nodes.filter(node => !legacyIds.has(node.id)).map(migrateNode), edges,
   });
 }
 

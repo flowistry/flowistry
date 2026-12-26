@@ -39,6 +39,7 @@ export function toProject(row: ProjectRow, product: Pick<ProductRow, "id" | "slu
     name: row.name,
     description: row.description,
     agentPoolId: row.agentPoolId,
+    artifactRetention: row.artifactRetention,
     createdAt: row.createdAt.toISOString(),
   };
 }

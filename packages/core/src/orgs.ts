@@ -79,6 +79,9 @@ export type ProductListResponse = z.infer<typeof productListResponseSchema>;
 
 // ---------- Project ----------
 
+export const MAX_ARTIFACT_VERSIONS = 1000;
+const artifactRetention = z.number().int().min(0).max(MAX_ARTIFACT_VERSIONS);
+
 export const projectSchema = z.object({
   id: z.string(),
   orgId: z.string(),
@@ -91,6 +94,8 @@ export const projectSchema = z.object({
   description: z.string().nullable(),
   /** Scheduling pool for this project; null blocks dispatching new runs. */
   agentPoolId: z.string().nullable(),
+  /** Latest versions per ticket and artifact key; zero keeps all versions. */
+  artifactRetention,
   createdAt: z.iso.datetime(),
 });
 export type Project = z.infer<typeof projectSchema>;
@@ -106,6 +111,7 @@ export const updateProjectRequestSchema = z
   .object({
     name: z.string().min(1).optional(),
     description: z.string().optional(),
+    artifactRetention: artifactRetention.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "at least one field required");
 export type UpdateProjectRequest = z.infer<typeof updateProjectRequestSchema>;

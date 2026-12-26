@@ -322,6 +322,7 @@ export function registerOrgRoutes(app: FastifyInstance, db: Db, repositoryCacheD
         .set({
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.artifactRetention !== undefined ? { artifactRetention: body.artifactRetention } : {}),
           updatedAt: new Date(),
         })
         .where(eq(projects.id, existing.id))

@@ -1,7 +1,7 @@
 import MarkdownEditor from "./MarkdownEditor.js";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
-import { appliesTo, artifactLimit, fieldDisplayColor, fieldDisplayIcon, fieldKey, type FieldDefinition, type FieldSettings,
+import { appliesTo, artifactLimit, fieldDisplayColor, fieldDisplayIcon, type FieldDefinition, type FieldSettings,
   type FlowistryClient, type Ticket, type TicketArtifact } from "@flowistry/core";
 import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, parseFieldDraftRaw, type Draft } from "./FieldInputs.js";
@@ -9,7 +9,7 @@ import { FieldValue } from "./FieldValue.js";
 import { ZoomableImage } from "./ImageLightbox.js";
 import { CheckIcon, ChevronDownIcon, DownloadIcon, EyeIcon, FileCodeIcon, FileIcon, FileTextIcon, ImageFileIcon,
   InfoIcon, LockIcon, PackageIcon, PlusIcon, RenameIcon, TrashIcon, UploadIcon } from "./icons.js";
-import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
+import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
 import FieldGroupAccordion from "./FieldGroupAccordion.js";
 import FileDropzone from "./FileDropzone.js";
@@ -61,17 +61,11 @@ function previewFieldValue(field: FieldDefinition, raw: string | undefined, save
   } catch { return raw; }
 }
 
-export function TicketFields({ api, ticket, settings, artifacts, sidebar = false, canWrite, reload, draft, onChange, dirty,
-  editBlockedReason, images }: Props & {
-  draft: Draft; onChange: (key: string, value: string) => void; dirty: boolean; editBlockedReason?: string | undefined;
+export function TicketFields({ ticket, settings, artifacts, sidebar = false, canWrite, draft, onChange,
+  editBlockedReason, images }: Omit<Props, "api" | "reload" | "runPath"> & {
+  draft: Draft; onChange: (key: string, value: string) => void; editBlockedReason?: string | undefined;
   images?: DraftImages | undefined;
 }) {
-  const [creating, setCreating] = useState(false);
-  const [key, setKey] = useState("");
-  const [raw, setRaw] = useState("");
-  const [revision, setRevision] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
   const [editingKey, setEditingKey] = useState<string | null>(null);
   useEffect(() => { setEditingKey(null); }, [ticket.fieldRevision]);
@@ -92,20 +86,6 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
     if (bi === undefined) return -1;
     return ai - bi;
   });
-  async function createField() {
-    setBusy(true); setError("");
-    try {
-      const result = fieldKey.safeParse(key);
-      if (!result.success) throw new Error(result.error.issues[0]?.message);
-      if (settings?.fields.some(f => f.key === key)) throw new Error("The project already has this key.");
-      let value;
-      try { value = JSON.parse(raw); } catch { value = raw; }
-      if (value == null) throw new Error("Enter an initial value.");
-      await api.setFields(ticket.number, { values: { [key]: value }, expectedRevision: revision, create: true });
-      setCreating(false); reload();
-    } catch (err) { setError(apiErrorMessage(err)); }
-    finally { setBusy(false); }
-  }
   return <>
     {orderedGroups.map(([name, fields]) => {
       const meta = settings.groups.find(g => g.name === name) ?? { name, description: "", icon: "clipboard-check" as const, color: "slate" as const, sidebar: false, collapsed: false };
@@ -175,19 +155,6 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
         })}</dl>
       </FieldGroupAccordion>;
     })}
-    {settings.dynamic && !sidebar && canWrite && !dirty && <button className={action} onClick={() => {
-      setCreating(true); setKey(""); setRaw(""); setRevision(ticket.fieldRevision ?? 0); setError("");
-    }}><PlusIcon className="size-4" />Add dynamic field</button>}
-    {creating && <Modal title="Add dynamic field" description="Creates a project field and sets its first value on this ticket."
-      onClose={() => { if (!busy) setCreating(false); }} footer={<><button className={btnSecondary} disabled={busy} onClick={() => setCreating(false)}>Cancel</button>
-        <button className={btnPrimary} disabled={!canWrite || !key || !raw || busy} onClick={createField}>{busy ? "Saving…" : "Add field"}</button></>}>
-      <div className="space-y-3 text-sm">
-        <label className="block">Field key<input autoFocus className={`${inputCls} mt-1 font-mono`} value={key} onChange={e => setKey(e.target.value)} /></label>
-        <label className="block">Value<textarea className={`${textareaCls} mt-1`} value={raw} onChange={e => setRaw(e.target.value)} /></label>
-        <p className={muted}>Numbers, true, false and JSON are recognized automatically. Quote a number to store it as text.</p>
-        {error && <Alert variant="error">{error}</Alert>}
-      </div>
-    </Modal>}
   </>;
 }
 

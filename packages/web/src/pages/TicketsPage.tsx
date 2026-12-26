@@ -436,7 +436,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
       ? `Locked by ${held.pipelineName} Run #${held.number}. Ticket edits unlock when the run finishes.`
       : undefined;
   const handoff = { api, ticket: { ...current, fields: values }, settings: settings.data, artifacts: artifacts.data ?? [],
-    canWrite: editable, draft, dirty, images, onChange: (key: string, value: string) => setDraft(prev => ({ ...prev, [key]: value })),
+    canWrite: editable, draft, images, onChange: (key: string, value: string) => setDraft(prev => ({ ...prev, [key]: value })),
     reload: () => { ticket.reload(); runs.reload(); },
     runPath: (id: string, run: string) => paths.pipelineRun(org.slug, project.productSlug, project.slug, id, run) };
   return <>

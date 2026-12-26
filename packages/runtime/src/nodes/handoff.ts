@@ -85,7 +85,7 @@ async function perform(kind: string, inputs: Ports, data: RunData, root?: string
     }
     if (!single && !Object.keys(values).length) throw new Error("Specify the ticket fields to change.");
     const snapshot = await data.handoff<FieldSnapshot>(ref, "fields", { values, single,
-      create: inputs.create === "true", expectedRevision: inputs.expectedRevision ? Number(inputs.expectedRevision) : undefined });
+      expectedRevision: inputs.expectedRevision ? Number(inputs.expectedRevision) : undefined });
     return { ...snapshot, ticketId: ref };
   }
   if (kind === "artifact.list") {

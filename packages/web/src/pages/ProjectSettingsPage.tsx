@@ -1,6 +1,6 @@
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import { useEffect, useMemo, useState } from "react";
-import { grants, type AuthContext, type Board, type FlowistryClient, type Organization,
+import { grants, MAX_ARTIFACT_VERSIONS, type AuthContext, type Board, type FlowistryClient, type Organization,
   type Project, type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { navigate, paths } from "../router.js";
 import { useResource } from "../useResource.js";
@@ -9,7 +9,7 @@ import Modal from "../components/Modal.js";
 import PageHeader from "../components/PageHeader.js";
 import { Select } from "../components/Select.js";
 import { StatusIcon, StatusStylePicker } from "../components/StatusIcon.js";
-import { ActivityIcon, ChevronDownIcon, ChevronUpIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TrashIcon, WarningIcon } from "../components/icons.js";
+import { ActivityIcon, ArchiveIcon, ChevronDownIcon, ChevronUpIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, TrashIcon, WarningIcon } from "../components/icons.js";
 import { apiErrorMessage, btnDanger, btnDangerSolid, btnPrimary, btnSecondary, inputCls, Loading } from "../components/ui.js";
 import SecretsPanel from "../components/SecretsPanel.js";
 import FieldSettingsPanel from "../components/FieldSettingsPanel.js";
@@ -25,13 +25,14 @@ interface Props { client: FlowistryClient; ctx: AuthContext; org: Organization; 
 const ALL_TABS = [
   { id: "general", label: "General", icon: SettingsIcon },
   { id: "fields", label: "Ticket fields", icon: ExpressionIcon },
+  { id: "storage", label: "Storage", icon: ArchiveIcon },
   { id: "runner", label: "Runner", icon: ActivityIcon },
   { id: "secrets", label: "Secrets", icon: ShieldCheckIcon },
   { id: "danger", label: "Danger zone", icon: WarningIcon },
 ] as const;
 type Tab = (typeof ALL_TABS)[number]["id"];
 
-/** Project settings: general details, fields, runner, secrets, destructive actions. */
+/** Project settings: general details, fields, storage, runner, secrets, destructive actions. */
 export default function ProjectSettingsPage({ client, ctx, org, project }: Props) {
   const canWrite = grants(ctx.permissions, "project:write");
   const canReadSecrets = grants(ctx.permissions, "secret:read");
@@ -58,6 +59,7 @@ export default function ProjectSettingsPage({ client, ctx, org, project }: Props
       {tab === "fields" && <ReferenceProvider client={client} ctx={ctx} org={org.slug} project={project.id}>
         <FieldSettingsPanel client={client} org={org.slug} project={project.id} canWrite={canWrite} />
       </ReferenceProvider>}
+      {tab === "storage" && <StorageSettings key={project.id} client={client} org={org} project={project} canWrite={canWrite} />}
       {tab === "runner" && <AgentPoolSettings client={client} org={org} project={project} canWrite={canWrite} />}
       {tab === "secrets" && canReadSecrets && <SecretsPanel client={client} org={org.slug} project={project.id}
         canWrite={grants(ctx.permissions, "secret:write")} scopeLabel="project" />}
@@ -114,6 +116,72 @@ function GeneralCard({ client, org, project, canWrite }: { client: FlowistryClie
   </section>;
 }
 
+
+const retentionOptions = [
+  { value: "0", label: "Keep all versions" },
+  ...[5, 10, 25].map(count => ({ value: String(count), label: `Keep last ${count} versions` })),
+  { value: "custom", label: "Custom limit" },
+];
+
+function StorageSettings({ client, org, project, canWrite }: Omit<Props, "ctx"> & { canWrite: boolean }) {
+  const current = useResource(() => client.getProject(org.slug, project.id), [client, org.slug, project.id]);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [custom, setCustom] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+
+  if (current.error) return <Alert variant="error">{current.error}</Alert>;
+  if (!current.data) return <Loading label="Loading storage settings…" />;
+  const limit = current.data.artifactRetention;
+  const preset = selection ?? retentionOptions.find(option => option.value === String(limit))?.value ?? "custom";
+  const customValue = custom ?? (limit > 0 ? String(limit) : "");
+  const next = Number(preset === "custom" ? customValue : preset);
+  const invalid = preset === "custom" && (!Number.isInteger(next) || next < 1 || next > MAX_ARTIFACT_VERSIONS);
+  const disabled = !canWrite || busy || invalid || next === limit;
+
+  async function save() {
+    if (disabled) return;
+    setBusy(true); setError(""); setSaved(false);
+    try {
+      current.setData(await client.updateProject(org.slug, project.id, { artifactRetention: next }));
+      setSelection(null); setCustom(null); setSaved(true);
+    } catch (err) { setError(apiErrorMessage(err)); }
+    finally { setBusy(false); }
+  }
+
+  return <form className={`${card} max-w-2xl`} onSubmit={e => { e.preventDefault(); void save(); }}>
+    <h2 className="text-lg font-semibold">Artifact version retention</h2>
+    <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
+      Choose how many versions to keep for each artifact on a ticket.
+    </p>
+    <div className="mt-4 flex flex-wrap items-start gap-3 text-sm">
+      <div className="min-w-0 flex-auto sm:flex-none sm:w-64">
+        <Select label="Artifact version retention" value={preset} options={retentionOptions} disabled={!canWrite || busy}
+          onChange={value => { setSelection(value); setError(""); setSaved(false); }} />
+      </div>
+      {preset === "custom" && <div>
+        <input type="number" aria-label="Versions to keep" required min={1} max={MAX_ARTIFACT_VERSIONS}
+          className={`${inputCls} max-w-40`} value={customValue} placeholder="Versions" disabled={!canWrite || busy}
+          aria-invalid={invalid} aria-describedby="artifact-limit-hint"
+          onChange={e => { setCustom(e.target.value); setError(""); setSaved(false); }} />
+        <p id="artifact-limit-hint" className={`mt-1 text-xs ${invalid && custom !== null
+          ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-neutral-400"}`}>
+          Enter a whole number from 1 to {MAX_ARTIFACT_VERSIONS}.
+        </p>
+      </div>}
+    </div>
+    <p className="mt-3 text-sm text-slate-500 dark:text-neutral-400">
+      {preset === "0" ? "Flowistry keeps every version until you delete it manually."
+        : "Publishing a new version removes older versions beyond the limit. Versions referenced by ticket fields or approvals are always kept."}
+    </p>
+    {error && <div className="mt-3"><Alert variant="error">{error}</Alert></div>}
+    {canWrite && <div className="mt-4 flex items-center justify-end gap-3">
+      {saved && <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Changes saved</span>}
+      <button className={btnPrimary} disabled={disabled}>{busy ? "Saving…" : "Save changes"}</button>
+    </div>}
+  </form>;
+}
 
 /** Project → Agent Pool assignment: which runners may execute this project's pipelines. */
 function AgentPoolSettings({ client, org, project, canWrite }: { client: FlowistryClient; org: Organization; project: Project; canWrite: boolean }) {

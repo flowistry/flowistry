@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  appliesTo, DEFAULT_FIELD_GROUP, fieldDefinition, fieldSettings, fieldSettingsMigrations, projectImageFileId, validFieldValue,
+  appliesTo, DEFAULT_FIELD_GROUP, fieldSettings, fieldSettingsMigrations, projectImageFileId, validFieldValue,
   type FieldDefinition, type FieldGroupDefinition, type FieldPatch, type FieldSettings, type FieldSettingsMigrations,
   type FieldValues, type FieldUsage, type TicketAuthor,
 } from "@flowistry/core";
@@ -31,7 +31,7 @@ async function lockSettings(tx: Tx, projectId: string) {
 async function storeSettings(tx: Tx, projectId: string, input: FieldSettings) {
   const parsed = fieldSettings.parse({ ...input, revision: input.revision + 1 });
   const normalized = normalizeGroups(parsed, parsed.fields);
-  // Legacy rows (or groups created by a dynamic field) get a stable id on every write.
+  // Assign stable ids to legacy groups on write.
   const groups = normalized.groups.map(group => group.id ? group : { ...group, id: randomUUID() });
   const settings = fieldSettings.parse({ ...normalized, groups });
   await tx.insert(ticketFieldSettings).values({ projectId, settings })
@@ -164,12 +164,8 @@ export async function saveSettings(
     }
     if (old.key !== field.key)
       throw new AuthError(400, `Field key “${old.key}” is permanent. Archive this field and add a new one instead.`);
-    if (old.type !== field.type) {
-      if (!old.dynamic)
-        throw new AuthError(400, `Field “${field.label}” cannot change its type. Archive it and add a new field instead.`);
-      // Editing a dynamic field's type promotes it to a regular typed field.
-      field.dynamic = false;
-    }
+    if (old.type !== field.type)
+      throw new AuthError(400, `Field “${field.label}” cannot change its type. Archive it and add a new field instead.`);
   }
 
   const boardRows = await tx.select().from(boards).where(eq(boards.projectId, projectId));
@@ -250,21 +246,6 @@ export async function saveSettings(
       }
     }
     if (Object.keys(renames).length || clears.size) optionTransforms.push({ field, renames, clears });
-  }
-
-  // Dynamic fields can be promoted when every saved value already fits the new type.
-  for (const field of nextFields) {
-    const old = priorById.get(field.id!);
-    if (!old || old.type === field.type) continue;
-    const rows = await tx.select({ fields: tickets.fields }).from(tickets)
-      .where(and(eq(tickets.projectId, projectId), sql`jsonb_exists(${tickets.fields}, ${field.key})`));
-    let invalid = 0;
-    for (const row of rows) {
-      const value = row.fields[field.key];
-      if (value != null && !validFieldValue(field, value)) invalid += 1;
-    }
-    if (invalid > 0) throw new AuthError(400,
-      `${invalid} ticket value${invalid === 1 ? "" : "s"} for “${field.label}” do not fit type ${field.type}. Clear them before changing the type.`);
   }
 
   const removedFields = priorFields.filter(field => !nextById.has(field.id!));
@@ -351,7 +332,7 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
     const { key, raw } = options.single;
     const definition = byKey.get(key);
     if (Object.hasOwn(values, key)) throw new AuthError(400, `Supply ${key} only once.`);
-    if (!definition || ["boolean", "number", "multi", "artifacts", "json"].includes(definition.type)) {
+    if (definition && ["boolean", "number", "multi", "artifacts", "json"].includes(definition.type)) {
       try { values[key] = JSON.parse(raw); }
       catch { values[key] = raw; }
     } else values[key] = raw;
@@ -365,12 +346,7 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
     }
   }
   for (const [key, value] of Object.entries(values)) {
-    let f = byKey.get(key);
-    if (!f && config.dynamic && patch.create && value != null) {
-      const type = typeof value === "object" ? "json" : typeof value;
-      f = fieldDefinition.parse({ id: randomUUID(), key, label: key.replaceAll("_", " "), type, group: "Dynamic", dynamic: true });
-      config.fields.push(f);
-    }
+    const f = byKey.get(key);
     if (!f || !appliesTo(f, ticket)) throw new AuthError(400, `Field “${key}” is not defined for this ticket.`);
     if ((key === options.single?.key || Object.hasOwn(patch.values, key)) && !(author.runId ? f.pipeline : f.human))
       throw new AuthError(403, `${f.label} is read-only for this writer.`);
@@ -404,7 +380,6 @@ export async function changeFields(tx: Tx, ticket: TicketRow, patch: FieldPatch,
     if (value === null) delete fields[key];
     else fields[key] = value;
   }
-  if (config.fields.length !== byKey.size) await storeSettings(tx, ticket.projectId, config);
   const keys = Object.keys(changed);
   if (!keys.length) return { fields: visibleFields(config, ticket), fieldRevision: ticket.fieldRevision };
   if (JSON.stringify(fields).length > 500_000) throw new AuthError(400, "Ticket fields exceed 500,000 characters. Publish an artifact instead.");

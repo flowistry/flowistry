@@ -7,7 +7,7 @@ export const fieldTypes = ["text", "markdown", "number", "boolean", "image", "da
 export const fieldKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/, "Use letters, digits and underscores, starting with a letter.")
   .refine(key => !(key in Object.prototype), "Reserved field key.");
 export const fieldDefinition = z.object({
-  /** Stable identity across key/type/value edits; assigned by the server for new fields. */
+  /** Stable identity assigned by the server for new fields. */
   id: z.uuid().optional(),
   key: fieldKey, label: z.string().trim().min(1).max(80), type: z.enum(fieldTypes),
   icon: z.enum(ticketStatusIcons).optional(), color: z.enum(ticketStatusColors).optional(),
@@ -16,7 +16,7 @@ export const fieldDefinition = z.object({
   boardId: z.uuid().optional(), typeId: z.uuid().optional(),
   required: z.boolean().default(false), card: z.boolean().default(false),
   human: z.boolean().default(true), pipeline: z.boolean().default(true),
-  dynamic: z.boolean().default(false), archived: z.boolean().default(false),
+  archived: z.boolean().default(false),
   defaultValue: z.json().optional(),
 });
 export type FieldDefinition = z.infer<typeof fieldDefinition>;
@@ -49,8 +49,6 @@ export const fieldGroupDefinition = z.object({
 export type FieldGroupDefinition = z.infer<typeof fieldGroupDefinition>;
 export const fieldSettings = z.object({
   revision: z.number().int().nonnegative().default(0),
-  dynamic: z.boolean().default(false),
-  keepVersions: z.number().int().min(0).max(1000).default(0),
   groups: z.array(fieldGroupDefinition).max(150).default([]),
   fields: z.array(fieldDefinition).max(150).default([]),
 });
@@ -117,7 +115,6 @@ export interface TicketArtifact extends TicketAuthor {
 }
 export const fieldPatch = z.object({
   values: fieldValues, expectedRevision: z.number().int().nonnegative().optional(),
-  create: z.boolean().default(false),
 });
 export type FieldPatch = z.input<typeof fieldPatch>;
 export interface FieldSnapshot { fields: FieldValues; fieldRevision: number }
