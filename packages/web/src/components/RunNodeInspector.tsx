@@ -1,5 +1,6 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { nodeCatalog, type GraphNode, type NodeResult, type PipelineRunDetail } from "@flowistry/core";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { nodeCatalog, type FlowistryClient, type GraphNode, type ModelHttpRequest, type NodeResult, type PipelineRunDetail } from "@flowistry/core";
+import { useResource } from "../useResource.js";
 import CommentBody from "./CommentBody.js";
 import JsonTree, { parseJsonValue, type JsonTreeHandle } from "./JsonTree.js";
 import { NODE_ICONS } from "./NodePicker.js";
@@ -8,6 +9,8 @@ import { CheckIcon, ChevronDownIcon, CollapseIcon, CopyIcon, ExpandIcon, EyeIcon
 import { formatDuration } from "./ui.js";
 
 interface Props {
+  api: ReturnType<FlowistryClient["pipelines"]>;
+  pipelineId: string;
   node: GraphNode;
   step: NodeResult | undefined;
   run: PipelineRunDetail;
@@ -18,10 +21,10 @@ const toggle = "cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-medium text
 const treeControl = "inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-indigo-300";
 
 /** A read-only view of the live run snapshot. Do not re-evaluate templates or read the editor draft. */
-export default function RunNodeInspector({ node, step, run, onClose }: Props) {
+export default function RunNodeInspector({ node, step, run, onClose, api, pipelineId }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const [view, setView] = useState<"Inputs" | "Both" | "Outputs">("Both");
+  const [view, setView] = useState<"Inputs" | "Both" | "Outputs" | "Raw HTTP">("Both");
   useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -38,6 +41,9 @@ export default function RunNodeInspector({ node, step, run, onClose }: Props) {
   const inputs = Object.entries(step?.inputs ?? {});
   const outputs = Object.entries(step?.outputs ?? {});
   const hasBoth = inputs.length > 0 && outputs.length > 0;
+  const model = node.kind === "llm" || node.kind === "agent";
+  const modes: (typeof view)[] = hasBoth ? ["Inputs", "Both", "Outputs"] : ["Both"];
+  if (model) modes.push("Raw HTTP");
   const error = step?.error ?? (status === "Interrupted" ? run.error : null);
 
   return <dialog ref={dialog} aria-labelledby={titleId} onCancel={onClose}
@@ -59,10 +65,10 @@ export default function RunNodeInspector({ node, step, run, onClose }: Props) {
           </p>
           {step?.usage && <TokenSummary usage={step.usage} />}
         </div>
-        {hasBoth && <div role="group" aria-label="Show values" className="order-last flex w-full rounded-lg bg-slate-100 p-1 sm:order-none sm:w-auto dark:bg-neutral-800">
-          {(["Inputs", "Both", "Outputs"] as const).map(mode =>
-            <button type="button" key={mode} className={`${toggle} flex-1`} aria-pressed={view === mode}
-              onClick={() => setView(mode)}>{mode}</button>)}
+        {(hasBoth || model) && <div role="group" aria-label="Show values" className="order-last flex w-full flex-wrap rounded-lg bg-slate-100 p-1 md:order-none md:w-auto dark:bg-neutral-800">
+          {modes.map(mode =>
+            <button type="button" key={mode} className={`${toggle} flex-1 whitespace-nowrap`} aria-pressed={view === mode}
+              onClick={() => setView(mode)}>{!hasBoth && mode === "Both" ? "Values" : mode}</button>)}
         </div>}
         <button type="button" aria-label="Close inspector" onClick={onClose}
           className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800">
@@ -70,7 +76,9 @@ export default function RunNodeInspector({ node, step, run, onClose }: Props) {
         </button>
       </header>
       {error && <p className="max-h-[22dvh] shrink-0 overflow-auto bg-red-50 px-5 py-3 text-sm whitespace-pre-wrap text-red-700 [overflow-wrap:anywhere] dark:bg-red-500/10 dark:text-red-300">{error}</p>}
-      {!inputs.length && !outputs.length
+      {view === "Raw HTTP" && model
+        ? <RequestPane key={`${run.id}:${node.id}`} api={api} pipelineId={pipelineId} run={run} node={node} />
+        : !inputs.length && !outputs.length
         ? <p className="m-auto px-6 text-center text-sm text-slate-500 dark:text-neutral-400">
           {status === "Running" ? "Running now. Values will appear when this step finishes."
             : status === "Waiting" ? "Waiting for this node to run."
@@ -86,6 +94,77 @@ export default function RunNodeInspector({ node, step, run, onClose }: Props) {
         </div>}
     </div>
   </dialog>;
+}
+
+function RequestPane({ api, pipelineId, run, node }: Pick<Props, "api" | "pipelineId" | "run" | "node">) {
+  const [selected, setSelected] = useState<string>();
+  const live = run.status === "queued" || run.status === "running";
+  const requests = useResource(() => api.modelRequests(pipelineId, run.id, node.id), [api, pipelineId, run.id, node.id, live]);
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(requests.reload, 2000);
+    return () => window.clearInterval(timer);
+  }, [live, requests.reload]);
+  const rows = requests.data ?? [];
+  const current = rows.find(row => row.id === selected) ?? rows[0];
+  return <section aria-label="Raw HTTP" className="flex min-h-0 flex-1 flex-col bg-slate-50 dark:bg-neutral-950">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 px-4 py-2 text-xs dark:border-neutral-800">
+      <h3 className="text-sm font-semibold">Requests ({rows.length})</h3>
+      <span className="text-slate-600 dark:text-neutral-400">Outgoing provider calls. Authorization is redacted.</span>
+      <button type="button" className={`${treeControl} ml-auto`} onClick={requests.reload}>Refresh</button>
+    </div>
+    {requests.error && <p role="alert" className="px-4 py-3 text-sm text-red-700 dark:text-red-300">{requests.error}</p>}
+    {!current ? <p role="status" className="m-auto px-4 text-center text-sm text-slate-600 dark:text-neutral-400">
+      {requests.error ? "" : !requests.data ? "Loading requests…" : live ? "Waiting for a provider request…"
+        : "No HTTP requests were recorded for this node. Earlier runs have no request history."}
+    </p> : <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div role="group" aria-label="Provider calls" className="flex max-h-36 shrink-0 flex-col gap-1 overflow-y-auto border-b border-slate-200 p-2 md:max-h-none md:w-60 md:border-r md:border-b-0 dark:border-neutral-800">
+        {rows.map((row, index) => <button type="button" key={row.id} aria-pressed={current.id === row.id}
+          className="cursor-pointer rounded-lg px-3 py-2 text-left text-xs tabular-nums hover:bg-slate-100 aria-pressed:bg-indigo-100 dark:hover:bg-neutral-800 dark:aria-pressed:bg-indigo-500/20"
+          onClick={() => setSelected(row.id)}>
+          <span className="flex items-center justify-between gap-2 font-medium">
+            <span>#{index + 1} {row.method}</span>
+            <span className={row.error || (row.status ?? 0) >= 400 ? "text-red-700 dark:text-red-300"
+              : row.status ? "text-emerald-700 dark:text-emerald-300" : "text-slate-600 dark:text-neutral-400"}>
+              {row.error ?? row.status ?? (live ? "Pending" : "Unknown")}
+            </span>
+          </span>
+          <span className="mt-1 flex justify-between gap-1 text-slate-600 dark:text-neutral-400">
+            <time dateTime={row.startedAt} title={new Date(row.startedAt).toLocaleString()}>{new Date(row.startedAt).toLocaleTimeString()}</time>
+            {row.durationMs !== null && <span>{formatDuration(row.durationMs)}</span>}
+          </span>
+        </button>)}
+      </div>
+      <RequestDetail key={current.id} api={api} pipelineId={pipelineId} runId={run.id} request={current} />
+    </div>}
+  </section>;
+}
+
+function RequestDetail({ api, pipelineId, runId, request }: Pick<Props, "api" | "pipelineId"> & {
+  runId: string; request: ModelHttpRequest;
+}) {
+  const payload = useResource(() => api.modelRequestBody(pipelineId, runId, request.id), [api, pipelineId, runId, request.id]);
+  const [copy, setCopy] = useState("Copy request");
+  const head = [`${request.method} ${request.url}`, ...Object.entries(request.headers).map(([key, value]) => `${key}: ${value}`)].join("\r\n");
+  async function copyRequest() {
+    if (!payload.data) return;
+    try { await navigator.clipboard.writeText(`${head}\r\n\r\n${payload.data.body}`); setCopy("Copied"); }
+    catch { setCopy("Copy failed"); }
+    window.setTimeout(() => setCopy("Copy request"), 1600);
+  }
+  return <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-neutral-400">
+      <span>{new Date(request.startedAt).toISOString()} / {request.bodyBytes.toLocaleString()} bytes</span>
+      <button type="button" className={treeControl} disabled={!payload.data} onClick={() => void copyRequest()}>
+        <CopyIcon aria-hidden="true" className="size-3.5" /><span aria-live="polite">{copy}</span>
+      </button>
+    </div>
+    <pre className="rounded-lg border border-slate-200 bg-white p-4 font-mono text-[13px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere] dark:border-neutral-800 dark:bg-neutral-900">{head}</pre>
+    {payload.error ? <p role="alert" className="text-sm text-red-700 dark:text-red-300">{payload.error}
+      <button type="button" className={treeControl} onClick={payload.reload}>Retry</button></p>
+      : payload.data ? <RecordedValue port="Request body" value={payload.data.body} collapsed={false} />
+      : <p role="status" className="text-sm">Loading request body…</p>}
+  </div>;
 }
 
 function ValuePane({ title, entries }: { title: "Inputs" | "Outputs"; entries: [string, string][] }) {

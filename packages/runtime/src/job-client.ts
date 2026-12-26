@@ -166,7 +166,7 @@ export class JobClient {
   }
 
   llmComplete(body: {
-    prompt: string; providerId?: string; model?: string; systemPrompt?: string; temperature?: number;
+    prompt: string; llmNodeId?: string; providerId?: string; model?: string; systemPrompt?: string; temperature?: number;
     reasoningEffort?: ReasoningEffort; timeoutMs?: number;
     responseFormat?: LlmResponseFormat;
     conversationId?: string;
@@ -190,11 +190,12 @@ export function createRemoteLlmClient(
   client: JobClient, cancellation: Cancellation, currentConversation?: () => string | undefined,
 ): LlmClient {
   return {
-    async complete(prompt: string, opts: LlmCallOptions): Promise<CompletionReply> {
+    async complete(prompt: string, opts: LlmCallOptions & { llmNodeId?: string }): Promise<CompletionReply> {
       cancellation.throwIfCancelled();
       const conversationId = currentConversation?.();
       const reply = await client.llmComplete({
         prompt,
+        ...(opts.llmNodeId !== undefined ? { llmNodeId: opts.llmNodeId } : {}),
         ...(opts.providerId !== undefined ? { providerId: opts.providerId } : {}),
         ...(conversationId !== undefined ? { conversationId } : {}),
         ...(opts.model !== undefined ? { model: opts.model } : {}),

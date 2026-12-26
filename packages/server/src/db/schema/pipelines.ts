@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { pipelineStates, type Graph, type NodeResult, type PipelineRun, type PipelineToolPreset, type TicketTrigger,
   type TicketStatusColor, type TicketStatusIcon } from "@flowistry/core";
 import { projects } from "./projects.js";
@@ -122,3 +122,24 @@ export const pipelineRuns = pgTable("pipeline_runs", {
   index("pipeline_runs_ticket_idx").on(t.ticketId, t.createdAt),
   uniqueIndex("pipeline_runs_number_idx").on(t.pipelineId, t.number),
 ]);
+
+export const modelHttpRequests = pgTable("model_http_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  runId: uuid("run_id").notNull().references(() => pipelineRuns.id, { onDelete: "cascade" }),
+  nodeId: text("node_id").notNull(),
+  method: text("method").notNull(),
+  url: text("url").notNull(),
+  headers: jsonb("headers").$type<Record<string, string>>().notNull(),
+  bodyBytes: integer("body_bytes").notNull(),
+  chunks: text("chunks").array().notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).notNull(),
+  status: integer("status"),
+  durationMs: integer("duration_ms"),
+  error: text("error"),
+}, t => [index("model_http_requests_node_idx").on(t.runId, t.nodeId, t.startedAt)]);
+
+export const modelHttpChunks = pgTable("model_http_chunks", {
+  runId: uuid("run_id").notNull().references(() => pipelineRuns.id, { onDelete: "cascade" }),
+  digest: text("digest").notNull(),
+  content: text("content").notNull(),
+}, t => [primaryKey({ columns: [t.runId, t.digest] })]);

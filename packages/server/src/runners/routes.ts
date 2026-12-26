@@ -30,6 +30,7 @@ import {
 import { emit } from "../events/repository.js";
 import type { LlmProviders } from "../settings/llm-providers.js";
 import { providerModelFetch } from "../settings/model-transport.js";
+import { recordedModelFetch } from "./model-requests.js";
 import type { SecretCipher } from "../secrets/crypto.js";
 import { resolveSecretValue } from "../secrets/service.js";
 import { ensureDefaultBoard, resolveBoard } from "../tickets/boards.js";
@@ -261,6 +262,7 @@ const llmResponseFormatSchema = z.union([
 ]);
 
 const llmCompleteSchema = z.object({
+  llmNodeId: z.string().min(1).max(80).optional(),
   prompt: z.string().max(2_000_000),
   providerId: z.uuid().optional(),
   conversationId: z.uuid().optional(),
@@ -918,6 +920,9 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
   app.post(`${base}/llm/complete`, async (req) => {
     const { run, project } = requireRun(req);
     const input = llmCompleteSchema.parse(req.body);
+    if (input.llmNodeId !== undefined && !run.graph.nodes.some(node => node.id === input.llmNodeId && node.kind === "llm")) {
+      throw new AuthError(400, "LLM node was not found in this run's graph.");
+    }
     const cfg = await llmProviders.resolve(input.providerId, input.model);
     const systemImageIds = input.systemPrompt === undefined ? [] : projectImageFileIds(input.systemPrompt);
     const content = await messageWithImages(db, project.id, input.prompt, new Map(), systemImageIds);
@@ -929,7 +934,8 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         ...(input.reasoningEffort !== undefined ? { reasoningEffort: input.reasoningEffort } : {}),
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
-        fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id),
+        fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id,
+          recordedModelFetch(db, req.log, run.id, input.llmNodeId, cfg.apiKey)),
       });
     } catch (err) { throw llmAgentError(err); }
   });
@@ -958,7 +964,8 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         ...(input.tools !== undefined ? { tools: input.tools } : {}),
         ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
         timeoutMs: input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
-        fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id),
+        fetchImpl: providerModelFetch(cfg.kind, input.conversationId ?? run.id,
+          recordedModelFetch(db, req.log, run.id, agent?.id, cfg.apiKey)),
       });
     } catch (err) { throw llmAgentError(err); }
   });

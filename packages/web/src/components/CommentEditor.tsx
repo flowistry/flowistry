@@ -1,5 +1,8 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type Ref } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { Editor, JSONContent } from "@tiptap/core";
+import { TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Image } from "@tiptap/extension-image";
@@ -12,6 +15,8 @@ import CommentBody, { needsSource } from "./CommentBody.js";
 import { BoldIcon, CodeBlockIcon, CodeIcon, HeadingIcon, EyeIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
   OrderedListIcon, QuoteIcon, SendIcon, StrikeIcon, TextIcon, XIcon } from "./icons.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls } from "./ui.js";
+import type { MarkdownEditorProps } from "./MarkdownEditor.js";
+import { templateTokens } from "./templateHighlight.js";
 
 interface Props {
   files: ProjectFiles;
@@ -150,20 +155,7 @@ function MarkdownSourceField({ label, value, onChange, rows = 4, className = "",
 }
 
 
-interface MarkdownProps {
-  label: string;
-  body: string;
-  onChange: (value: string) => void;
-  addImage?: ((file: File) => string | Promise<string>) | undefined;
-  resolve?: ImageSource | undefined;
-  busy: boolean;
-  autoFocus?: boolean | undefined;
-  limit?: number | undefined;
-  onSubmit?: (() => void) | undefined;
-  hint?: string | undefined;
-  placeholder?: string | undefined;
-  children?: React.ReactNode | undefined;
-}
+type MarkdownProps = MarkdownEditorProps & { busy: boolean };
 
 function ImagePicker({ insert }: { insert: (files: FileList) => void }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -180,13 +172,16 @@ function ImagePicker({ insert }: { insert: (files: FileList) => void }) {
   </>;
 }
 
-export function MarkdownEditor({ label, body, onChange, addImage, resolve = projectImage, busy, autoFocus = false,
+export function MarkdownEditor({ label, body, onChange, addImage, resolve = projectImage, busy, autoFocus = false, highlight, expressionCursor,
   limit = DESCRIPTION_LIMIT, onSubmit, hint = "save", placeholder = "Write Markdown…", children }: MarkdownProps) {
-  const [source, setSource] = useState(() => needsSource(body, resolve));
+  // Dynamic link destinations and image attributes aren't editable as inline text in ProseMirror.
+  const requiresSource = () => needsSource(body, resolve) ||
+    (expressionCursor !== undefined && /(?:\]\([^)\n]*|!\[[^\]\n]*)\{\{/.test(body));
+  const [source, setSource] = useState(requiresSource);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
-  const sourceOnly = source && needsSource(body, resolve);
+  const sourceOnly = source && requiresSource();
   const disabled = busy || uploading;
   const canInsertImages = addImage !== undefined;
   const showFooter = children !== undefined || onSubmit !== undefined || canInsertImages || body.length >= limit - 1000;
@@ -230,7 +225,7 @@ export function MarkdownEditor({ label, body, onChange, addImage, resolve = proj
     }}
     onDragOver={e => { if (canInsertImages && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}>
     <fieldset disabled={disabled} className="min-w-0 overflow-hidden rounded-t-xl">
-      {source ? <MarkdownSourceField embedded ref={input} label={`${label} in Markdown`} value={body} onChange={onChange}
+      {source ? <MarkdownSourceField embedded ref={input} label={`${label} in Markdown`} value={body} onChange={onChange} highlight={highlight}
         autoFocus rows={Math.min(14, Math.max(4, body.split("\n").length))} resolve={resolve}
         placeholder={canInsertImages ? "Write Markdown or paste an image…" : "Write Markdown…"}
         onPaste={e => { if (insertMarkdown(e.clipboardData.files)) e.preventDefault(); }}
@@ -242,6 +237,7 @@ export function MarkdownEditor({ label, body, onChange, addImage, resolve = proj
           </button>
           {sourceOnly && <p className="w-full px-1 text-xs text-slate-500 dark:text-neutral-400">Edit tables, task lists, external image syntax and HTML in Markdown mode.</p>}
         </>} /> : <RichEditor label={label} value={body} busy={disabled} editing={autoFocus} insertImages={insertImages}
+        expressionCursor={expressionCursor} expression={highlight != null}
         canInsertImages={canInsertImages} resolve={resolve} onChange={onChange} onSource={() => setSource(true)} />}
     </fieldset>
     {error && <div className="px-3 py-2"><Alert variant="error">{error}</Alert></div>}
@@ -282,32 +278,93 @@ const extensions = (resolve: ImageSource) => [
   Markdown.configure({ markedOptions: { breaks: true } }),
 ];
 
-function RichEditor({ value, label, busy, editing, onChange, onSource, insertImages, canInsertImages, resolve }: {
+function decorateExpressions({ doc }: EditorState) {
+  const spans: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return;
+    const text = node.textBetween(0, node.content.size, "", "\n");
+    let from = pos + 1;
+    for (const token of templateTokens(text)) {
+      const to = from + token.text.length;
+      if (token.className) spans.push(Decoration.inline(from, to, { class: token.className }));
+      from = to;
+    }
+    return false;
+  });
+  return DecorationSet.create(doc, spans);
+}
+
+/** Let Markdown parse the prose, but never interpret JS operators or property names as formatting. */
+function parsePrompt(editor: Editor, value: string) {
+  const slots: string[] = [];
+  let marker = "\uE000";
+  while (value.includes(marker)) marker += "\uE000";
+  const protectedText = value.replace(/\{\{[\s\S]*?\}\}/g, slot => `${marker}${slots.push(slot) - 1}\uE001`);
+  const doc = editor.markdown!.parse(protectedText);
+  const pattern = new RegExp(`${marker}(\\d+)\uE001`, "g");
+  function restore(node: JSONContent) {
+    if (node.text) node.text = node.text.replace(pattern, (_, index) => slots[Number(index)]!);
+    node.content?.forEach(restore);
+  }
+  restore(doc);
+  return doc;
+}
+
+/** Markdown escapes brackets, underscores, backslashes and HTML entities. JS slots need the literal text. */
+function serializePrompt(editor: Editor, markdown: string) {
+  const raw = editor.state.doc.textBetween(0, editor.state.doc.content.size, "\n", "\n");
+  const slots = raw.match(/\{\{[\s\S]*?\}\}/g) ?? [];
+  let i = 0;
+  return markdown.replace(/\{\{[\s\S]*?\}\}/g, slot => slots[i++] ?? slot);
+}
+
+function RichEditor({ value, label, busy, editing, onChange, onSource, insertImages, canInsertImages, resolve, expression, expressionCursor }: {
+  expression: boolean; expressionCursor: MarkdownProps["expressionCursor"];
   insertImages: InsertImages; canInsertImages: boolean; resolve: ImageSource;
   value: string; label: string; busy: boolean; editing: boolean; onChange: (body: string) => void; onSource: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
-  const lastValue = useRef(value);
+  const lastValue = useRef(expressionCursor && value.includes("{{") ? undefined : value);
   const editorExtensions = useMemo(() => extensions(resolve), [resolve]);
   const editor = useEditor({
-    extensions: editorExtensions, content: value, contentType: "markdown", autofocus: editing ? "end" : false,
+    extensions: editorExtensions, content: lastValue.current ?? "", contentType: "markdown", autofocus: editing ? "end" : false,
     shouldRerenderOnTransaction: true,
-    editorProps: { attributes: {
+    editorProps: { decorations: expression ? decorateExpressions : () => null, attributes: {
       role: "textbox", "aria-label": label, "aria-multiline": "true",
-      class: "comment-body max-h-96 min-h-24 overflow-y-auto px-3 py-2.5 outline-none",
+      class: `comment-body max-h-96 min-h-24 overflow-y-auto px-3 py-2.5 outline-none${expression ? " code-highlight" : ""}`,
     } },
     onUpdate: ({ editor }) => {
-      const markdown = editor.isEmpty ? "" : editor.getMarkdown();
+      let markdown = editor.isEmpty ? "" : editor.getMarkdown();
+      if (expressionCursor && markdown.includes("{{")) markdown = serializePrompt(editor, markdown);
       lastValue.current = markdown;
       onChange(markdown);
     },
   });
   useEffect(() => { editor.setEditable(!busy, false); }, [busy, editor]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor || value === lastValue.current) return;
     lastValue.current = value;
-    editor.commands.setContent(value, { contentType: "markdown" });
-  }, [editor, value]);
+    if (expressionCursor && value.includes("{{")) {
+      editor.chain().setMeta("addToHistory", false).setContent(parsePrompt(editor, value), { emitUpdate: false }).run();
+    } else editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
+  }, [editor, value, expressionCursor]);
+
+  useImperativeHandle(expressionCursor, () => () => {
+    const { selection } = editor.state;
+    const { $from, from, to } = selection;
+    if (!$from.parent.isTextblock) return;
+    const line = $from.parent.textBetween(0, $from.parent.content.size, "", "\n");
+    return {
+      before: line.slice(0, $from.parentOffset), after: line.slice($from.parentOffset),
+      element: editor.view.dom, coords: () => editor.view.coordsAtPos(from),
+      replace(left, right, text, caret) {
+        const tr = editor.state.tr.insertText(text, from - left, to + right);
+        tr.setSelection(TextSelection.create(tr.doc, from - left + caret));
+        editor.view.dispatch(tr.scrollIntoView());
+        editor.view.focus();
+      },
+    };
+  }, [editor]);
 
   function insertAtSelection(files: FileList, position?: number) {
     const { from, to } = editor.state.selection;

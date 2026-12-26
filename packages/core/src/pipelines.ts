@@ -949,6 +949,19 @@ export interface PipelineRun {
   runnerImageDigest?: string | null;
   workspace?: Record<string, unknown> | null;
 }
+/** Request metadata is cheap to refresh; the full provider payload is fetched separately. */
+export interface ModelHttpRequest {
+  id: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  bodyBytes: number;
+  startedAt: string;
+  status: number | null;
+  durationMs: number | null;
+  error: string | null;
+}
+
 /** A single run plus the immutable graph snapshot it executed. */
 export interface PipelineRunDetail extends PipelineRun {
   parentRun?: RelatedRun | null;

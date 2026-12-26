@@ -16,7 +16,7 @@ export type LlmChatOptions = LlmCallOptions & {
  * whole conversation and can offer tools, which is what an Agent needs.
  */
 export interface LlmClient {
-  complete(prompt: string, opts: LlmCallOptions): Promise<CompletionReply | string>;
+  complete(prompt: string, opts: LlmCallOptions & { llmNodeId?: string }): Promise<CompletionReply | string>;
   chat(messages: ChatMessage[], opts: LlmChatOptions): Promise<ChatReply>;
 }
 export type LlmProvider = LlmClient;

@@ -9,7 +9,7 @@ import {
   approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
   DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON, PIPELINE_RUN_RETENTION_MAX, reasoningEfforts, type ReasoningEffort,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
-  BUILTIN_TEMPLATE_VARIABLES, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
+  analyzeLoops, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
   branchConditionsFor, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, fieldText, flowEdgeActive,
   flowOutputs, switchProblem, type SwitchCase,
   grants, isUnaryBranch, isTemplate, JSON_INPUT, LOG_LEVEL_LABELS, logLevels, isBoardLookup, isTicketSource, llmUsesFields, manualInputNodes, nodeCatalog, nodeOutputs, nodePreventsManualChanges, resolveInputNodeRef, ticketSourceMatches,
@@ -49,6 +49,8 @@ import { PackedJson } from "../components/JsonTree.js";
 import RunResourceCharts from "../components/RunResourceCharts.js";
 import { NodeTokenUsage, RunTokenUsage, TokenSummary } from "../components/RunTokenUsage.js";
 import { DynamicField, NodeInputs, NodePreview, type NodeInputEntry, type NodeInputGroup } from "../components/DynamicField.js";
+import { ExpressionInputs } from "../components/ExpressionSuggestions.js";
+import { repairPrompt } from "../components/templateHighlight.js";
 import { useDescriptionImages } from "../components/useDescriptionImages.js";
 import { AgentToolsModal, AgentToolsSummary } from "../components/AgentTools.js";
 import { NODE_ICONS } from "../components/NodePicker.js";
@@ -1809,6 +1811,7 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
             </>}
           </aside>
           {inspecting && selectedNode !== undefined && <RunNodeInspector node={selectedNode} step={selectedStep} run={run}
+            api={api} pipelineId={pipeline.id}
             onClose={() => setInspecting(false)} />}
         </main>}
       </div>
@@ -2614,6 +2617,7 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
       boards={boardList}
       preview={editingPreview}
       upstream={upstreamGroups(graph, editingNode, editingPreview)}
+      loopVariables={loopVariablesFor(graph, editingNode)}
       dockerBuilds={upstreamNodes(graph, editingNode.id)
         .filter(entry => entry.kind === "docker.build")
         .map(entry => ({ id: entry.id, label: entry.label }))}
@@ -2760,6 +2764,21 @@ function valueKind(value: unknown): PortType {
   return value !== null && typeof value === "object" ? "json" : "text";
 }
 
+function loopVariablesFor(graph: Graph, node: GraphNode): string[] {
+  const names = new Set<string>();
+  try {
+    const { owners } = analyzeLoops(graph);
+    const seen = new Set<string>();
+    for (let id = owners.get(node.id); id && !seen.has(id); id = owners.get(id)) {
+      seen.add(id);
+      const kind = graph.nodes.find(n => n.id === id)?.kind;
+      if (kind === "loop.for") for (const name of ["item", "index", "state", "items", "results"]) names.add(name);
+      if (kind === "loop.while") for (const name of ["value", "iterations"]) names.add(name);
+    }
+  } catch { /* An unfinished loop can have conflicting branches while wiring. */ }
+  return [...names];
+}
+
 /** Nodes that run before `nodeId` in the flow's step-by-step execution order. */
 function upstreamNodes(graph: Graph, nodeId: string): GraphNode[] {
   let order: GraphNode[];
@@ -2819,7 +2838,8 @@ function upstreamGroups(
       });
     }
     const UpIcon = NODE_ICONS[source.kind]!;
-    return { title: source.label, icon: <UpIcon className="size-3.5" aria-hidden="true" />, entries };
+    const previous = graph.edges.some(edge => edge.from === source.id && edge.to === node.id);
+    return { title: source.label, icon: <UpIcon className="size-3.5" aria-hidden="true" />, entries, previous };
   });
 }
 
@@ -2910,7 +2930,7 @@ const nodeFieldLabelCls = "flex items-baseline justify-between gap-2 text-[13px]
 const nodeFieldHintCls = "text-[11px] font-normal tabular-nums text-slate-400 dark:text-neutral-500";
 const nodeFieldHelpCls = "mt-1.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400";
 
-function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId, initialEditingTool, boardApi, boards, preview, upstream, dockerBuilds, pipelineTools, library, repositories, repositoriesLoading, repositoriesError, loops, llmProviders, llmProvidersError, onClose, onSave }: {
+function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId, initialEditingTool, boardApi, boards, preview, upstream, loopVariables, dockerBuilds, pipelineTools, library, repositories, repositoriesLoading, repositoriesError, loops, llmProviders, llmProvidersError, onClose, onSave }: {
   actionResources: ActionResources; images: ReturnType<typeof useDescriptionImages>; pipelines: Api; pipelineId: string;
   node: GraphNode; initialEditingTool?: string | undefined;
   boardApi: ReturnType<FlowistryClient["tickets"]>; boards: Board[];
@@ -2925,6 +2945,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   preview: { scope: Record<string, string>; label: string; results?: NodeResult[] } | undefined;
   /** Results of the nodes that run before this one, read in a template as `$('Node')`. */
   upstream: NodeInputGroup[];
+  loopVariables: string[];
   /** The project's saved snippets, offered by every template field. */
   library: { items: PromptTemplate[]; create: (name: string, text: string) => Promise<void> } | undefined;
   onClose: () => void; onSave: (patch: NodePatch) => void;
@@ -2955,8 +2976,8 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [statusIds, setStatusIds] = useState<string[]>(node.statusIds ?? []);
   const [providerId, setProviderId] = useState(node.providerId ?? "");
   const [model, setModel] = useState(node.model ?? "");
-  const [prompt, setPrompt] = useState<DynamicText | undefined>(node.prompt);
-  const [systemPrompt, setSystemPrompt] = useState<DynamicText | undefined>(node.systemPrompt);
+  const [prompt, setPrompt] = useState(() => repairPrompt(node.prompt));
+  const [systemPrompt, setSystemPrompt] = useState(() => repairPrompt(node.systemPrompt));
   const [temperature, setTemperature] = useState(node.temperature?.toString() ?? "");
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort | "">(node.reasoningEffort ?? "");
   const [timeoutSeconds, setTimeoutSeconds] = useState(node.timeoutSeconds?.toString() ?? "");
@@ -3015,8 +3036,14 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [boardConfigId, setBoardConfigId] = useState(node.boardId ?? "");
   const [requirements, setRequirements] = useState<MemoryRequirement[]>(
     () => node.memoryRequirements ?? [...DEFAULT_MEMORY_REQUIREMENTS]);
-  const [inputValues, setInputValues] = useState<Record<string, DynamicText>>(
-    () => ({ ...(node.inputValues ?? {}) }));
+  const [inputValues, setInputValues] = useState<Record<string, DynamicText>>(() => {
+    const values = { ...node.inputValues };
+    for (const port of ["description", ...(node.kind === "ticket.comment" ? ["body"] : []),
+      ...(node.kind === "fields.set" ? ["fieldValue"] : [])]) {
+      if (values[port]) values[port] = repairPrompt(values[port])!;
+    }
+    return values;
+  });
   const actionTargetId = node.kind === "ticket.action_add" && !isTemplate(inputValues.pipelineId)
     ? actionPipelines.data?.find(p => p.id === fieldText(inputValues.pipelineId))?.id : undefined;
   const actionTarget = useResource(async () => actionTargetId ? pipelines.get(actionTargetId) : null, [pipelines, actionTargetId]);
@@ -3099,11 +3126,11 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         : httpInputPorts[0] ? `in:${httpInputPorts[0]}`
           : dockerInputPorts[0] ? `in:${dockerInputPorts[0]}` : gitExpressionKey ?? "json"));
   const inserters = useRef<Partial<Record<string, ((token: string) => void) | undefined>>>({});
-  const builtIns: readonly string[] = BUILTIN_TEMPLATE_VARIABLES;
   const ownEntries: NodeInputEntry[] = [
     { name: JSON_INPUT, label: "previous output ($json)", value: preview?.scope["$json"], type: "json" },
     { name: "now", label: "$now", value: preview?.scope["$now"], type: "date" },
     { name: "today", label: "$today", value: preview?.scope["$today"], type: "date" },
+    ...loopVariables.map(name => ({ name, value: preview?.scope[`$${name}`] })),
   ];
   const inputGroups: NodeInputGroup[] = [
     { title: "General", icon: <CalendarIcon className="size-3.5" aria-hidden="true" />, entries: ownEntries },
@@ -3605,6 +3632,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     onSave(patch);
   }
   return <>
+  <ExpressionInputs.Provider value={inputGroups}>
   <Modal title="Node settings" onClose={onClose} width={writable ? "max-w-7xl" : "max-w-md"}
     footer={<><button className={btnSecondary} onClick={onClose}>Cancel</button>
       <button className={btnPrimary} disabled={invalid} onClick={save}>Apply</button></>}>
@@ -4546,6 +4574,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
       </aside>}
     </div>
   </Modal>
+  </ExpressionInputs.Provider>
   {schemaOpen && modelNode && <SchemaEditorModal
     nodeKindLabel={nodeCatalog[node.kind]!.label}
     nodeLabel={label.trim() || defaultName}

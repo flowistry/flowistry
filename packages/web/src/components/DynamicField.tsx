@@ -2,11 +2,12 @@ import MarkdownEditor from "./MarkdownEditor.js";
 import type { ImageSource } from "./useDescriptionImages.js";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  checkTemplate, dynamicField, fieldText, hasSlots, isTemplate, parseTemplate, previewTemplate,
+  checkTemplate, dynamicField, fieldText, hasSlots, isTemplate, previewTemplate,
   type DynamicText, type PortType, type PromptTemplate,
 } from "@flowistry/core";
 import { BookOpenIcon, ChevronRightIcon, ExpressionIcon, PlusIcon } from "./icons.js";
-import { highlightCodeTokens } from "./codeHighlight.js";
+import { templateTokens } from "./templateHighlight.js";
+import { useExpressionSuggestions } from "./ExpressionSuggestions.js";
 import { inputCls, PORT_TYPE_STYLE } from "./ui.js";
 import Markdown from "./Markdown.js";
 
@@ -19,41 +20,9 @@ const clip = (text: string, limit: number) => (text.length > limit ? `${text.sli
 
 const btnSmall = "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-default disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800";
 
-const TEMPLATE_VAR = /\$[A-Za-z][A-Za-z0-9_-]*|\$(?=\()/g;
-
-/** Splits plain JS tokens so `$title`-style template variables get their own color. */
-function renderTemplateVars(text: string, key: string): ReactNode {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const match of text.matchAll(TEMPLATE_VAR)) {
-    const index = match.index ?? 0;
-    if (index > last) out.push(text.slice(last, index));
-    out.push(<span key={`${key}-v${out.length}`} className="template-var">{match[0]}</span>);
-    last = index + match[0].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out.length === 0 ? text : out;
-}
-
-function highlightTemplateCode(code: string, partIndex: number): ReactNode[] {
-  return highlightCodeTokens(code, "javascript").map((token, tokenIndex) => {
-    if (token.className !== "")
-      return <span key={`${partIndex}-${tokenIndex}`} className={token.className}>{token.text}</span>;
-    return <span key={`${partIndex}-${tokenIndex}`}>
-      {renderTemplateVars(token.text, `${partIndex}-${tokenIndex}`)}
-    </span>;
-  });
-}
-
-/** Renders a DynamicText template: literal text, indigo `{{ }}` delimiters and JS-highlighted slots. */
 function renderTemplateHighlight(text: string): ReactNode {
-  return parseTemplate(text).flatMap((part, index) => part.kind === "text"
-    ? [<span key={`text-${index}`}>{part.value}</span>]
-    : [
-      <span key={`open-${index}`} className="template-brace">{"{{"}</span>,
-      ...highlightTemplateCode(part.value, index),
-      <span key={`close-${index}`} className="template-brace">{"}}"}</span>,
-    ]);
+  return templateTokens(text).map((token, index) =>
+    <span key={index} className={token.className}>{token.text}</span>);
 }
 
 interface Props {
@@ -122,10 +91,23 @@ export function DynamicField({
   const [saving, setSaving] = useState(false);
   const [libraryError, setLibraryError] = useState("");
   const problem = expression ? checkTemplate(value, label) : null;
+  const insertingSlot = useRef(false);
+  const handleChange = (next: string) => {
+    onChange(dynamicField(next, expression || insertingSlot.current));
+    requestAnimationFrame(() => syncScroll());
+  };
+  const suggestions = useExpressionSuggestions(expression, handleChange);
 
   /** Puts `token` at the cursor; text that brings `{{ }}` with it switches the field to a template. */
   function insert(token: string) {
-    const el = control.current;
+    const rich = suggestions.rich.current?.();
+    if (rich && !token.includes("\n")) {
+      insertingSlot.current = hasSlots(token);
+      try { rich.replace(0, 0, token, token.length); }
+      finally { insertingSlot.current = false; }
+      return;
+    }
+    const el = control.current ?? suggestions.props.ref.current?.querySelector("textarea") ?? null;
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? start;
     const next = text.slice(0, start) + token + text.slice(end);
@@ -140,7 +122,8 @@ export function DynamicField({
 
   /** Switches the stored value between literal text and a template. */
   function setExpression(on: boolean) {
-    if (text === "") { setEmptyMode(on); onChange(undefined); return; }
+    setEmptyMode(on);
+    if (text === "") { onChange(undefined); return; }
     onChange(on ? { text, dynamic: true } : text);
   }
 
@@ -156,10 +139,6 @@ export function DynamicField({
   }
 
   const controlStyle = expression ? { color: "transparent" as const } : undefined;
-  const handleChange = (next: string) => {
-    onChange(dynamicField(next, expression));
-    requestAnimationFrame(() => syncScroll());
-  };
   const fieldControl = multiline
     ? <textarea ref={hold} aria-label={label} onFocus={onFocusField} className={`${inputCls} h-auto py-2 font-mono text-xs leading-5 ${
         expression ? "caret-slate-900 dark:caret-neutral-100" : ""}`}
@@ -173,6 +152,7 @@ export function DynamicField({
         onChange={e => handleChange(e.target.value)} />;
   const field = multiline && !code && markdown
     ? <div onFocus={onFocusField}><MarkdownEditor label={label} body={text} placeholder={placeholder}
+        expressionCursor={suggestions.rich} highlight={highlighted}
         limit={8000} addImage={addImage} resolve={resolve} onChange={handleChange} /></div>
     : expression
     ? <div className="relative">
@@ -215,7 +195,8 @@ export function DynamicField({
             <ExpressionIcon aria-hidden="true" className="size-3" />Expression</span></button>
       </div>}
     </div>}
-    <div className={hideLabel ? "" : "mt-1"}>{field}</div>
+    <div {...suggestions.props} className={hideLabel ? "" : "mt-1"}>{field}</div>
+    {suggestions.popup}
     {/* The library opens in either mode: a saved prompt is how a plain field becomes a template. */}
     {library !== undefined && libraryOpen && <div className="mt-2 rounded-md border border-slate-200 bg-slate-50/70 p-2 dark:border-neutral-700 dark:bg-neutral-800/50">
       <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-neutral-500">Saved in this project</p>
@@ -265,7 +246,7 @@ export interface NodeInputEntry {
 }
 
 /** A titled block of inputs: this node's own ports, or another node's results. */
-export interface NodeInputGroup { title?: string; icon?: ReactNode; entries: NodeInputEntry[] }
+export interface NodeInputGroup { title?: string; icon?: ReactNode; entries: NodeInputEntry[]; previous?: boolean }
 
 /** Short enough for a badge in a narrow panel. */
 const TYPE_BADGE: Record<PortType, string> = {
@@ -377,7 +358,8 @@ export function NodeInputs({ groups, text, onInsert }: {
     })}
     <p className="mt-2 border-t border-slate-200/80 pt-2 text-[11px] leading-4 text-slate-400 dark:border-neutral-800 dark:text-neutral-500">
       Click to insert at the cursor. <code className="font-mono">$json</code> is the previous step output;
-      <code className="font-mono">$('Node')</code> reads any earlier node's result.</p>
+      {" "}<code className="font-mono">$('Node')</code> reads any earlier node's result.
+      In Expression mode, type <code>{"{{"}</code> or press <kbd>Ctrl+Space</kbd> for suggestions.</p>
   </section>;
 }
 

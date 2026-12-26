@@ -13,7 +13,7 @@ export async function llm({ node, inputs, llm: call, trace }: NodeContext): Prom
     ...(structured !== undefined ? { responseFormat: structured.responseFormat } : {}),
   };
   async function complete(prompt: string): Promise<string> {
-    const reply = await call.complete(prompt, options);
+    const reply = await call.complete(prompt, { ...options, llmNodeId: node.id });
     if (typeof reply === "string") return reply;
     if (reply.usage) trace.usage = addTokenUsage(trace.usage, reply.usage);
     return reply.text;

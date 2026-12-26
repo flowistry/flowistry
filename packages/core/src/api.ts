@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ApprovalDecision, TicketApproval } from "./approvals.js";
 import type {
   createPipelineFolderSchema, createPipelineSchema, editPipelineSchema, Pipeline, PipelineFolder, PipelineRun,
-  PipelineRunDetail, PipelineSummary, ProjectFile, RunLogEntry, startRunSchema, TicketRun, TicketRunSummary,
+  ModelHttpRequest, PipelineRunDetail, PipelineSummary, ProjectFile, RunLogEntry, startRunSchema, TicketRun, TicketRunSummary,
   updatePipelineFolderSchema,
 } from "./pipelines.js";
 import type { PipelineToolDefinition } from "./pipeline-tools.js";
@@ -317,6 +317,10 @@ export class FlowistryClient {
       run: (id: string, input: z.infer<typeof startRunSchema>) => this.request<{ id: string }>("POST", `${path(id)}/runs`, input),
       runs: (id: string) => this.request<PipelineRun[]>("GET", `${path(id)}/runs`),
       runDetail: (id: string, runId: string) => this.request<PipelineRunDetail>("GET", `${path(id)}/runs/${encodeURIComponent(runId)}`),
+      modelRequests: (id: string, runId: string, nodeId: string) => this.request<ModelHttpRequest[]>("GET",
+        `${path(id)}/runs/${encodeURIComponent(runId)}/model-requests?nodeId=${encodeURIComponent(nodeId)}`),
+      modelRequestBody: (id: string, runId: string, requestId: string) => this.request<{ body: string }>("GET",
+        `${path(id)}/runs/${encodeURIComponent(runId)}/model-requests/${encodeURIComponent(requestId)}`),
       cancelRun: (id: string, runId: string) =>
         this.request<{ status: PipelineRun["status"]; cancelRequested: boolean }>("POST", `${path(id)}/runs/${encodeURIComponent(runId)}/cancel`, {}),
     };

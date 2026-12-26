@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode, type Ref } from "react";
+import type { ExpressionCursor } from "./ExpressionSuggestions.js";
 import type { ImageSource } from "./useDescriptionImages.js";
 
 export interface MarkdownEditorProps {
@@ -14,6 +15,9 @@ export interface MarkdownEditorProps {
   hint?: string | undefined;
   placeholder?: string | undefined;
   children?: ReactNode | undefined;
+  /** Pipeline fields only: preserve template syntax and expose the rich editor's caret. */
+  expressionCursor?: Ref<() => ExpressionCursor | undefined> | undefined;
+  highlight?: ReactNode;
 }
 
 const LoadedMarkdownEditor = lazy(async () => ({
