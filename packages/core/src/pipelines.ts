@@ -960,6 +960,8 @@ export interface ModelHttpRequest {
   status: number | null;
   durationMs: number | null;
   error: string | null;
+  responseHeaders: Record<string, string> | null;
+  responseBytes: number | null;
 }
 
 /** A single run plus the immutable graph snapshot it executed. */

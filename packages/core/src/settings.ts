@@ -118,7 +118,7 @@ type ModelRequest = {
   signal?: AbortSignal;
 };
 export type ModelFetch = (url: string, options: ModelRequest) =>
-  Promise<Pick<Response, "ok" | "status" | "text" | "json">>;
+  Promise<Pick<Response, "ok" | "status" | "text" | "json" | "headers">>;
 type ProviderCallOptions = LlmCallOptions & {
   fetchImpl?: ModelFetch;
   preserveReasoning?: boolean;

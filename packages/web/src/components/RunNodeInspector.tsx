@@ -110,7 +110,7 @@ function RequestPane({ api, pipelineId, run, node }: Pick<Props, "api" | "pipeli
   return <section aria-label="Raw HTTP" className="flex min-h-0 flex-1 flex-col bg-slate-50 dark:bg-neutral-950">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 px-4 py-2 text-xs dark:border-neutral-800">
       <h3 className="text-sm font-semibold">Requests ({rows.length})</h3>
-      <span className="text-slate-600 dark:text-neutral-400">Outgoing provider calls. Authorization is redacted.</span>
+      <span className="text-slate-600 dark:text-neutral-400">Provider calls and responses. Authorization is redacted.</span>
       <button type="button" className={`${treeControl} ml-auto`} onClick={requests.reload}>Refresh</button>
     </div>
     {requests.error && <p role="alert" className="px-4 py-3 text-sm text-red-700 dark:text-red-300">{requests.error}</p>}
@@ -135,23 +135,43 @@ function RequestPane({ api, pipelineId, run, node }: Pick<Props, "api" | "pipeli
           </span>
         </button>)}
       </div>
-      <RequestDetail key={current.id} api={api} pipelineId={pipelineId} runId={run.id} request={current} />
+      <RequestDetail key={current.id} api={api} pipelineId={pipelineId} runId={run.id} request={current} live={live} />
     </div>}
   </section>;
 }
 
-function RequestDetail({ api, pipelineId, runId, request }: Pick<Props, "api" | "pipelineId"> & {
-  runId: string; request: ModelHttpRequest;
+function RequestDetail({ api, pipelineId, runId, request, live }: Pick<Props, "api" | "pipelineId"> & {
+  runId: string; request: ModelHttpRequest; live: boolean;
 }) {
-  const payload = useResource(() => api.modelRequestBody(pipelineId, runId, request.id), [api, pipelineId, runId, request.id]);
+  const payload = useResource(() => api.modelRequestBody(pipelineId, runId, request.id),
+    [api, pipelineId, runId, request.id, request.status, request.responseBytes, request.error]);
   const [copy, setCopy] = useState("Copy request");
+  const [copyResponse, setCopyResponse] = useState("Copy response");
   const head = [`${request.method} ${request.url}`, ...Object.entries(request.headers).map(([key, value]) => `${key}: ${value}`)].join("\r\n");
+  const responseHeaders = Object.entries(request.responseHeaders ?? {});
+  const responseHead = [
+    ...(request.status === null ? [] : [`HTTP ${request.status}`]),
+    ...responseHeaders.map(([key, value]) => `${key}: ${value}`),
+  ].join("\r\n");
   async function copyRequest() {
     if (!payload.data) return;
     try { await navigator.clipboard.writeText(`${head}\r\n\r\n${payload.data.body}`); setCopy("Copied"); }
     catch { setCopy("Copy failed"); }
     window.setTimeout(() => setCopy("Copy request"), 1600);
   }
+  async function copyFullResponse() {
+    if (!payload.data || payload.data.responseBody === null) return;
+    try {
+      await navigator.clipboard.writeText(`${responseHead}\r\n\r\n${payload.data.responseBody}`);
+      setCopyResponse("Copied");
+    } catch { setCopyResponse("Copy failed"); }
+    window.setTimeout(() => setCopyResponse("Copy response"), 1600);
+  }
+  const responseMissing = request.status !== null
+    ? "Response body was not recorded for this request."
+    : request.error ? `No response: ${request.error}`
+      : live ? "Waiting for response…"
+        : "No response was recorded.";
   return <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-neutral-400">
       <span>{new Date(request.startedAt).toISOString()} / {request.bodyBytes.toLocaleString()} bytes</span>
@@ -164,6 +184,34 @@ function RequestDetail({ api, pipelineId, runId, request }: Pick<Props, "api" | 
       <button type="button" className={treeControl} onClick={payload.reload}>Retry</button></p>
       : payload.data ? <RecordedValue port="Request body" value={payload.data.body} collapsed={false} />
       : <p role="status" className="text-sm">Loading request body…</p>}
+    <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-neutral-800">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-neutral-400">
+          <h4 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Response</h4>
+          {request.status !== null && <span className={`rounded-md px-1.5 py-0.5 font-mono font-medium tabular-nums ${request.status >= 400
+            ? "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"}`}>{request.status}</span>}
+          {request.durationMs !== null && <span>{formatDuration(request.durationMs)}</span>}
+          {request.responseBytes !== null && <span>{request.responseBytes.toLocaleString()} bytes</span>}
+        </div>
+        <button type="button" className={treeControl} disabled={payload.data?.responseBody == null} onClick={() => void copyFullResponse()}>
+          <CopyIcon aria-hidden="true" className="size-3.5" /><span aria-live="polite">{copyResponse}</span>
+        </button>
+      </div>
+      {responseHeaders.length > 0 && <details open className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+        <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-slate-600 dark:text-neutral-300">
+          Response headers ({responseHeaders.length})
+        </summary>
+        <pre className="border-t border-slate-200 p-3 font-mono text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] text-slate-700 dark:border-neutral-800 dark:text-neutral-200">
+          {responseHeaders.map(([key, value]) => `${key}: ${value}`).join("\n")}
+        </pre>
+      </details>}
+      {!payload.error && (payload.data
+        ? payload.data.responseBody !== null
+          ? <RecordedValue port="Response body" value={payload.data.responseBody} collapsed={false} />
+          : <p className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-600 dark:border-neutral-700 dark:text-neutral-400">{responseMissing}</p>
+        : <p role="status" className="text-xs text-slate-600 dark:text-neutral-400">Loading response…</p>)}
+    </div>
   </div>;
 }
 
@@ -191,7 +239,7 @@ const RecordedValue = memo(function RecordedValue({ port, value, collapsed }: {
   const [copyState, setCopyState] = useState("Copy");
   const tree = useRef<JsonTreeHandle>(null);
   const json = useMemo(() => open ? parseJsonValue(value, port === "json") : undefined, [open, port, value]);
-  const showRaw = raw ?? (json === undefined && (value.length > 100_000 || ["diff", "stat", "stdout", "stderr", "command"].includes(port)));
+  const showRaw = raw ?? (json === undefined && (value.length > 100_000 || ["diff", "stat", "stdout", "stderr", "command", "Request body", "Response body"].includes(port)));
   const hasTreeControls = open && value !== "" && json !== undefined && json !== null && typeof json === "object" && !showRaw;
   async function copy() {
     try { await navigator.clipboard.writeText(value); setCopyState("Copied"); }

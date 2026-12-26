@@ -136,6 +136,9 @@ export const modelHttpRequests = pgTable("model_http_requests", {
   status: integer("status"),
   durationMs: integer("duration_ms"),
   error: text("error"),
+  responseHeaders: jsonb("response_headers").$type<Record<string, string>>(),
+  responseChunks: text("response_chunks").array(),
+  responseBytes: integer("response_bytes"),
 }, t => [index("model_http_requests_node_idx").on(t.runId, t.nodeId, t.startedAt)]);
 
 export const modelHttpChunks = pgTable("model_http_chunks", {

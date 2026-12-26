@@ -411,20 +411,31 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
     return db.select({
       id: t.id, method: t.method, url: t.url, headers: t.headers, bodyBytes: t.bodyBytes,
       startedAt: t.startedAt, status: t.status, durationMs: t.durationMs, error: t.error,
+      responseHeaders: t.responseHeaders, responseBytes: t.responseBytes,
     }).from(t).where(and(eq(t.runId, runId), eq(t.nodeId, nodeId))).orderBy(asc(t.startedAt), asc(t.id));
   });
   app.get(`${requestsPath}/:requestId`, readRun, async (req, reply) => {
     const runId = await scopedRun(req.params);
     const { requestId } = z.object({ requestId: z.uuid() }).parse(req.params);
-    const [request] = await db.select({ chunks: modelHttpRequests.chunks }).from(modelHttpRequests)
+    const [request] = await db.select({
+      chunks: modelHttpRequests.chunks, responseChunks: modelHttpRequests.responseChunks,
+    }).from(modelHttpRequests)
       .where(and(eq(modelHttpRequests.runId, runId), eq(modelHttpRequests.id, requestId)));
     if (!request) throw new AuthError(404, "Model request not found.");
-    const chunks = await db.select().from(modelHttpChunks)
-      .where(and(eq(modelHttpChunks.runId, runId), inArray(modelHttpChunks.digest, request.chunks)));
+    const keys = [...new Set([...request.chunks, ...(request.responseChunks ?? [])])];
+    const chunks = keys.length === 0 ? [] : await db.select().from(modelHttpChunks)
+      .where(and(eq(modelHttpChunks.runId, runId), inArray(modelHttpChunks.digest, keys)));
     const content = new Map(chunks.map(row => [row.digest, row.content]));
+    const join = (digests: readonly string[]) => digests.map(key => content.get(key) ?? "").join("");
     if (request.chunks.some(key => !content.has(key))) throw new AuthError(404, "Request body unavailable.");
     reply.header("Cache-Control", "private, no-store");
-    return { body: request.chunks.map(key => content.get(key)).join("") };
+    return {
+      body: join(request.chunks),
+      responseBody: request.responseChunks === null
+        ? null
+        : request.responseChunks.every(key => content.has(key)) ? join(request.responseChunks)
+          : null,
+    };
   });
   app.post(`${detail}/runs/:runId/cancel`, { preHandler: [requirePermission("project:read"), requirePermission("run:cancel")] }, async req => {
     const { runId } = z.object({ runId: z.uuid() }).parse(req.params);

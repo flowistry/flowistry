@@ -319,7 +319,7 @@ export class FlowistryClient {
       runDetail: (id: string, runId: string) => this.request<PipelineRunDetail>("GET", `${path(id)}/runs/${encodeURIComponent(runId)}`),
       modelRequests: (id: string, runId: string, nodeId: string) => this.request<ModelHttpRequest[]>("GET",
         `${path(id)}/runs/${encodeURIComponent(runId)}/model-requests?nodeId=${encodeURIComponent(nodeId)}`),
-      modelRequestBody: (id: string, runId: string, requestId: string) => this.request<{ body: string }>("GET",
+      modelRequestBody: (id: string, runId: string, requestId: string) => this.request<{ body: string; responseBody: string | null }>("GET",
         `${path(id)}/runs/${encodeURIComponent(runId)}/model-requests/${encodeURIComponent(requestId)}`),
       cancelRun: (id: string, runId: string) =>
         this.request<{ status: PipelineRun["status"]; cancelRequested: boolean }>("POST", `${path(id)}/runs/${encodeURIComponent(runId)}/cancel`, {}),
