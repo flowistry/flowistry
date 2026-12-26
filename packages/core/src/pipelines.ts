@@ -846,6 +846,8 @@ export function normalizeRunValues(fields: readonly TriggerField[], values: Reco
   const out: Record<string, string> = {};
   for (const field of fields) {
     const raw = values[field.name] ?? field.default ?? "";
+    if (field.required === true && raw.trim() === "")
+      throw new Error(`Field “${field.name}” is required.`);
     if (field.type === "boolean") {
       if (raw !== "" && raw !== "true" && raw !== "false") throw new Error(`Field “${field.name}” must be true or false.`);
       out[field.name] = raw === "true" ? "true" : "false";

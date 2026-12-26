@@ -57,10 +57,13 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
               value={value} onChange={e => onChange(e.target.value)} />;
   const Container = field.type === "markdown" || field.type === "boolean" || field.type === "image" ? "div" : "label";
   return <Container className="block text-sm">
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-2">
       <span className="font-mono">{field.name}</span>
       <span className={`rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide dark:bg-neutral-800 ${PORT_TYPE_STYLE[field.type].label}`}>
         {field.type}</span>
+      {field.required === true && <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
+        Required
+      </span>}
       {uploading && <span className="text-xs text-slate-400 dark:text-neutral-500">Uploading…</span>}
     </span>
     {control}

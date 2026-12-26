@@ -1,6 +1,6 @@
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import ActionEditor, { blankAction, type ControlRenderer } from "../components/ActionEditor.js";
-import type { ActionResources } from "../components/ActionForm.js";
+import { fieldsProblem, type ActionResources } from "../components/ActionForm.js";
 import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm, type ActionInputConfig } from "@flowistry/core";
 import { FieldInput, seedRunValues } from "../components/PipelineField.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
@@ -1398,7 +1398,7 @@ function PipelineToolPresetModal({ preset, isNew, presets, inputNodes, inputNode
   const [confirmDelete, setConfirmDelete] = useState(false);
   const inputNode = inputNodes.find(node => node.id === draft.inputNodeId);
   const inputFields = triggerFields(inputNode);
-  const previewFields = inputFields.length > 0 ? inputFields : [{ name: "text", type: "text" as const, default: undefined }];
+  const previewFields = inputFields.length > 0 ? inputFields : [{ name: "text", type: "text" as const, default: undefined, required: true }];
   const problem = pipelineToolPresetDraftProblem(draft, presets, inputNodeIds);
   function apply() {
     if (problem !== null) return;
@@ -1474,6 +1474,9 @@ function PipelineToolPresetModal({ preset, isNew, presets, inputNodes, inputNode
                 {previewFields.map(field => <div key={field.name} className="flex flex-wrap items-center gap-1.5 text-xs">
                   <code className="font-mono font-medium text-slate-700 dark:text-neutral-200">{field.name}</code>
                   <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{field.type}</span>
+                  {field.required === true && <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
+                    Required
+                  </span>}
                   {field.default !== undefined && field.default !== "" && <span className="text-[11px] text-slate-400 dark:text-neutral-500">
                     default: <code className="font-mono">{field.default}</code></span>}
                 </div>)}
@@ -2273,7 +2276,9 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     discardUploads();
     onClose();
   }
+  const fieldsIssue = fieldsProblem(fields, values);
   async function submit() {
+    if (fieldsIssue !== undefined) return;
     setBusy(true); setError("");
     try {
       const inputNodePatch = selectedInputNode === undefined ? {} : { inputNodeId: selectedInputNode.id };
@@ -2296,7 +2301,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
       : fields.length > 0
         ? `${inputNodes.length > 1 && chosenInput !== undefined ? `Start input “${chosenInput}”. ` : ""}Run the saved graph at revision ${revision} with values for its pipeline input fields.`
         : `Run the saved graph at revision ${revision}. This pipeline has no inputs to fill.`}
-    footer={<button className={btnPrimary} disabled={busy || uploading !== "" || (ticketMode && selectedTicketId === "")}
+    footer={<button className={btnPrimary} disabled={busy || uploading !== "" || fieldsIssue !== undefined || (ticketMode && selectedTicketId === "")}
       onClick={() => void submit()}>{busy ? "Queuing…" : "Queue run"}</button>}>
     <div className="space-y-3">
       {inputNodes.length > 1 && <label className="block text-sm">Input node
@@ -2342,6 +2347,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
           : fields.map(field => <FieldInput key={field.id} field={field} value={values[field.name] ?? ""}
               fileName={fileNames[field.name]} uploading={uploading === field.name} disabled={busy}
               onChange={v => change(field.name, v)} onPick={file => void pickImage(field, file)} />)}
+      {fieldsIssue !== undefined && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{fieldsIssue}</p>}
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;
@@ -3441,6 +3447,9 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     : !isTemplate(inputValues.color) && !!fieldText(inputValues.color) && !ticketStatusColors.some(c => c === fieldText(inputValues.color)) ? "Choose a valid color."
     : !isTemplate(inputValues.order) && (!Number.isInteger(draftAction.order) || draftAction.order < 0 || draftAction.order > 9999) ? "Order must be between 0 and 9999."
     : !isTemplate(inputValues.pipelineId) && !isTemplate(inputValues.inputNode) && !actionInput ? "Choose an available entry point."
+    : Object.entries(actionInputs).some(([name, config]) =>
+        config.value.trim() === "" && params.some(field => field.name === name && field.required === true))
+      ? "Required action inputs cannot be preset to an empty value."
     : undefined;
   const ticketInputError = actionProblem ?? (node.kind === "ticket.link_run" && !fieldText(inputValues.ticketId).trim()
     ? "Choose a ticket or provide its number or ID."
@@ -4005,10 +4014,11 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
           <p className="text-slate-500 dark:text-neutral-400">Input fields <span className="text-slate-400 dark:text-neutral-500">— named values supplied to a run, exposed as outputs on this node</span></p>
           <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
             Each field appears in the Run dialog, pre-filled with its default (or empty when no default is set).
+            Required fields must be filled before a run, ticket action or pipeline tool can start.
             Other pipelines can supply these fields by name through Execute pipeline.</p>
           {fields.length === 0 && <p className="mt-1.5 text-xs text-slate-500 dark:text-neutral-400">
             No fields configured yet, so runs fall back to a single <code className="font-mono">text</code> input.</p>}
-          <FieldRows fields={fields} onChange={setFields} typeOptions={TRIGGER_FIELD_TYPES} withDefault
+          <FieldRows fields={fields} onChange={setFields} typeOptions={TRIGGER_FIELD_TYPES} withDefault withRequired
             make={name => ({ id: crypto.randomUUID(), name, type: "text" })} />
           {badField !== undefined && <p role="alert" className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
             {reservedField ? `“${reservedField.name}” is a read-only system field. Choose a different name.`
@@ -5120,25 +5130,28 @@ function ApprovalSchemaEditor({ config, onChange }: {
   </fieldset>;
 }
 
-function FieldRows<T extends JsonField & { default?: string | undefined }>({
-  fields, onChange, typeOptions, make, withDefault = false, withDescription = false,
+function FieldRows<T extends JsonField & { default?: string | undefined; required?: boolean | undefined }>({
+  fields, onChange, typeOptions, make, withDefault = false, withRequired = false, withDescription = false,
   maxFields = STRUCTURED_FIELD_LIMITS.topLevel, depth = 0, showAdd = true,
 }: {
   fields: T[]; onChange: (fields: T[]) => void; typeOptions: readonly PortType[];
   make: (name: string) => T;
   /** Show an optional pre-filled default value for pipeline input fields. */
   withDefault?: boolean;
+  /** Show the Required checkbox for pipeline input fields. */
+  withRequired?: boolean;
   withDescription?: boolean;
   showAdd?: boolean;
   maxFields?: number;
   depth?: number;
 }) {
-  function update(id: string, patch: Partial<Omit<JsonField, "id">> & { default?: string | undefined }) {
+  function update(id: string, patch: Partial<Omit<JsonField, "id">> & { default?: string | undefined; required?: boolean | undefined }) {
     onChange(fields.map(field => {
       if (field.id !== id) return field;
       const next = { ...field, ...patch, type: patch.type ?? field.type } as T;
       if (next.options === undefined) delete next.options;
       if (next.default === undefined) delete next.default;
+      if (next.required === undefined) delete next.required;
       if (next.description === undefined) delete next.description;
       if (next.items === undefined) delete next.items;
       if (next.type !== "approval_items" || next.approval === undefined) delete next.approval;
@@ -5232,6 +5245,13 @@ function FieldRows<T extends JsonField & { default?: string | undefined }>({
             <EnumOptionsInput label={`Field ${i + 1} enum options`} options={field.options ?? []}
               onChange={options => update(field.id, { options })} />
           </div>}
+          {withRequired && <label className="flex w-fit cursor-pointer items-center gap-2 rounded-md py-0.5 text-xs font-medium text-slate-700 dark:text-neutral-200">
+            <input type="checkbox" checked={field.required === true}
+              onChange={e => update(field.id, { required: e.target.checked ? true : undefined })}
+              className="size-4 shrink-0 cursor-pointer accent-indigo-600 dark:accent-indigo-400" />
+            <span>Required</span>
+            <span className="font-normal text-slate-400 dark:text-neutral-500">must be filled before launch</span>
+          </label>}
           {defaultField}
         </li>;
       })}

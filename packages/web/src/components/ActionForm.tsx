@@ -25,7 +25,10 @@ export function fieldsProblem(fields: readonly TriggerField[], values: Values): 
   for (const field of fields) {
     const value = values[field.name] ?? field.default ?? "";
     if (value.length > 8000) return `${field.name} is too long.`;
-    if (value === "") continue;
+    if (value.trim() === "") {
+      if (field.required === true) return `${field.name} is required.`;
+      continue;
+    }
     if (field.type === "number" && !Number.isFinite(Number(value))) return `Enter a number for ${field.name}.`;
     if (field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return `Enter a date for ${field.name}.`;
     if (field.type === "boolean" && value !== "true" && value !== "false") return `Choose yes or no for ${field.name}.`;
@@ -71,9 +74,14 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
       const busy = disabled || uploading === field.name;
       return <div key={field.name} className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor={`action-field-${field.name}`} className="text-sm font-medium text-slate-900 dark:text-neutral-100">
-            {label}
-          </label>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <label htmlFor={`action-field-${field.name}`} className="break-words text-sm font-medium text-slate-900 dark:text-neutral-100">
+              {label}
+            </label>
+            {field.required === true && <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
+              Required
+            </span>}
+          </div>
           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
             {TYPE_LABEL[field.type] ?? field.type}
           </span>

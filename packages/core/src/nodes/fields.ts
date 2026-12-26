@@ -28,6 +28,8 @@ export interface TriggerField {
   type: TriggerFieldType;
   /** Optional value pre-filled in the Run dialog (and used when a caller omits the field). */
   default?: string | undefined;
+  /** When true, callers must provide a non-empty value (unless a default fills it). */
+  required?: boolean | undefined;
 }
 
 /** Schema for one array element or nested object property, used for strict model output. */
@@ -63,6 +65,7 @@ export const triggerFieldSchema = z.object({
   name: keySchema,
   type: z.enum(TRIGGER_FIELD_TYPES),
   default: z.string().max(8000).optional(),
+  required: z.boolean().optional(),
 });
 
 const jsonFieldItemSchema: z.ZodType<JsonFieldItem> = z.lazy(() => z.object({

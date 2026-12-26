@@ -51,7 +51,9 @@ function Preview({ draft, fields, resources }: {
   const asked = fields.filter(field => !Object.hasOwn(presetValues, field.name));
   const provided = fields.filter(field => Object.hasOwn(presetValues, field.name));
   const [values, setValues] = useState(() => asked.length ? seedRunValues(asked) : {});
-  const problem = fieldsProblem(asked, values);
+  const emptyRequiredPreset = provided.find(field => field.required === true
+    && (presetValues[field.name] ?? "").trim() === "");
+  const problem = fieldsProblem(asked, values) ?? (emptyRequiredPreset ? `${emptyRequiredPreset.name} is required.` : undefined);
   return <div className={`${panel} space-y-3`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">{draft.label || "Action"}</h3>
@@ -235,9 +237,12 @@ export default function ActionEditor(props: ActionEditorProps) {
               ? ["ask", "text", "expression"] : ["ask", "text"];
             return <li key={field.name} className="border-b border-slate-200 px-3 py-2.5 last:border-b-0 dark:border-neutral-700">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 break-words font-medium text-slate-800 dark:text-neutral-200">
-                  {field.name}
-                  {field.default && field.default !== "" && <span className={`ml-2 font-normal ${muted}`}>Default: <code className="break-all">{field.default}</code></span>}
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-medium text-slate-800 dark:text-neutral-200">
+                  <span className="break-words">{field.name}</span>
+                  {field.required === true && <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">
+                    Required
+                  </span>}
+                  {field.default && field.default !== "" && <span className={`font-normal ${muted}`}>Default: <code className="break-all">{field.default}</code></span>}
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
@@ -263,6 +268,9 @@ export default function ActionEditor(props: ActionEditorProps) {
                       rows={field.type === "markdown" || field.type === "text" ? 3 : 1} maxLength={8000} value={config.value}
                       placeholder={field.default ?? "Value passed when the action is clicked"}
                       onChange={e => setActionInputValue(field, config, e.target.value)} />}
+                {field.required === true && config.value.trim() === "" && <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  This required field cannot be preset to an empty value.
+                </p>}
                 <p className={`mt-1 ${muted}`}>Passed when the action is clicked instead of asking in the ticket dialog.</p>
               </div>}
             </li>;

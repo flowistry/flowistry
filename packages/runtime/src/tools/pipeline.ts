@@ -25,6 +25,11 @@ export async function runPipelineTool(
     else if (typeof raw === "number" || typeof raw === "boolean") values[field.name] = String(raw);
     else throw new Error(`Input “${field.name}” must be a string, number or boolean.`);
   }
+  for (const field of tool.inputFields) {
+    if (field.required !== true) continue;
+    const value = values[field.name] ?? field.default ?? "";
+    if (value.trim() === "") throw new Error(`Input “${field.name}” is required for pipeline tool “${tool.name}”.`);
+  }
   const mode = settingString(config, "mode") === "queue" ? "queue" : "wait";
   const timeoutSeconds = Math.min(PIPELINE_TOOL_MAX_TIMEOUT_SECONDS,
     Math.max(1, Math.round(settingNumber(config, "timeoutSeconds", PIPELINE_TOOL_DEFAULT_TIMEOUT_SECONDS))));

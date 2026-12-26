@@ -67,6 +67,7 @@ export interface PipelineToolInputField {
   readonly name: string;
   readonly type: PipelineToolInputType;
   readonly default?: string | undefined;
+  readonly required?: boolean | undefined;
 }
 
 export interface PipelineToolDefinition {
@@ -100,18 +101,19 @@ export function pipelineToolKey(id: string): string {
 }
 
 export function pipelineToolInputFields(fields: readonly {
-  name: string; type: PipelineToolInputType; default?: string | undefined;
+  name: string; type: PipelineToolInputType; default?: string | undefined; required?: boolean | undefined;
 }[]): readonly PipelineToolInputField[] {
-  const source = fields.length > 0 ? fields : [{ name: "text", type: "text" as const }];
+  const source = fields.length > 0 ? fields : [{ name: "text", type: "text" as const, required: true }];
   return source.map(field => ({
     name: field.name,
     type: field.type,
     ...(field.default !== undefined && field.default !== "" ? { default: field.default } : {}),
+    ...(field.required === true ? { required: true } : {}),
   }));
 }
 
 export function pipelineToolParameters(fields: readonly {
-  name: string; type: PipelineToolInputType; default?: string | undefined;
+  name: string; type: PipelineToolInputType; default?: string | undefined; required?: boolean | undefined;
 }[]): PipelineToolDefinition["parameters"] {
   const input = pipelineToolInputFields(fields);
   const properties: Record<string, { type: "string" | "number" | "boolean"; description?: string }> = {};
@@ -126,7 +128,7 @@ export function pipelineToolParameters(fields: readonly {
       type,
       description: field.default !== undefined ? `${detail} Defaults to ${field.default}.` : detail,
     };
-    if (field.default === undefined) required.push(field.name);
+    if (field.required === true) required.push(field.name);
   }
   return {
     type: "object",

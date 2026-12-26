@@ -141,7 +141,7 @@ export interface NodeView {
   readonly label: string;
   readonly x: number;
   readonly y: number;
-  readonly fields?: readonly { id: string; name: string; type: TriggerFieldType; default?: string | undefined }[] | undefined;
+  readonly fields?: readonly { id: string; name: string; type: TriggerFieldType; default?: string | undefined; required?: boolean | undefined }[] | undefined;
   readonly jsonFields?: readonly JsonField[] | undefined;
   readonly boardEntryId?: string | undefined;
   readonly boardId?: string | undefined;

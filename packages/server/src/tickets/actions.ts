@@ -43,6 +43,11 @@ function inputFor(target: Target, action: TicketAction) {
   }
 }
 
+function emptyRequiredPreset(fields: readonly TriggerField[], presetValues: Record<string, string>) {
+  return fields.find(field => field.required === true && !actionContextFields.includes(field.name)
+    && Object.hasOwn(presetValues, field.name) && (presetValues[field.name] ?? "").trim() === "");
+}
+
 async function validateTarget(tx: Tx, projectId: string, action: TicketAction) {
   const [target] = await tx.select().from(pipelines)
     .where(and(eq(pipelines.projectId, projectId), eq(pipelines.id, action.pipelineId))).for("share");
@@ -51,6 +56,8 @@ async function validateTarget(tx: Tx, projectId: string, action: TicketAction) {
   const { key, pipelineId, presetValues, ...config } = action;
   const available = new Set(fields.filter(f => !actionContextFields.includes(f.name)).map(f => f.name));
   const keptPresets = Object.fromEntries(Object.entries(presetValues ?? {}).filter(([name]) => available.has(name)));
+  const requiredPreset = emptyRequiredPreset(fields, keptPresets);
+  if (requiredPreset) throw new AuthError(400, `Input “${requiredPreset.name}” is required and cannot be preset to an empty value.`);
   return {
     key, pipelineId,
     config: {
@@ -165,7 +172,11 @@ export async function listActions(db: Db, ticket: Subject, canReadRuns: boolean)
     let disabledReason = blockReason(action, last);
     try {
       const presetValues = action.presetValues ?? {};
-      fields = inputFor(target, action).fields
+      const targetFields = inputFor(target, action).fields;
+      const requiredPreset = emptyRequiredPreset(targetFields, presetValues);
+      if (requiredPreset && disabledReason === undefined)
+        disabledReason = `Required input “${requiredPreset.name}” is empty.`;
+      fields = targetFields
         .filter(f => !actionContextFields.includes(f.name) && !Object.hasOwn(presetValues, f.name));
     } catch (err) { disabledReason = err instanceof Error ? err.message : "Pipeline input unavailable."; }
     return [{ ...action, fields, running: inProgress(last), source: row.ticketId ? "ticket" : "board", pipelineName: target.name,
