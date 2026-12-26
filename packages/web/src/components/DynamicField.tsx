@@ -9,7 +9,7 @@ import { BookOpenIcon, ChevronRightIcon, ExpressionIcon, PlusIcon } from "./icon
 import { templateTokens } from "./templateHighlight.js";
 import { useExpressionSuggestions } from "./ExpressionSuggestions.js";
 import { inputCls, PORT_TYPE_STYLE } from "./ui.js";
-import Markdown from "./Markdown.js";
+import CommentBody from "./CommentBody.js";
 
 /** Long previews are cut here; the field itself holds the whole text. */
 const PREVIEW_LIMIT = 600;
@@ -402,7 +402,7 @@ export function NodePreview({ fields, scope, runLabel }: {
               ? <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{result.error}</p>
               : <div className={`mt-1 ${scope === undefined ? "text-slate-400 dark:text-neutral-500" : "text-slate-700 dark:text-neutral-200"}`}>
                 {markdown && scope !== undefined
-                  ? <Markdown text={clip(result?.ok === true ? result.text : fieldText(field.value), PREVIEW_LIMIT)} />
+                  ? <CommentBody compact text={clip(result?.ok === true ? result.text : fieldText(field.value), PREVIEW_LIMIT)} />
                   : <p className="whitespace-pre-wrap font-mono text-xs leading-5">
                     {clip(result?.ok === true ? result.text : fieldText(field.value), PREVIEW_LIMIT)}</p>}
               </div>}

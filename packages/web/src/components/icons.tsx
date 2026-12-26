@@ -116,6 +116,8 @@ export {
   Italic as ItalicIcon,
   Strikethrough as StrikeIcon,
   Heading2 as HeadingIcon,
+  ListChecks as TaskListIcon,
+  Table2 as TableIcon,
   ListOrdered as OrderedListIcon,
   TextQuote as QuoteIcon,
   SquareCode as CodeBlockIcon,

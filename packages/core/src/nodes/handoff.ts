@@ -1,4 +1,4 @@
-import { actionFormSchema } from "../actions.js";
+import { actionFormSchema, actionInputConfigs } from "../actions.js";
 import { combineNode } from "./combine.js";
 import { ticketLockConfig } from "./ticket-source.js";
 import type { NodeDefinition } from "./types.js";
@@ -18,10 +18,10 @@ export const ticketActionNodes = [
     inputs: ["ticketId"], requiredInputs: [], outputs: ["ticketId", "actions", "count"],
     portType: (_node, port) => port === "actions" ? "array" : port === "count" ? "number" : undefined,
     hint: "Read matching board and ticket actions, including overrides. Leave Ticket blank to use the linked ticket." },
-  { ...ticket, config: { actionForm: actionFormSchema.optional() }, kind: "ticket.action_add", label: "Add Ticket Action", subgroup: "actions", icon: "plus", accent: "emerald",
+  { ...ticket, config: { actionForm: actionFormSchema.optional(), actionInputs: actionInputConfigs.optional() }, kind: "ticket.action_add", label: "Add Ticket Action", subgroup: "actions", icon: "plus", accent: "emerald",
     inputs: ["key", "label", "pipelineId", "inputNode", "ticketId", "description", "icon", "color", "order", "confirmation", "repeat"],
     requiredInputs: ["key", "label", "pipelineId", "inputNode"], outputs: ["ticketId", "key", "actionId"],
-    hint: "Add or replace one button by key. Inputs are read from the selected Pipeline input when the action is clicked." },
+    hint: "Add or replace one button by key. Inputs can be asked when clicked or provided by this action." },
   { ...ticket, kind: "ticket.action_remove", label: "Remove Ticket Action", subgroup: "actions", icon: "edit", accent: "violet",
     inputs: ["key", "ticketId"], requiredInputs: ["key"], outputs: ["ticketId", "key", "removed"],
     hint: "Remove a ticket-specific button by key. A board default with that key becomes visible again. Leave Ticket blank for the linked ticket." },

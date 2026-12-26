@@ -5,7 +5,7 @@ import Checkbox from "./Checkbox.js";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ACTION_DESCRIPTION_LIMIT, actionFormSchema, actionKey, actionMatches, generatedActionKey,
-  type ActionForm, type TicketAction, type TriggerField,
+  type ActionForm, type ActionInputConfig, type TicketAction, type TriggerField,
   type Ticket, type PipelineSummary,
 } from "@flowistry/core";
 import { ActionLabel } from "./TicketActions.js";
@@ -13,7 +13,7 @@ import { ActionFields, fieldsProblem, type ActionResources } from "./ActionForm.
 import { seedRunValues } from "./PipelineField.js";
 import { StatusStylePicker } from "./StatusIcon.js";
 import { CheckIcon, CopyIcon } from "./icons.js";
-import { inputCls } from "./ui.js";
+import { inputCls, textareaCls } from "./ui.js";
 
 const paired = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-3 *:row-span-2 *:grid *:grid-rows-subgrid *:gap-y-0";
 const muted = "text-xs text-slate-500 dark:text-neutral-400";
@@ -36,14 +36,22 @@ export interface ActionEditorProps {
   filter?: ReactNode; samples: Ticket[]; currentTicket?: string | undefined;
   render?: ControlRenderer; target?: ReactNode;
   resolved?: TicketAction; unresolved?: string[]; expressionKey?: boolean;
+  /** Node editor: per-input presets stored on the graph node and evaluated when the node runs. */
+  actionInputs?: Readonly<Record<string, ActionInputConfig>> | undefined;
+  onActionInputChange?: ((name: string, config: ActionInputConfig | undefined) => void) | undefined;
+  renderActionInput?: ((field: TriggerField, config: ActionInputConfig,
+    onChange: (config: ActionInputConfig) => void) => ReactNode) | undefined;
 }
 
 function Preview({ draft, fields, resources }: {
   draft: TicketAction; fields: TriggerField[]; resources: ActionResources;
 }) {
   const form = draft.form ?? blankForm;
-  const [values, setValues] = useState(() => fields.length ? seedRunValues(fields) : {});
-  const problem = fieldsProblem(fields, values);
+  const presetValues = draft.presetValues ?? {};
+  const asked = fields.filter(field => !Object.hasOwn(presetValues, field.name));
+  const provided = fields.filter(field => Object.hasOwn(presetValues, field.name));
+  const [values, setValues] = useState(() => asked.length ? seedRunValues(asked) : {});
+  const problem = fieldsProblem(asked, values);
   return <div className={`${panel} space-y-3`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">{draft.label || "Action"}</h3>
@@ -53,10 +61,19 @@ function Preview({ draft, fields, resources }: {
       <p className={`mb-1.5 text-[11px] font-semibold uppercase tracking-wide ${muted}`}>Description</p>
       <CommentBody text={draft.description} />
     </div>}
-    {fields.length > 0 && <div className="border-t border-slate-200 pt-3 dark:border-neutral-700">
+    {asked.length > 0 && <div className="border-t border-slate-200 pt-3 dark:border-neutral-700">
       <p className={`mb-2 text-[11px] font-semibold uppercase tracking-wide ${muted}`}>Pipeline inputs</p>
       <ActionFields preview files={resources.client.files(resources.org, resources.project)}
-        fields={fields} values={values} setValues={setValues} disabled={false} onUploading={() => {}} />
+        fields={asked} values={values} setValues={setValues} disabled={false} onUploading={() => {}} />
+    </div>}
+    {provided.length > 0 && <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-neutral-700">
+      <p className={`text-[11px] font-semibold uppercase tracking-wide ${muted}`}>Provided by this action</p>
+      {provided.map(field => <div key={field.name} className="rounded-lg border border-slate-200 bg-white/70 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900/50">
+        <p className="text-xs font-medium text-slate-700 dark:text-neutral-200">{field.name}</p>
+        <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-slate-600 dark:text-neutral-300">
+          {presetValues[field.name] === "" ? "(empty)" : presetValues[field.name]}
+        </pre>
+      </div>)}
     </div>}
     {draft.confirmation && <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 p-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Confirm before running</p>
@@ -112,6 +129,32 @@ export default function ActionEditor(props: ActionEditorProps) {
         if (port === "label" && !lockedKey && !manual && !expressionKey) change({ label: next, key: generatedActionKey(next) });
         else change({ [port]: next });
       }} />, false, port === "key" ? { wrap: withCopy } : undefined);
+  const dynamicActionInputs = props.onActionInputChange !== undefined;
+  function actionInputConfig(field: TriggerField): ActionInputConfig | undefined {
+    if (dynamicActionInputs) return props.actionInputs?.[field.name];
+    const preset = draft.presetValues;
+    return preset !== undefined && Object.hasOwn(preset, field.name)
+      ? { mode: "text", value: preset[field.name]! } : undefined;
+  }
+  function setActionInputMode(field: TriggerField, mode: "ask" | "text" | "expression") {
+    const current = actionInputConfig(field);
+    if (dynamicActionInputs) {
+      props.onActionInputChange!(field.name, mode === "ask" ? undefined
+        : { mode, value: current?.value ?? field.default ?? "" });
+      return;
+    }
+    const preset = { ...(draft.presetValues ?? {}) };
+    if (mode === "ask") delete preset[field.name];
+    else preset[field.name] = current?.value ?? field.default ?? "";
+    change({ presetValues: Object.keys(preset).length > 0 ? preset : undefined });
+  }
+  function setActionInputValue(field: TriggerField, config: ActionInputConfig, value: string) {
+    if (dynamicActionInputs) {
+      props.onActionInputChange!(field.name, { ...config, value });
+      return;
+    }
+    change({ presetValues: { ...(draft.presetValues ?? {}), [field.name]: value } });
+  }
   const message = !valid ? (expressionKey ? "Key resolved at run time" : "Use 1–80 letters, digits, underscores or dashes.")
     : conflict ? "This board already uses this key."
     : props.checking ? "Checking key…" : lockedKey ? "Saved key" : "Key available";
@@ -176,21 +219,52 @@ export default function ActionEditor(props: ActionEditorProps) {
         <h3 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Pipeline inputs</h3>
         <p className={`mt-1 ${muted}`}>
           These fields come directly from the selected Pipeline input node. To add, rename or change a field,
-          edit that node in the target pipeline.
+          edit that node in the target pipeline. Choose <strong>Ask user</strong> to collect a field when the
+          action is clicked, or provide a value to pass it automatically.
         </p>
       </div>
       {props.params.length === 0
         ? <p className={muted}>{draft.pipelineId && draft.inputNodeId ? "No inputs are declared. This action starts the pipeline without asking for values." : "Choose a pipeline and entry point in General to see its inputs."}</p>
         : <ul className="overflow-hidden rounded-lg border border-slate-200 dark:border-neutral-700">
-          {props.params.map(field => <li key={field.name} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5 last:border-b-0 dark:border-neutral-700">
-            <span className="min-w-0 break-words font-medium text-slate-800 dark:text-neutral-200">
-              {field.name}
-              {field.default && field.default !== "" && <span className={`ml-2 font-normal ${muted}`}>Default: <code className="break-all">{field.default}</code></span>}
-            </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
-              {fieldTypeLabel[field.type] ?? field.type}
-            </span>
-          </li>)}
+          {props.params.map(field => {
+            const config = actionInputConfig(field);
+            const mode = config?.mode ?? "ask";
+            const modes: readonly ("ask" | "text" | "expression")[] = dynamicActionInputs
+              ? ["ask", "text", "expression"] : ["ask", "text"];
+            return <li key={field.name} className="border-b border-slate-200 px-3 py-2.5 last:border-b-0 dark:border-neutral-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words font-medium text-slate-800 dark:text-neutral-200">
+                  {field.name}
+                  {field.default && field.default !== "" && <span className={`ml-2 font-normal ${muted}`}>Default: <code className="break-all">{field.default}</code></span>}
+                </span>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
+                    {fieldTypeLabel[field.type] ?? field.type}
+                  </span>
+                  <div role="group" aria-label={`${field.name} input source`}
+                    className="flex rounded-md bg-slate-100 p-0.5 dark:bg-neutral-800">
+                    {modes.map(option => <button key={option} type="button" aria-pressed={mode === option}
+                      onClick={() => setActionInputMode(field, option)}
+                      className={`cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                        mode === option
+                          ? "bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-200 dark:bg-neutral-700 dark:text-indigo-300 dark:ring-indigo-500/40"
+                          : "text-slate-500 hover:bg-white/60 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-700/60 dark:hover:text-neutral-200"}`}>
+                      {option === "ask" ? "Ask user" : option === "text" ? "Text" : "Expression"}
+                    </button>)}
+                  </div>
+                </div>
+              </div>
+              {config !== undefined && <div className="mt-2 min-w-0">
+                {props.renderActionInput
+                  ? props.renderActionInput(field, config, next => props.onActionInputChange?.(field.name, next))
+                  : <textarea aria-label={`${field.name} value`} className={`${textareaCls} min-h-16 resize-y font-mono text-xs`}
+                      rows={field.type === "markdown" || field.type === "text" ? 3 : 1} maxLength={8000} value={config.value}
+                      placeholder={field.default ?? "Value passed when the action is clicked"}
+                      onChange={e => setActionInputValue(field, config, e.target.value)} />}
+                <p className={`mt-1 ${muted}`}>Passed when the action is clicked instead of asking in the ticket dialog.</p>
+              </div>}
+            </li>;
+          })}
         </ul>}
       {props.contextNames.length > 0 && <p className={muted}>
         Filled automatically from the ticket: <code className="break-all">{props.contextNames.join(", ")}</code>

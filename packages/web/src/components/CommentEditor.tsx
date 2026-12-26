@@ -7,13 +7,17 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Image } from "@tiptap/extension-image";
 import { Paragraph } from "@tiptap/extension-paragraph";
+import { TableKit } from "@tiptap/extension-table";
+import { TaskItem } from "@tiptap/extension-task-item";
+import { TaskList } from "@tiptap/extension-task-list";
 import type { Organization, Project } from "@flowistry/core";
 import { cleanupRemovedProjectImages, isProjectImage, type ProjectFiles } from "../projectImage.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages, type ImageSource } from "./useDescriptionImages.js";
 import Alert from "./Alert.js";
 import CommentBody, { needsSource } from "./CommentBody.js";
-import { BoldIcon, CodeBlockIcon, CodeIcon, HeadingIcon, EyeIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
-  OrderedListIcon, QuoteIcon, SendIcon, StrikeIcon, TextIcon, XIcon } from "./icons.js";
+import Popover from "./Popover.js";
+import { BoldIcon, CodeBlockIcon, CodeIcon, ChevronDownIcon, HeadingIcon, EyeIcon, ImageFileIcon, ItalicIcon, LinkIcon, ListIcon, MarkdownIcon,
+  MinusIcon, OrderedListIcon, QuoteIcon, SendIcon, StrikeIcon, TableIcon, TaskListIcon, TextIcon, XIcon } from "./icons.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, inputCls } from "./ui.js";
 import type { MarkdownEditorProps } from "./MarkdownEditor.js";
 import { templateTokens } from "./templateHighlight.js";
@@ -78,6 +82,7 @@ const sourceTools = [
   ["Quote", QuoteIcon, "> ", ""],
   ["Inline code", CodeIcon, "`", "`"],
   ["Code block", CodeBlockIcon, "```\n", "\n```"],
+  ["Horizontal rule", MinusIcon, "\n---\n", ""],
   ["Link", LinkIcon, "[", "](https://)"],
 ] as const;
 const sourceTool = "inline-flex h-7 cursor-pointer items-center justify-center rounded-md hover:bg-slate-200/80 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-700 disabled:cursor-default disabled:opacity-50 dark:hover:bg-white/10 dark:aria-pressed:bg-indigo-500/20 dark:aria-pressed:text-indigo-200";
@@ -235,7 +240,7 @@ export function MarkdownEditor({ label, body, onChange, addImage, resolve = proj
           <button type="button" className={`${tool} ml-auto px-2`} disabled={sourceOnly} onClick={() => setSource(false)}>
             <TextIcon aria-hidden="true" className="size-4" />Rich text
           </button>
-          {sourceOnly && <p className="w-full px-1 text-xs text-slate-500 dark:text-neutral-400">Edit tables, task lists, external image syntax and HTML in Markdown mode.</p>}
+          {sourceOnly && <p className="w-full px-1 text-xs text-slate-500 dark:text-neutral-400">Edit raw HTML and external image syntax in Markdown mode.</p>}
         </>} /> : <RichEditor label={label} value={body} busy={disabled} editing={autoFocus} insertImages={insertImages}
         expressionCursor={expressionCursor} expression={highlight != null}
         canInsertImages={canInsertImages} resolve={resolve} onChange={onChange} onSource={() => setSource(true)} />}
@@ -275,6 +280,9 @@ const extensions = (resolve: ImageSource) => [
     },
     addInputRules: () => [],
   }).configure({ inline: true }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  TableKit.configure({ table: { resizable: false } }),
   Markdown.configure({ markedOptions: { breaks: true } }),
 ];
 
@@ -324,6 +332,9 @@ function RichEditor({ value, label, busy, editing, onChange, onSource, insertIma
   value: string; label: string; busy: boolean; editing: boolean; onChange: (body: string) => void; onSource: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [headingMenu, setHeadingMenu] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const headingButton = useRef<HTMLButtonElement>(null);
+  const headingPanel = useRef<HTMLDivElement>(null);
   const lastValue = useRef(expressionCursor && value.includes("{{") ? undefined : value);
   const editorExtensions = useMemo(() => extensions(resolve), [resolve]);
   const editor = useEditor({
@@ -385,30 +396,91 @@ function RichEditor({ value, label, busy, editing, onChange, onSource, insertIma
     setUrl(null);
   }
 
+  const headingLevels = [1, 2, 3, 4, 5, 6] as const;
+  const activeHeading = headingLevels.find(level => editor.isActive("heading", { level }));
+  function toggleHeadingMenu() {
+    if (headingMenu !== null) { setHeadingMenu(null); return; }
+    const rect = headingButton.current?.getBoundingClientRect();
+    if (rect === undefined) return;
+    setHeadingMenu({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - 196)),
+      top: Math.min(rect.bottom + 4, Math.max(8, window.innerHeight - 280)),
+      maxHeight: 280,
+    });
+  }
+  function applyHeading(level?: typeof headingLevels[number]) {
+    setHeadingMenu(null);
+    if (level === undefined) editor.chain().focus().setParagraph().run();
+    else editor.chain().focus().setHeading({ level }).run();
+  }
   const buttons = [
     { name: "bold", label: "Bold", icon: BoldIcon, run: () => editor.chain().focus().toggleBold().run() },
     { name: "italic", label: "Italic", icon: ItalicIcon, run: () => editor.chain().focus().toggleItalic().run() },
     { name: "strike", label: "Strikethrough", icon: StrikeIcon, run: () => editor.chain().focus().toggleStrike().run() },
-    { name: "heading", label: "Heading", icon: HeadingIcon, run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
+    { name: "headingMenu", label: "Heading level", icon: HeadingIcon, run: toggleHeadingMenu },
     { name: "bulletList", label: "Bullet list", icon: ListIcon, run: () => editor.chain().focus().toggleBulletList().run() },
     { name: "orderedList", label: "Numbered list", icon: OrderedListIcon, run: () => editor.chain().focus().toggleOrderedList().run() },
+    { name: "taskList", label: "Task list", icon: TaskListIcon, run: () => editor.chain().focus().toggleTaskList().run() },
     { name: "blockquote", label: "Quote", icon: QuoteIcon, run: () => editor.chain().focus().toggleBlockquote().run() },
     { name: "code", label: "Inline code", icon: CodeIcon, run: () => editor.chain().focus().toggleCode().run() },
     { name: "codeBlock", label: "Code block", icon: CodeBlockIcon, run: () => editor.chain().focus().toggleCodeBlock().run() },
+    { name: "horizontalRule", label: "Horizontal rule", icon: MinusIcon, run: () => editor.chain().focus().setHorizontalRule().run() },
     { name: "link", label: "Link", icon: LinkIcon, run: () => setUrl(editor.getAttributes("link").href ?? "") },
+    { name: "table", label: "Insert table", icon: TableIcon, run: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
   ];
+  const tableActions = [
+    { label: "Add row", run: () => editor.chain().focus().addRowAfter().run() },
+    { label: "Add column", run: () => editor.chain().focus().addColumnAfter().run() },
+    { label: "Delete row", run: () => editor.chain().focus().deleteRow().run() },
+    { label: "Delete column", run: () => editor.chain().focus().deleteColumn().run() },
+    { label: "Delete table", run: () => editor.chain().focus().deleteTable().run() },
+  ];
+  const tableActionCls = "cursor-pointer rounded-md px-2 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-700 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-indigo-300";
+  const headingItemCls = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs text-slate-700 transition-colors hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-neutral-800";
+  const headingChosenCls = "bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200";
   return <>
     <div role="group" aria-label={`Format ${label}`} className={toolbar}>
-      {buttons.map(({ name, label, icon: Icon, run }) => <button key={name} type="button" title={label} aria-label={label}
-        aria-pressed={editor.isActive(name)} className={`${tool} w-8 ${name === "bulletList" || name === "code" ? "@lg:ml-2" : ""}`}
-        onMouseDown={event => event.preventDefault()} onClick={run}>
-        <Icon aria-hidden="true" className="size-4" />
-      </button>)}
+      {buttons.map(({ name, label: buttonLabel, icon: Icon, run }) => {
+        const isHeading = name === "headingMenu";
+        const pressed = isHeading ? activeHeading !== undefined
+          : name === "horizontalRule" || name === "table" ? undefined : editor.isActive(name);
+        const title = isHeading
+          ? activeHeading === undefined ? "Heading level" : `Heading ${activeHeading} — change level`
+          : buttonLabel;
+        return <button key={name} ref={isHeading ? headingButton : undefined} type="button" title={title} aria-label={title}
+          aria-haspopup={isHeading ? "menu" : undefined} aria-expanded={isHeading ? headingMenu !== null : undefined}
+          aria-pressed={pressed} disabled={name === "table" && editor.isActive("table")}
+          className={`${tool} ${isHeading ? "w-auto gap-0.5 px-1.5" : "w-8"} ${name === "bulletList" || name === "code" ? "@lg:ml-2" : ""}`}
+          onMouseDown={event => event.preventDefault()} onClick={run}>
+          <Icon aria-hidden="true" className="size-4" />
+          {isHeading && <ChevronDownIcon aria-hidden="true" className="size-3 opacity-70" />}
+        </button>;
+      })}
       {canInsertImages && <ImagePicker insert={insertAtSelection} />}
       <button type="button" aria-label="Markdown" className={`${tool} ml-auto px-2`} onClick={onSource} title="Edit Markdown source">
         <MarkdownIcon aria-hidden="true" className="size-4" /><span className="hidden @sm:inline">Markdown</span>
       </button>
     </div>
+    <Popover open={headingMenu !== null} position={headingMenu} anchorRef={headingButton} panelRef={headingPanel}
+      onClose={() => setHeadingMenu(null)} className="w-48 !rounded-lg !p-1 !animate-none">
+      <div role="menu" aria-label="Heading level" onMouseDown={event => event.preventDefault()}>
+        <button type="button" role="menuitemradio" aria-checked={activeHeading === undefined}
+          className={`${headingItemCls} ${activeHeading === undefined ? headingChosenCls : ""}`}
+          onClick={() => applyHeading()}>Paragraph</button>
+        {headingLevels.map(level => <button key={level} type="button" role="menuitemradio" aria-checked={activeHeading === level}
+          className={`${headingItemCls} ${activeHeading === level ? headingChosenCls : ""}`}
+          onClick={() => applyHeading(level)}>
+          <span>Heading {level}</span>
+          <span className="font-mono text-[10px] text-slate-400 dark:text-neutral-500">{"#".repeat(level)}</span>
+        </button>)}
+      </div>
+    </Popover>
+    {editor.isActive("table") && <div role="group" aria-label="Table actions"
+      className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-slate-50/60 px-2 py-1 dark:border-neutral-800 dark:bg-white/[0.02]">
+      <span className="px-1 text-xs font-medium text-slate-500 dark:text-neutral-400">Table</span>
+      {tableActions.map(action => <button key={action.label} type="button" className={tableActionCls}
+        onMouseDown={event => event.preventDefault()} onClick={() => void action.run()}>{action.label}</button>)}
+    </div>}
     {url !== null && <form className="flex flex-wrap items-center gap-2 px-2 pt-2"
       onSubmit={event => { event.preventDefault(); saveLink(); }} onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); setUrl(null); editor.commands.focus(); }

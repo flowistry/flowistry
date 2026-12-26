@@ -7,6 +7,17 @@ export const actionKey = z.string().trim().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 /** Values submitted to the target Pipeline input when an action is launched. */
 export const actionValues = z.record(actionKey, z.string().max(8000))
   .refine(v => Object.keys(v).length <= 100, "Too many action inputs.");
+/** Target input values stored on the action instead of asking the user when it is clicked. */
+export const actionPresetValues = z.record(actionKey, z.string().max(8000))
+  .refine(v => Object.keys(v).length <= 100, "Too many preset action inputs.");
+export const actionInputConfigSchema = z.object({
+  mode: z.enum(["text", "expression"]).default("text"),
+  value: z.string().max(8000).default(""),
+});
+export type ActionInputConfig = z.infer<typeof actionInputConfigSchema>;
+/** Per-field preset configuration on an Add Ticket Action graph node. */
+export const actionInputConfigs = z.record(actionKey, actionInputConfigSchema)
+  .refine(v => Object.keys(v).length <= 100, "Too many action inputs.");
 const transliteration = Object.fromEntries(Array.from("абвгдеёжзийклмнопрстуфхцчшщъыьэюя").map((c, i) =>
   [c, "a b v g d e yo zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya".split(" ")[i]]));
 export function generatedActionKey(label: string) {
@@ -38,6 +49,8 @@ export const ticketActionSchema = z.object({
   order: z.number().int().min(0).max(9999).default(10),
   pipelineId: z.uuid(),
   inputNodeId: z.string().trim().min(1).max(160),
+  /** Values supplied by the action instead of asking in the ticket dialog. */
+  presetValues: actionPresetValues.optional(),
   form: actionFormSchema.optional(),
   confirmation: z.string().trim().max(500).default(""),
   repeat: z.enum(["always", "once", "until-success"]).default("always"),

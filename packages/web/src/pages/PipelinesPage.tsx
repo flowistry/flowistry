@@ -1,7 +1,7 @@
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import ActionEditor, { blankAction, type ControlRenderer } from "../components/ActionEditor.js";
 import type { ActionResources } from "../components/ActionForm.js";
-import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm } from "@flowistry/core";
+import { actionFormSchema, actionKey, previewTemplate, type TicketAction, type ActionForm, type ActionInputConfig } from "@flowistry/core";
 import { FieldInput, seedRunValues } from "../components/PipelineField.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
@@ -2652,6 +2652,7 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
 /** Fields a node popup can edit; explicit undefined clears a stored value. */
 type NodePatch = {
   actionForm?: ActionForm | undefined;
+  actionInputs?: Record<string, ActionInputConfig> | undefined;
   preventManualChanges?: boolean | undefined;
   watchApproval?: string | undefined;
   approvalMode?: ApprovalMode | undefined;
@@ -2968,6 +2969,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     node.reviewItems ?? (node.kind === "approval.request" ? [newReviewItem(1)] : []));
   const isFields = node.kind.startsWith("fields.") || node.kind === "ticket.fields_changed";
   const [actionForm, setActionForm] = useState<ActionForm>(() => actionFormSchema.parse(node.actionForm ?? {}));
+  const [actionInputs, setActionInputs] = useState<Record<string, ActionInputConfig>>(() => ({ ...(node.actionInputs ?? {}) }));
   const actionNode = node.kind.startsWith("ticket.action_");
   const selectsPipeline = node.kind === "pipeline.execute" || node.kind === "ticket.action_add";
   const isHandoff = actionNode || isFields || node.kind.startsWith("artifact.") || node.kind === "pipeline.execute"
@@ -3147,13 +3149,27 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     ...upstream,
   ];
   // Clicking an input writes into the field that was focused last, the first one by default.
+  const activeActionInput = activeKey.startsWith("actionInput:")
+    ? actionInputs[activeKey.slice("actionInput:".length)] : undefined;
   const activeValue: DynamicText | undefined = activeKey.startsWith("in:")
     ? inputValues[activeKey.slice(3)]
-    : activeKey === "compareText" ? compareText
+    : activeActionInput !== undefined
+      ? activeActionInput.mode === "expression" ? { text: activeActionInput.value, dynamic: true } : activeActionInput.value
+      : activeKey === "compareText" ? compareText
       : activeKey === "systemPrompt" ? systemPrompt
         : activeKey === "command" ? command
           : activeKey === "message" ? gitMessage : prompt;
+  const addsAction = node.kind === "ticket.action_add";
+  const params: TriggerField[] = actionInput
+    ? triggerFields(actionInput).filter(f => !actionContextFields.includes(f.name)) : [];
   const previewFields = [
+    ...(addsAction ? params.flatMap(field => {
+      const config = actionInputs[field.name];
+      return config ? [{
+        label: `Action input: ${field.name}`,
+        value: { text: config.value, dynamic: config.mode === "expression" } as DynamicText,
+      }] : [];
+    }) : []),
     ...(node.kind === "switch" ? [
       { label: "Value to check", value: inputValues.input1 },
       ...switchCases.map(item => ({ label: item.id, value: inputValues[item.id] })),
@@ -3334,9 +3350,6 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     (requirement.type === "facts" && requirement.keys.length === 0)
     || (requirement.type === "page" && requirement.key.trim() === "")
     || (requirement.type === "search" && requirement.query.trim() === ""));
-  const addsAction = node.kind === "ticket.action_add";
-  const params: TriggerField[] = actionInput
-    ? triggerFields(actionInput).filter(f => !actionContextFields.includes(f.name)) : [];
   const unresolved: string[] = [];
   function actionDraft(resolve: boolean): TicketAction {
     function read(port: string) {
@@ -3352,9 +3365,18 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     const icon = ticketStatusIcons.find(i => i === iconName) ?? "zap";
     const color = ticketStatusColors.find(c => c === colorName) ?? "indigo";
     const repeat = read("repeat");
+    const presetValues: Record<string, string> = {};
+    for (const [name, config] of Object.entries(actionInputs)) {
+      if (!params.some(field => field.name === name)) continue;
+      if (!resolve || config.mode === "text") { presetValues[name] = config.value; continue; }
+      const result = preview?.scope && previewTemplate({ text: config.value, dynamic: true }, preview.scope);
+      if (result?.ok) presetValues[name] = result.text;
+      else { unresolved.push(`param_${name}`); presetValues[name] = ""; }
+    }
     return { ...blankAction, key: read("key"), label: read("label"), description: read("description"),
       confirmation: read("confirmation"), order: Number(read("order") || 10), pipelineId: read("pipelineId"),
       inputNodeId: read("inputNode"), form: actionForm, icon, color,
+      ...(Object.keys(presetValues).length > 0 && { presetValues }),
       repeat: repeat === "once" || repeat === "until-success" ? repeat : "always" };
   }
   const draftAction = addsAction ? actionDraft(false) : blankAction;
@@ -3366,8 +3388,9 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const selectedTicket = sampleTickets.find(t => ticketRef === t.id || ticketRef === String(t.number) || ticketRef === "#" + t.number);
   function patchAction(changes: Partial<TicketAction>) {
     if (changes.form) setActionForm(changes.form);
+    if (changes.pipelineId !== undefined || changes.inputNodeId !== undefined) setActionInputs({});
     for (const [key, value] of Object.entries(changes)) {
-      if (key === "form") continue;
+      if (key === "form" || key === "presetValues") continue;
       const port = key === "inputNodeId" ? "inputNode" : key;
       setInputValue(port, value === "" ? undefined : String(value));
     }
@@ -3390,6 +3413,26 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         : selectable && mode === "text" ? <input aria-label={title} className={inputCls}
           value={fieldText(inputValues[port])} onChange={e => setInputValue(port, e.target.value || undefined)} /> : widget)}
     </div>;
+  };
+  const renderActionInput = (field: TriggerField, config: ActionInputConfig,
+    onChange: (config: ActionInputConfig) => void) => {
+    const key = `actionInput:${field.name}`;
+    const multiline = field.type === "markdown" || field.type === "text";
+    if (config.mode === "expression") {
+      return <DynamicField label={field.name} value={{ text: config.value, dynamic: true }}
+        onChange={next => onChange({ mode: "expression", value: next === undefined ? "" : fieldText(next) })}
+        multiline={multiline} rows={2} expressionByDefault hideLabel hideModeSwitch
+        placeholder={`{{ $('Node').json.value }}`}
+        onInsert={fn => { inserters.current[key] = fn; }} onFocusField={() => setActiveKey(key)} />;
+    }
+    inserters.current[key] = undefined;
+    return multiline
+      ? <textarea aria-label={`${field.name} value`} className={`${textareaCls} min-h-16 resize-y font-mono text-xs`}
+          rows={2} maxLength={8000} value={config.value} placeholder={field.default ?? "Value passed when the action is clicked"}
+          onChange={e => onChange({ mode: "text", value: e.target.value })} onFocus={() => setActiveKey(key)} />
+      : <input aria-label={`${field.name} value`} className={inputCls} maxLength={8000} value={config.value}
+          placeholder={field.default ?? "Value passed when the action is clicked"}
+          onChange={e => onChange({ mode: "text", value: e.target.value })} onFocus={() => setActiveKey(key)} />;
   };
   const actionProblem = !addsAction ? undefined
     : !isTemplate(inputValues.key) && !actionKey.safeParse(draftAction.key).success ? "Enter a valid stable key."
@@ -3437,7 +3480,14 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
       inputValues: Object.keys(cleanedInputs).length === 0 ? undefined : cleanedInputs,
       inputModes: Object.keys(cleanedModes).length === 0 ? undefined : cleanedModes,
     };
-    if (addsAction) patch.actionForm = actionForm;
+    if (addsAction) {
+      patch.actionForm = actionForm;
+      const allowed = new Set(params.map(field => field.name));
+      const cleanedActionInputs = Object.fromEntries(Object.entries(actionInputs)
+        .filter(([name]) => actionInput === undefined || allowed.has(name))
+        .map(([name, config]) => [name, { mode: config.mode, value: config.value.slice(0, 8000) }]));
+      patch.actionInputs = Object.keys(cleanedActionInputs).length > 0 ? cleanedActionInputs : undefined;
+    }
     if (canLockTicket) patch.preventManualChanges = preventManualChanges;
     if (isApprovalTrigger(node.kind)) patch.watchApproval = watchApproval.trim() || undefined;
     if (node.kind === "approval.request") {
@@ -3732,6 +3782,17 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
           contextNames={triggerFields(actionInput).map(f => f.name).filter(name => actionContextFields.includes(name))}
           resolved={resolvedAction} params={params} entries={inputNodeOptionList()} pipelines={actionPipelines.data ?? []}
           samples={sampleTickets} currentTicket={selectedTicket?.id} render={actionControl} expressionKey={isTemplate(inputValues.key)}
+          actionInputs={actionInputs}
+          onActionInputChange={(name, config) => {
+            if (config === undefined) inserters.current[`actionInput:${name}`] = undefined;
+            setActionInputs(current => {
+              const next = { ...current };
+              if (config === undefined) delete next[name];
+              else next[name] = config;
+              return next;
+            });
+          }}
+          renderActionInput={renderActionInput}
           unresolved={[...new Set(unresolved)]}
           target={actionControl("ticketId", "Ticket", <Select label="Ticket" value={selectedTicket?.id ?? ticketRef}
             onChange={id => setInputValue("ticketId", id || undefined)}

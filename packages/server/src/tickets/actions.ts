@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
-  actionContext, actionContextFields, actionFormSchema, actionMatches, executionOrder, migrateGraph,
+  actionContext, actionContextFields, actionFormSchema, actionMatches, actionPresetValues, executionOrder, migrateGraph,
   normalizeRunValues, resolveInputNodeRef, triggerFields, type ActionLaunch, type AvailableAction,
   type SavedAction, type TicketAction, type TicketActionChange, type TriggerField,
 } from "@flowistry/core";
@@ -18,9 +18,14 @@ type Subject = Pick<typeof tickets.$inferSelect, "id" | "boardId" | "statusId" |
 
 export function savedAction({ id, revision, key, pipelineId, config }: ActionRow): SavedAction {
   const raw = config as Record<string, unknown>;
-  const { values: _legacyValues, form: rawForm, ...rest } = raw;
+  const { values: _legacyValues, form: rawForm, presetValues: rawPresetValues, ...rest } = raw;
   const form = rawForm === undefined ? undefined : actionFormSchema.parse(rawForm);
-  return { ...(rest as Omit<TicketAction, "form">), ...(form !== undefined && { form }), id, revision, key, pipelineId };
+  const presetValues = rawPresetValues === undefined ? undefined : actionPresetValues.parse(rawPresetValues);
+  return {
+    ...(rest as Omit<TicketAction, "form" | "presetValues">),
+    ...(form !== undefined && { form }), ...(presetValues !== undefined && { presetValues }),
+    id, revision, key, pipelineId,
+  };
 }
 
 function inputFor(target: Target, action: TicketAction) {
@@ -42,9 +47,18 @@ async function validateTarget(tx: Tx, projectId: string, action: TicketAction) {
   const [target] = await tx.select().from(pipelines)
     .where(and(eq(pipelines.projectId, projectId), eq(pipelines.id, action.pipelineId))).for("share");
   if (!target) throw new AuthError(404, "No such pipeline in this project.");
-  const { node } = inputFor(target, action);
-  const { key, pipelineId, ...config } = action;
-  return { key, pipelineId, config: { ...config, inputNodeId: node.id }, revision: randomUUID() };
+  const { node, fields } = inputFor(target, action);
+  const { key, pipelineId, presetValues, ...config } = action;
+  const available = new Set(fields.filter(f => !actionContextFields.includes(f.name)).map(f => f.name));
+  const keptPresets = Object.fromEntries(Object.entries(presetValues ?? {}).filter(([name]) => available.has(name)));
+  return {
+    key, pipelineId,
+    config: {
+      ...config, inputNodeId: node.id,
+      ...(Object.keys(keptPresets).length > 0 && { presetValues: keptPresets }),
+    },
+    revision: randomUUID(),
+  };
 }
 
 export async function saveBoardAction(tx: Tx, projectId: string, boardId: string, action: TicketAction, revision?: string) {
@@ -149,8 +163,11 @@ export async function listActions(db: Db, ticket: Subject, canReadRuns: boolean)
     const last = previous.get(row.id);
     let fields: TriggerField[] = [];
     let disabledReason = blockReason(action, last);
-    try { fields = inputFor(target, action).fields.filter(f => !actionContextFields.includes(f.name)); }
-    catch (err) { disabledReason = err instanceof Error ? err.message : "Pipeline input unavailable."; }
+    try {
+      const presetValues = action.presetValues ?? {};
+      fields = inputFor(target, action).fields
+        .filter(f => !actionContextFields.includes(f.name) && !Object.hasOwn(presetValues, f.name));
+    } catch (err) { disabledReason = err instanceof Error ? err.message : "Pipeline input unavailable."; }
     return [{ ...action, fields, running: inProgress(last), source: row.ticketId ? "ticket" : "board", pipelineName: target.name,
       pipelineRevision: target.revision, ...(disabledReason && { disabledReason }),
       ...(canReadRuns && last && { lastRun: {
@@ -180,10 +197,16 @@ export async function launchAction(tx: Tx, ticket: Subject, id: string, input: A
   const reason = blockReason(action, (await history(tx, ticket.id, [id])).get(id));
   if (reason) throw new AuthError(409, reason);
   const context: Record<string, string> = actionContext(ticket, user);
+  const presetValues = action.presetValues ?? {};
   const supplied: Record<string, string> = Object.fromEntries(fields.map(f => [f.name, f.default ?? ""]));
+  for (const [key, value] of Object.entries(presetValues)) {
+    if (!fields.some(f => f.name === key) || actionContextFields.includes(key)) continue;
+    supplied[key] = value;
+  }
   for (const [key, value] of Object.entries(input.values)) {
     if (!fields.some(f => f.name === key) || actionContextFields.includes(key))
       throw new AuthError(400, fields.length === 0 ? "This action has no inputs." : "Only pipeline input fields may be submitted.");
+    if (Object.hasOwn(presetValues, key)) throw new AuthError(400, `Input “${key}” is supplied by this action.`);
     if (value.length > 8000) throw new AuthError(400, "Input exceeds 8000 characters.");
     supplied[key] = value;
   }

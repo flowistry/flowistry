@@ -25,8 +25,7 @@ const markdown = parser(projectImage);
 export function needsSource(text: string, resolve: ImageSource = projectImage): boolean {
   let source = false;
   markdown.walkTokens(markdown.lexer(text), token => {
-    if (token.type === "html" || token.type === "table" || (token.type === "image" && !resolve(token.href))
-      || (token.type === "list_item" && token.task)) source = true;
+    if (token.type === "html" || (token.type === "image" && !resolve(token.href))) source = true;
   });
   return source;
 }
@@ -115,7 +114,9 @@ export function markdownSummary(text: string): string {
 }
 
 /** Shared by ticket descriptions, comments, approvals and Markdown previews. */
-export default memo(function CommentBody({ text, resolve = projectImage }: { text: string; resolve?: ImageSource | undefined }) {
+export default memo(function CommentBody({ text, resolve = projectImage, compact = false }: {
+  text: string; resolve?: ImageSource | undefined; compact?: boolean | undefined;
+}) {
   const body = useRef<HTMLDivElement>(null);
   const { nodes, blocks } = useMemo(() => renderMarkdown(text, resolve), [text, resolve]);
   const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
@@ -138,7 +139,7 @@ export default memo(function CommentBody({ text, resolve = projectImage }: { tex
     openImage(event.target);
   }
   return <>
-    <div ref={body} className="comment-body viewable-images -m-1 overflow-x-auto p-1" onClick={onClick} onKeyDown={onKeyDown} />
+    <div ref={body} className={`comment-body viewable-images -m-1 overflow-x-auto p-1${compact ? " compact" : ""}`} onClick={onClick} onKeyDown={onKeyDown} />
     {blocks}
     {viewer !== null && <ImageLightbox images={[viewer]} onClose={() => setViewer(null)} />}
   </>;

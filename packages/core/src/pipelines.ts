@@ -134,6 +134,8 @@ export interface GraphNode {
   /** Lock ticket edits and decisions. Defaults on for event triggers, off for explicit links. */
   preventManualChanges?: boolean | undefined;
   actionForm?: import("./actions.js").ActionForm | undefined;
+  /** Add Ticket Action: values evaluated by the run and supplied when the button is clicked. */
+  actionInputs?: Record<string, import("./actions.js").ActionInputConfig> | undefined;
   /** Per-port input values configured in the node popup as literal text or {{ expressions }}. */
   inputValues?: Record<string, DynamicText> | undefined;
   /** Per-port input editor mode: List (choose from project data), Text, or Expression. */

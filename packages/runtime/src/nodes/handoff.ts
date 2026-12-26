@@ -15,7 +15,8 @@ function stringValue(value: unknown) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-async function perform(kind: string, inputs: Ports, data: RunData, root?: string | undefined, form?: ActionForm): Promise<Record<string, unknown>> {
+async function perform(kind: string, inputs: Ports, data: RunData, root?: string | undefined, form?: ActionForm,
+  presetValues?: Record<string, string>): Promise<Record<string, unknown>> {
   if (kind.startsWith("ticket.action_")) {
     const ref = inputs.ticketId?.trim() || data.ticketId;
     if (!ref || !data.handoff) throw new Error("Link this run to a ticket or supply a ticket ID.");
@@ -27,6 +28,7 @@ async function perform(kind: string, inputs: Ports, data: RunData, root?: string
       description: inputs.description, icon: inputs.icon?.trim() || undefined, color: inputs.color?.trim() || undefined,
       repeat: inputs.repeat?.trim() || undefined, order: inputs.order?.trim() ? Number(inputs.order) : undefined,
       confirmation: inputs.confirmation,
+      ...(presetValues && Object.keys(presetValues).length > 0 ? { presetValues } : {}),
     });
   }
   if (kind === "pipeline.execute") {
@@ -135,8 +137,27 @@ async function linkRun({ node, inputs, data }: NodeContext) {
   return link;
 }
 
+function actionPresetValues(ctx: NodeContext): Record<string, string> | undefined {
+  if (ctx.node.kind !== "ticket.action_add" || ctx.node.actionInputs === undefined) return undefined;
+  const values: Record<string, string> = {};
+  for (const [name, config] of Object.entries(ctx.node.actionInputs)) {
+    if (config.mode === "text") {
+      values[name] = config.value;
+      continue;
+    }
+    if (!ctx.renderInput) throw new Error(`Action input “${name}”: expressions are unavailable in this worker.`);
+    try {
+      values[name] = ctx.renderInput({ text: config.value, dynamic: true });
+    } catch (err) {
+      throw new Error(`Action input “${name}”: ${err instanceof Error ? err.message : "expression failed."}`);
+    }
+  }
+  return values;
+}
+
 export async function handoff(ctx: NodeContext) {
-  const result = ctx.node.kind === "ticket.link_run" ? await linkRun(ctx) : await perform(ctx.node.kind, ctx.inputs, ctx.data, undefined, ctx.node.actionForm);
+  const result = ctx.node.kind === "ticket.link_run" ? await linkRun(ctx)
+    : await perform(ctx.node.kind, ctx.inputs, ctx.data, undefined, ctx.node.actionForm, actionPresetValues(ctx));
   return { ...Object.fromEntries(Object.entries(result).map(([key, value]) => [key, stringValue(value)])), json: JSON.stringify(result) };
 }
 
