@@ -47,12 +47,20 @@ const KIND_STYLE = Object.fromEntries(nodeDefinitions.map(definition => [definit
 }])) as Record<NodeKind, { dot: string; role: { text: string; tint: string }; hint: string }>;
 
 const flowInPos = (n: GraphNode): Point => ({ x: n.x, y: n.y + FLOW_HANDLE_Y });
-const flowLabel = (port: string) => port === "each" ? "Each item" : port.charAt(0).toUpperCase() + port.slice(1);
+function flowLabel(node: GraphNode, port: string) {
+  if (node.kind === "switch" && port !== "default") {
+    const item = node.switchCases?.find(c => c.id === port);
+    return item?.label?.trim() || fieldText(node.inputValues?.[port]).trim() || "Set value";
+  }
+  return port === "each" ? "Each item" : port.charAt(0).toUpperCase() + port.slice(1);
+}
 const flowBadge = "pointer-events-none whitespace-nowrap rounded-md bg-slate-200/60 px-1.5 text-[10px] font-medium leading-4 text-slate-700 backdrop-blur-sm dark:bg-slate-700/50 dark:text-slate-300";
 const flowOutPos = (n: GraphNode, port: string): Point => {
   const outputs = flowOutputs(n);
   const index = Math.max(0, outputs.indexOf(port));
-  return { x: n.x + NODE_W, y: n.y + FLOW_HANDLE_Y + index * 24 };
+  // Switch ports line up with the centers of their rows below the header.
+  const first = n.kind === "switch" ? 36 + 6 + 12 : FLOW_HANDLE_Y;
+  return { x: n.x + NODE_W, y: n.y + first + index * 24 };
 };
 
 /** Smooth horizontal-tangent curve between flow handles, inset so the arrow never overlaps. */
@@ -129,6 +137,8 @@ interface Props {
 
 export interface RunOverlay {
   nodeState: Map<string, "ok" | "skipped" | "failed" | "running" | "interrupted">;
+  /** Keep the selected case visible even when its output has no wire. */
+  switchRoutes?: Map<string, string>;
   /** Edge IDs whose source output actually produced a value. */
   activeEdges: Set<string>;
   /** Connections that led into the node where the run stopped. */
@@ -378,7 +388,11 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
     const connect = link !== null && nodeCatalog[kind]!.role === undefined;
     setGraph((g) => ({
       ...g,
-      nodes: [...g.nodes, { id, kind, label: nodeCatalog[kind]!.label, x, y, ...(kind === "branch" && { condition: "equals" as const }) }],
+      nodes: [...g.nodes, {
+        id, kind, label: nodeCatalog[kind]!.label, x, y,
+        ...(kind === "branch" && { condition: "equals" as const }),
+        ...(kind === "switch" && { switchCases: [{ id: "case_1" }, { id: "case_2" }] }),
+      }],
       edges: connect
         ? [...g.edges, {
           id: crypto.randomUUID(), from: link.from, to: id,
@@ -557,7 +571,7 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                   {port !== "out" && Math.hypot(p2.x - p1.x, p2.y - p1.y) > 320 && (
                     <foreignObject x={(p1.x + p2.x) / 2 - 48} y={(p1.y + p2.y) / 2 - 19}
                       width={96} height={16} aria-hidden="true">
-                      <div className="flex justify-center"><span className={flowBadge}>{flowLabel(port)}</span></div>
+                      <div className="flex justify-center"><span className={`${flowBadge} truncate`}>{flowLabel(a, port)}</span></div>
                     </foreignObject>
                   )}
                   {/* fat invisible stroke = hover/click target */}
@@ -766,7 +780,18 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                       </div>
                     </div>;
                   })()}
-                  {node.kind === "branch" ? <div className="space-y-1 pb-1">
+                  {node.kind === "switch" ? outputs.map(port => {
+                    const caption = flowLabel(node, port);
+                    const active = overlay?.switchRoutes?.get(node.id) === port;
+                    return <div key={port} title={caption} className={`-mx-1 flex h-6 items-center justify-end gap-2 rounded px-1 ${
+                      active ? "bg-emerald-50 dark:bg-emerald-500/10" : ""}`}>
+                      {port !== "default" && <code className="mr-auto text-[10px] text-violet-700 dark:text-violet-300">{port}</code>}
+                      <span className={`truncate ${port === "default" ? "font-medium" : "text-slate-700 dark:text-neutral-200"}`}>
+                        {caption}
+                      </span>
+                      {active && <SuccessIcon aria-label="Selected output" className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+                    </div>;
+                  }) : node.kind === "branch" ? <div className="space-y-1 pb-1">
                     <p className="line-clamp-2 text-[11px] leading-4 text-slate-600 dark:text-neutral-300">
                       {(() => {
                         const comparison = fieldText(node.compareText).trim();
@@ -828,7 +853,7 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                         ? "Each item — connect the body to run once per input item"
                         : "Items — continue after the loop; the collected array is available as $json.items"
                       : port === "out" ? "Execution flow output — drag to the next step"
-                        : `Execution flow output: ${flowLabel(port)} — drag to the next step for this branch`}
+                        : `Execution flow output: ${flowLabel(node, port)} — drag to the next step for this branch`}
                     className="absolute -right-[7px] h-3.5 w-3.5 cursor-crosshair rounded-md border-2 border-teal-600 bg-white transition-transform hover:scale-150 dark:border-teal-400 dark:bg-neutral-900"
                     style={{ top: flowOutPos(node, port).y - node.y - 7 }}
                     onPointerDown={(e) => {
@@ -840,9 +865,9 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                     }}
                   />
                 ))}
-                {outputs.length > 1 && outputs.map(port => (
+                {node.kind !== "switch" && outputs.length > 1 && outputs.map(port => (
                   <span key={`label-${port}`} style={{ top: flowOutPos(node, port).y - node.y - 11 }}
-                    className={`${flowBadge} absolute left-full ml-3 -translate-y-1/2`}>{flowLabel(port)}</span>
+                    className={`${flowBadge} absolute left-full ml-3 -translate-y-1/2`}>{flowLabel(node, port)}</span>
                 ))}
               </div>
             );

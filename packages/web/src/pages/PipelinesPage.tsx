@@ -11,13 +11,15 @@ import {
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
   BUILTIN_TEMPLATE_VARIABLES, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
   branchConditionsFor, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, fieldText, flowEdgeActive,
+  flowOutputs, switchProblem, type SwitchCase,
   grants, isUnaryBranch, isTemplate, JSON_INPUT, LOG_LEVEL_LABELS, logLevels, isBoardLookup, isTicketSource, llmUsesFields, manualInputNodes, nodeCatalog, nodeOutputs, nodePreventsManualChanges, resolveInputNodeRef, ticketSourceMatches,
   buildStructuredJsonSchema, structuredFieldsProblem, STRUCTURED_FIELD_LIMITS, STRUCTURED_FIELD_TYPES, STRUCTURED_ITEM_TYPES,
   PORT_TYPES, portType, runEntry, runValues, textOfValue, ticketTriggers,
   DEFAULT_AGENT_MESSAGE_LIMIT, DEFAULT_MEMORY_REQUIREMENTS, MAX_LLM_TIMEOUT_SECONDS, MIN_AGENT_MESSAGE_LIMIT, upstreamOf,
   PIPELINE_TOOL_DEFAULT_ICON, PIPELINE_TOOL_DESCRIPTION_LIMIT, PIPELINE_TOOL_ICON_CHOICES, PIPELINE_TOOL_NAME_RE, PIPELINE_TOOL_PRESETS_LIMIT,
   pipelineToolIcon, pipelineToolKey, toolDefinitions,
-  actionContextFields, ticketStatusIcons, ticketStatusColors, TICKET_EVENT_LABELS, TRIGGER_FIELD_TYPES, triggerFields, GIT_DIFF_MODE_LABELS, gitDiffModes,
+  actionContextFields, isPipelineInputSystemField, PIPELINE_INPUT_SYSTEM_FIELDS, ticketStatusIcons, ticketStatusColors,
+  TICKET_EVENT_LABELS, TRIGGER_FIELD_TYPES, triggerFields, GIT_DIFF_MODE_LABELS, gitDiffModes,
   pipelineFolderColors, pipelineFolderIconChoices,
   DOCKER_NETWORK_LABELS, DOCKER_WORKSPACE_ACCESS_LABELS, dockerNetworkModes, dockerWorkspaceAccessModes, httpMethods,
   type DockerNetworkMode, type DockerWorkspaceAccess, type HttpMethod,
@@ -42,6 +44,7 @@ import PipelineCanvas from "../components/PipelineCanvas.js";
 import { ZoomableImage } from "../components/ImageLightbox.js";
 import RunNodeInspector from "../components/RunNodeInspector.js";
 import ReviewItemsEditor, { newReviewItem, reviewProblem } from "../components/ReviewItemsEditor.js";
+import SwitchCasesEditor from "../components/SwitchCasesEditor.js";
 import { PackedJson } from "../components/JsonTree.js";
 import RunResourceCharts from "../components/RunResourceCharts.js";
 import { NodeTokenUsage, RunTokenUsage, TokenSummary } from "../components/RunTokenUsage.js";
@@ -53,7 +56,7 @@ import { StatusIcon, StatusStylePicker, statusChipClass } from "../components/St
 import { iconFor } from "../components/iconMap.js";
 import EmptyState from "../components/EmptyState.js";
 import { ActivityIcon, ArrowLeftIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleMinusIcon, CirclePauseIcon, CopyIcon, ErrorIcon, EyeIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, HistoryIcon, InterruptedIcon,
-  BookOpenIcon, InfoIcon, PipelineIcon, PlusIcon, RenameIcon, RunIcon, RunningIcon, SaveIcon, SearchIcon, SettingsIcon, StarIcon, SuccessIcon, TrashIcon,
+  BookOpenIcon, InfoIcon, LockIcon, PipelineIcon, PlusIcon, RenameIcon, RunIcon, RunningIcon, SaveIcon, SearchIcon, SettingsIcon, StarIcon, SuccessIcon, TrashIcon,
   BotIcon, BugIcon, CollapseIcon, EditIcon, ExpandIcon, FileTextIcon, FlaskIcon, GripIcon, JsonFileIcon, PackageIcon, PuzzleIcon, RocketIcon,
   ShieldCheckIcon, SparklesIcon, RedoIcon, UndoIcon, WarningIcon, WrenchIcon, XIcon, ZapIcon } from "../components/icons.js";
 import { apiErrorMessage, BRANCH_COMPARE_PLACEHOLDER, btnDanger, btnPrimary, btnSecondary, formatDuration, formatRelative, inputCls, Loading, PORT_TYPE_STYLE, RUN_STATUS, runDuration, runStatusIconCls, textareaCls } from "../components/ui.js";
@@ -1688,6 +1691,8 @@ function RunDetail({ api, client, pipeline, ctx, org, project, listPath, runId, 
     return {
       nodeState,
       activeEdges,
+      switchRoutes: new Map(run.results.filter(r => r.kind === "switch" && r.outputs.route)
+        .map(r => [r.nodeId, r.outputs.route!])),
       // Connections feeding the node where the run stopped: red tells you where it died.
       failedEdges: new Set(run.graph.edges
         .filter(e => stopped !== undefined && e.to === stopped.nodeId && activeEdges.has(e.id))
@@ -2628,9 +2633,11 @@ function Editor({ api, client, initial, ctx, org, project, onSaved }: {
       onClose={() => { setEditingNode(null); setEditingNodeTool(null); }}
       onSave={patch => {
         const id = editingNode.id;
+        const ports = editingNode.kind === "switch" ? flowOutputs({ ...editingNode, ...patch }) : undefined;
         setGraph(g => ({
           ...g,
           nodes: g.nodes.map(n => n.id === id ? { ...n, ...patch } : n),
+          edges: ports ? g.edges.filter(e => e.from !== id || ports.includes(e.fromPort ?? "")) : g.edges,
         }));
         setEditingNode(null);
         setEditingNodeTool(null);
@@ -2655,6 +2662,7 @@ type NodePatch = {
   statusIds?: string[] | undefined;
   condition?: BranchCondition | undefined;
   compareType?: BranchCompareType | undefined;
+  switchCases?: SwitchCase[] | undefined;
   compareText?: DynamicText | undefined;
   command?: DynamicText | undefined;
   cwd?: string | undefined;
@@ -2786,14 +2794,14 @@ function upstreamGroups(
       } catch { /* keep the named ports */ }
     }
     const named = nodeOutputs(source).filter(key => key !== JSON_INPUT);
-    // A previous run may predate a change to the model's output mode or field names.
-    const modelOutput = source.kind === "llm" || source.kind === "agent";
-    const keys = packed !== undefined && !modelOutput ? Object.keys(packed) : named;
+    // An old run may predate new system outputs, input fields or a model's current output schema.
+    const useDeclared = source.kind === "trigger" || source.kind === "llm" || source.kind === "agent";
+    const keys = packed !== undefined && !useDeclared ? Object.keys(packed) : named;
     // The object's own keys fold out under `.json`, the way a JSON viewer shows them.
     const children: NodeInputEntry[] = keys.map(key => ({
       name: `${source.label}.json.${key}`, label: key, insert: `{{ ${ref(`.json${property(key)}`)} }}`,
       value: packed !== undefined && Object.hasOwn(packed, key) ? textOfValue(packed[key]) : outputs[key],
-      type: packed !== undefined && !modelOutput ? valueKind(packed[key]) : portType(source, key),
+      type: packed !== undefined && !useDeclared ? valueKind(packed[key]) : portType(source, key),
     }));
     const jsonEntry: NodeInputEntry = {
       name: `${source.label}.json`, label: ".json", insert: `{{ ${ref(".json")} }}`, type: "json",
@@ -2802,11 +2810,14 @@ function upstreamGroups(
     };
     const entries: NodeInputEntry[] = [jsonEntry];
     // A node with one named output reads naturally without the object (`$('LLM Call').text`).
-    if (named.length === 1)
+    const userOutputs = source.kind === "trigger" ? named.filter(key => !isPipelineInputSystemField(key)) : named;
+    if (userOutputs.length === 1) {
+      const key = userOutputs[0]!;
       entries.push({
-        name: `${source.label}.${named[0]}`, label: property(named[0]!), insert: `{{ ${ref(property(named[0]!))} }}`,
-        value: outputs[named[0]!], type: portType(source, named[0]!),
+        name: `${source.label}.${key}`, label: property(key), insert: `{{ ${ref(property(key))} }}`,
+        value: outputs[key], type: portType(source, key),
       });
+    }
     const UpIcon = NODE_ICONS[source.kind]!;
     return { title: source.label, icon: <UpIcon className="size-3.5" aria-hidden="true" />, entries };
   });
@@ -2978,6 +2989,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [dockerWorkspaceAccess, setDockerWorkspaceAccess] = useState<DockerWorkspaceAccess>(node.workspaceAccess ?? "rw");
   const [condition, setCondition] = useState<BranchCondition>(node.condition ?? "notBlank");
   const [compareType, setCompareType] = useState<BranchCompareType>(node.compareType ?? "text");
+  const [switchCases, setSwitchCases] = useState<SwitchCase[]>(node.switchCases ?? []);
   const [compareText, setCompareText] = useState<DynamicText | undefined>(() =>
     node.kind === "branch" ? node.inputValues?.input2 ?? node.compareText : node.compareText);
   const [fields, setFields] = useState<TriggerField[]>(() => triggerFields(node).map(f => ({ ...f })));
@@ -3050,6 +3062,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     : node.kind === "command" ? { ...node, command, inputValues }
     : node.kind === "git.commit" || node.kind === "log" || node.kind === "pipeline.fail" ? { ...node, message: gitMessage, inputValues }
     : node.kind === "branch" || node.kind === "loop.while" ? { ...node, condition, compareText, inputValues }
+    : node.kind === "switch" ? { ...node, switchCases, compareType, inputValues }
       : node.kind === "combine" || node.kind === "pipeline.output" ? { ...node, jsonFields, inputValues }
         : node.kind === "array" ? { ...node, arrayFields, inputValues }
           : node.kind === "tools" ? { ...node, tools, inputValues }
@@ -3067,6 +3080,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const genericInputs = [...new Set(configurableInputs(draft))].filter(port =>
     !(node.kind === "approval.request" && (port.startsWith("review_") || port === "reviewCollection"))
     && !(node.kind === "branch" && (port === "input1" || port === "input2"))
+    && node.kind !== "switch"
     && !dynamicFieldList.some(field => field.key === port)
     && !dockerInputPorts.includes(port)
     && !httpInputPorts.includes(port)
@@ -3079,7 +3093,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     ? (gitRepositoryMode === "expression" ? "in:repository" : gitBranchMode === "expression" ? "in:branch"
       : gitBranchInputs.length > 0 ? "in:sourceBranch" : undefined)
     : undefined;
-  const [activeKey, setActiveKey] = useState<string>(node.kind === "branch" ? "in:input1"
+  const [activeKey, setActiveKey] = useState<string>(node.kind === "branch" || node.kind === "switch" ? "in:input1"
     : dynamicFieldList[0]?.key
       ?? (genericInputs[0] ? `in:${genericInputs[0]}`
         : httpInputPorts[0] ? `in:${httpInputPorts[0]}`
@@ -3103,6 +3117,10 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         : activeKey === "command" ? command
           : activeKey === "message" ? gitMessage : prompt;
   const previewFields = [
+    ...(node.kind === "switch" ? [
+      { label: "Value to check", value: inputValues.input1 },
+      ...switchCases.map(item => ({ label: item.id, value: inputValues[item.id] })),
+    ] : []),
     ...(node.kind === "approval.request" && approvalMode === "create"
       ? reviewItems.map(item => ({ label: item.name, value: inputValues[reviewPort(item)] })) : []),
     ...(node.kind === "approval.request" && approvalMode === "collection"
@@ -3262,7 +3280,8 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
     const selected = id === "" ? defaultProvider : providers.find(provider => provider.id === id);
     setModel(current => selected?.models.includes(current) ? current : "");
   }
-  const badField = fields.find(f => !FIELD_NAME.test(f.name))
+  const reservedField = node.kind === "trigger" ? fields.find(f => isPipelineInputSystemField(f.name)) : undefined;
+  const badField = reservedField ?? fields.find(f => !FIELD_NAME.test(f.name))
     ?? (new Set(fields.map(f => f.name)).size === fields.length ? undefined : fields[fields.length - 1]);
   // The same rule for Combine fields, which are input ports rather than run fields.
   const badJsonField = jsonFields.find(f => !FIELD_NAME.test(f.name))
@@ -3350,7 +3369,8 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const messageLimit = maxMessages.trim() === "" ? undefined : Number(maxMessages);
   const invalidMessageLimit = node.kind === "agent" && messageLimit !== undefined
     && (!Number.isSafeInteger(messageLimit) || messageLimit < MIN_AGENT_MESSAGE_LIMIT);
-  const invalid = invalidMessageLimit || !!ticketInputError || badField !== undefined || badArrayField !== undefined
+  const switchError = node.kind === "switch" ? switchProblem(switchCases, inputValues, true) : null;
+  const invalid = invalidMessageLimit || !!ticketInputError || !!switchError || badField !== undefined || badArrayField !== undefined
     || (!modelNode && badJsonField !== undefined)
     || badRequirement !== -1
     || (modelNode && llmOutputMode === "fields" && (jsonFields.length === 0 || structuredProblem !== null));
@@ -3364,7 +3384,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   function save() {
     const cleanedInputs: Record<string, DynamicText> = {};
     for (const [port, value] of Object.entries(inputValues)) {
-      if (node.kind === "approval.request" && !configurableInputs(draft).includes(port)) continue;
+      if ((node.kind === "approval.request" || node.kind === "switch") && !configurableInputs(draft).includes(port)) continue;
       if (node.kind === "ticket.action_add" && (port === "values" || port.startsWith("param_"))) continue;
       if (value !== undefined) cleanedInputs[port] = value;
     }
@@ -3508,6 +3528,12 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
         }
         patch.toolSettings = Object.keys(keptToolSettings).length === 0 ? undefined : keptToolSettings;
       }
+      onSave(patch);
+      return;
+    }
+    if (node.kind === "switch") {
+      patch.switchCases = switchCases;
+      patch.compareType = compareType === "text" ? undefined : compareType;
       onSave(patch);
       return;
     }
@@ -3855,8 +3881,29 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
             No fields configured yet, so runs fall back to a single <code className="font-mono">text</code> input.</p>}
           <FieldRows fields={fields} onChange={setFields} typeOptions={TRIGGER_FIELD_TYPES} withDefault
             make={name => ({ id: crypto.randomUUID(), name, type: "text" })} />
-          {badField !== undefined && <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-            Field names: letters, digits, “_” or “-”, unique per node.</p>}
+          {badField !== undefined && <p role="alert" className="mt-1.5 text-xs text-amber-700 dark:text-amber-400">
+            {reservedField ? `“${reservedField.name}” is a read-only system field. Choose a different name.`
+              : "Field names: letters, digits, “_” or “-”, unique per node."}</p>}
+          <section aria-label="System fields" className="mt-5 border-t border-slate-200 pt-4 dark:border-neutral-800">
+            <h3 className="flex items-center gap-1.5 font-medium">
+              <LockIcon aria-hidden="true" className="size-3.5 text-slate-500 dark:text-neutral-400" />
+              System fields
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-neutral-400">
+              Flowistry fills these outputs automatically. For runs started without a ticket action, the flag is false and both text fields are empty.
+            </p>
+            <dl className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/60 px-3 dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-950/30">
+              {PIPELINE_INPUT_SYSTEM_FIELDS.map(field => <div key={field.name} className="py-2.5">
+                <dt className="flex flex-wrap items-center gap-2">
+                  <code className="text-xs font-medium">{field.name}</code>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ring-1 ring-inset ${PORT_TYPE_STYLE[field.type].badge}`}>
+                    {field.type}
+                  </span>
+                </dt>
+                <dd className="mt-1 text-xs text-slate-500 dark:text-neutral-400">{field.description}</dd>
+              </div>)}
+            </dl>
+          </section>
         </div>}
         {(node.kind === "combine" || node.kind === "pipeline.output") && <div className="text-sm">
           <p className="text-slate-500 dark:text-neutral-400">Fields <span className="text-slate-400 dark:text-neutral-500">— each one is a value input and a JSON key</span></p>
@@ -4419,6 +4466,24 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
             The workspace is mounted at <code className="font-mono">/workspace</code> inside the container; the image
             needs a POSIX shell at <code className="font-mono">/bin/sh</code>. Requires a runner with Docker-in-Docker enabled.</p>
         </>}
+        {node.kind === "switch" && <div className="space-y-3">
+          <DynamicField label="Value to check" value={inputValues.input1} expressionByDefault
+            onChange={next => setInputValue("input1", next)} placeholder="{{ $json.actionKey }}"
+            library={library} onInsert={fn => { inserters.current["in:input1"] = fn; }}
+            onFocusField={() => setActiveKey("in:input1")} />
+          <label className="block text-sm">Compare as
+            <Select label="Compare as" className="mt-1" value={compareType} onChange={value => setCompareType(value as BranchCompareType)}
+              options={branchCompareTypes.map(value => ({ value, label: BRANCH_COMPARE_LABELS[value] }))} />
+          </label>
+          <SwitchCasesEditor cases={switchCases} onChange={next => {
+            if (!next.some(item => activeKey === `in:${item.id}`)) setActiveKey("in:input1");
+            setSwitchCases(next);
+          }} renderValue={(port, label) => <DynamicField label={label} value={inputValues[port]}
+            onChange={next => setInputValue(port, next)} placeholder={BRANCH_COMPARE_PLACEHOLDER[compareType]} library={library}
+            onInsert={fn => { inserters.current[`in:${port}`] = fn; }}
+            onFocusField={() => setActiveKey(`in:${port}`)} />} />
+          {switchError && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{switchError}</p>}
+        </div>}
         {node.kind === "branch" && <div className="space-y-3 rounded-lg border border-slate-200 p-3.5 dark:border-neutral-700">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium">If</p>

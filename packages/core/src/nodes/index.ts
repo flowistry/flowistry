@@ -18,6 +18,7 @@ import { memoryNode } from "./memory.js";
 import { mergeNode } from "./merge.js";
 import { sinkNode } from "./sink.js";
 import { sleepNode } from "./sleep.js";
+import { switchNode } from "./switch.js";
 import { joinNode, lowercaseNode, stageNode, trimNode } from "./text.js";
 import { handoffNodes, pipelineOutputNode, ticketActionNodes } from "./handoff.js";
 import { fieldsChangedNode } from "./ticket-source.js";
@@ -56,6 +57,7 @@ export const nodeDefinitions = [
   boardTypesNode,
   boardColumnsNode,
   branchNode,
+  switchNode,
   mergeNode,
   forNode,
   loopResultNode,
@@ -133,6 +135,7 @@ export * from "./memory.js";
 export * from "./merge.js";
 export * from "./sink.js";
 export * from "./sleep.js";
+export * from "./switch.js";
 export * from "./text.js";
 export * from "./ticket-comments.js";
 export * from "./ticket-details.js";

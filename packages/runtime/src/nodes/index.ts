@@ -22,6 +22,7 @@ import { merge } from "./merge.js";
 import { sink } from "./sink.js";
 import { sleep } from "./sleep.js";
 import { stage } from "./stage.js";
+import { switchCase } from "./switch.js";
 import { ticketComment, ticketComments } from "./ticket-comments.js";
 import { ticketDetails } from "./ticket-details.js";
 import { ticketCreate, ticketEdit } from "./ticket-edit.js";
@@ -70,6 +71,7 @@ export const nodeHandlers: Record<NodeKind, NodeHandler> = {
   "board.types": board,
   "board.columns": board,
   branch,
+  switch: switchCase,
   merge,
   "loop.for": forEachLoop,
   "loop.result": forEachOutput,

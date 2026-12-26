@@ -360,6 +360,9 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
       inputNodeId: ctx.run.inputNodeId,
       sourceEvent: ctx.run.sourceEvent,
       ticketId: ctx.run.ticketId,
+      action: ctx.run.actionId && ctx.run.ticketId
+        ? { ticketId: ctx.run.ticketId, key: ctx.run.actionKey ?? "" }
+        : null,
       project: { id: ctx.project.id, orgId: ctx.project.orgId, name: ctx.project.name, slug: ctx.project.slug },
       defaultBoardId: defaultBoard.id,
       requiresDind: graphRequiresDind(graph),

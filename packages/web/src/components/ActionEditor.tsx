@@ -5,13 +5,13 @@ import Checkbox from "./Checkbox.js";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ACTION_DESCRIPTION_LIMIT, actionFormSchema, actionKey, actionMatches, generatedActionKey,
-  ticketStatusIcons, ticketStatusColors, type ActionForm, type TicketAction, type TriggerField,
+  type ActionForm, type TicketAction, type TriggerField,
   type Ticket, type PipelineSummary,
 } from "@flowistry/core";
 import { ActionLabel } from "./TicketActions.js";
 import { ActionFields, fieldsProblem, type ActionResources } from "./ActionForm.js";
 import { seedRunValues } from "./PipelineField.js";
-import { StatusIcon, SWATCH_BG } from "./StatusIcon.js";
+import { StatusStylePicker } from "./StatusIcon.js";
 import { CheckIcon, CopyIcon } from "./icons.js";
 import { inputCls } from "./ui.js";
 
@@ -90,7 +90,7 @@ export default function ActionEditor(props: ActionEditorProps) {
   const key = display.key.trim();
   const valid = actionKey.safeParse(key).success && (!expressionKey || !props.unresolved?.includes("key"));
   const selected = props.samples.find(t => t.id === (props.currentTicket || sample));
-  const control: ControlRenderer = render ?? ((port, label, element, _, { wrap, multiline } = {}) => (wrap || multiline || ["icon", "color"].includes(port))
+  const control: ControlRenderer = render ?? ((_port, label, element, _, { wrap, multiline } = {}) => (wrap || multiline)
     ? <div className="min-w-0 space-y-1.5"><span className="block">{label}</span>{wrap ? wrap(element) : element}</div>
     : <label className="block space-y-1.5"><span className="block">{label}</span>{element}</label>);
   const withCopy = (field: ReactNode) => <div className="relative min-w-0 [&_input]:pr-10 [&_.code-highlight]:right-9">
@@ -148,19 +148,19 @@ export default function ActionEditor(props: ActionEditorProps) {
         <div className="space-y-3">{props.filter}</div>
       </section>}
       <section aria-label="Action appearance" className={panel}>
-        <div>
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Appearance</h3>
-          <p className={`mt-0.5 ${muted}`}>Button icon, color, emphasis and order.</p>
-        </div>
-        {control("icon", "Icon", <div className="flex flex-wrap gap-1">{ticketStatusIcons.map(icon =>
-          <button key={icon} type="button" aria-pressed={draft.icon === icon} className={`${small} aria-pressed:bg-indigo-500/15 aria-pressed:ring-1 aria-pressed:ring-indigo-500`}
-            aria-label={icon} title={icon} onClick={() => change({ icon })}><StatusIcon name={icon} color={draft.color} /></button>)}
-        </div>, true)}
-        {control("color", "Color", <div className="flex flex-wrap gap-2">{ticketStatusColors.map(color =>
-          <button key={color} title={color} aria-label={color} aria-pressed={draft.color === color} type="button"
-            className={`grid size-6 cursor-pointer place-items-center rounded-full text-white ${SWATCH_BG[color]}`}
-            onClick={() => change({ color })}>{draft.color === color && <CheckIcon className="size-4" />}</button>)}</div>, true)}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">Appearance</h3>
+        {render && <div className="grid gap-3 sm:grid-cols-2">
+          {render("icon", "Icon", <StatusStylePicker only="icon" name={display.icon} color={display.color}
+            label="Choose action icon" onChange={change} />, true)}
+          {render("color", "Color", <StatusStylePicker only="color" name={display.icon} color={display.color}
+            label="Choose action color" onChange={change} />, true)}
+        </div>}
+        <div className={`grid items-end gap-3 ${render ? "sm:grid-cols-2" : "sm:grid-cols-[auto_1fr_1fr]"}`}>
+          {!render && <div className="space-y-1.5">
+            <span className="block font-medium">Icon &amp; color</span>
+            <StatusStylePicker name={draft.icon} color={draft.color}
+              label="Choose action icon and color" onChange={change} />
+          </div>}
           <label className="block space-y-1.5">
             <span className="block font-medium">Style</span>
             <Select label="Style" value={form.style} onChange={style => update({ style: style as ActionForm["style"] })}

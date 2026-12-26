@@ -97,13 +97,14 @@ export function StatusIcon({ name, color, className = "size-4" }: {
 }
 
 const PICKER_WIDTH = 272;
-const PICKER_HEIGHT = 404;
 const pickerSection = "rounded-lg border border-slate-200/80 bg-slate-50/70 p-2 dark:border-neutral-800 dark:bg-neutral-950/40";
 const pickerTitle = "text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400";
 
 /** Button opening a popover with separate icon and color sections. */
-export function StatusStylePicker({ name, color, disabled, label = "Choose column icon and color", onChange }: {
-  name: TicketStatusIcon; color: TicketStatusColor; disabled: boolean; label?: string;
+export function StatusStylePicker({ name, color, disabled = false, label = "Choose column icon and color", only, onChange }: {
+  name: TicketStatusIcon; color: TicketStatusColor; disabled?: boolean; label?: string;
+  /** Pipeline inputs can use separate expressions for the icon and color. */
+  only?: "icon" | "color";
   onChange: (patch: { icon?: TicketStatusIcon; color?: TicketStatusColor }) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -119,11 +120,12 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     const margin = 8;
     setQuery("");
     const left = Math.max(margin, Math.min(rect.left, window.innerWidth - PICKER_WIDTH - margin));
-    const openUp = rect.bottom + 4 + PICKER_HEIGHT > window.innerHeight - margin &&
-      rect.top - 4 - PICKER_HEIGHT > margin;
+    const above = rect.top - margin - 4;
+    const below = window.innerHeight - rect.bottom - margin - 4;
+    const openUp = above > below;
     setPos(openUp
-      ? { left, bottom: window.innerHeight - rect.top + 4 }
-      : { left, top: rect.bottom + 4 });
+      ? { left, bottom: window.innerHeight - rect.top + 4, maxHeight: above }
+      : { left, top: rect.bottom + 4, maxHeight: below });
     setOpen(true);
   }
 
@@ -131,11 +133,13 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
     className="relative inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white p-0.5 shadow-xs dark:border-neutral-700 dark:bg-neutral-950/50">
     <button type="button" aria-label={label} aria-expanded={open} disabled={disabled}
       onClick={toggle}
-      className="grid size-8 cursor-pointer place-items-center rounded-md outline-none hover:bg-slate-100 focus:outline-none focus-visible:outline-none disabled:cursor-default dark:hover:bg-neutral-800">
-      <StatusIcon name={name} color={color} />
+      className="grid size-8 cursor-pointer place-items-center rounded-md outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500/60 disabled:cursor-default dark:hover:bg-neutral-800">
+      {only === "color"
+        ? <span aria-hidden="true" className={`size-4 rounded-full ring-1 ring-black/10 dark:ring-white/15 ${SWATCH_BG[color]}`} />
+        : <StatusIcon name={name} color={color} />}
     </button>
     <Popover open={open} position={pos} anchorRef={root} panelRef={popover} onClose={() => setOpen(false)} className="w-[17rem]">
-        <section aria-label="Icon" className={pickerSection}>
+        {only !== "color" && <section aria-label="Icon" className={pickerSection}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className={pickerTitle}>Icon</span>
             <span className="truncate text-[11px] capitalize text-slate-500 dark:text-neutral-400">{name.replaceAll("-", " ")}</span>
@@ -149,7 +153,7 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
             {ticketStatusIcons.filter(n => n.includes(query.toLowerCase().trim().replaceAll(" ", "-"))).map(n => {
               const Icon = STATUS_ICONS[n];
               return <button key={n} type="button" aria-label={n.replace(/-/g, " ")} aria-pressed={n === name} title={n.replaceAll("-", " ")}
-                onClick={() => onChange({ icon: n })}
+                onClick={() => { onChange({ icon: n }); if (only === "icon") setOpen(false); }}
                 className={`grid size-8 cursor-pointer place-items-center rounded-lg border transition-colors ${
                   n === name
                     ? "border-indigo-600 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200 hover:bg-indigo-600 hover:text-white dark:border-indigo-500 dark:bg-indigo-500 dark:ring-indigo-500/30 dark:hover:bg-indigo-500"
@@ -161,8 +165,8 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
           </div>
           {ticketStatusIcons.filter(n => n.includes(query.toLowerCase().trim().replaceAll(" ", "-"))).length === 0 &&
             <p className="py-4 text-center text-xs text-slate-500 dark:text-neutral-400">No matching icons.</p>}
-        </section>
-        <section aria-label="Color" className={`mt-2 ${pickerSection}`}>
+        </section>}
+        {only !== "icon" && <section aria-label="Color" className={`${only === "color" ? "" : "mt-2"} ${pickerSection}`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className={pickerTitle}>Color</span>
             <span className="inline-flex items-center gap-1.5 truncate text-[11px] capitalize text-slate-500 dark:text-neutral-400">
@@ -182,7 +186,7 @@ export function StatusStylePicker({ name, color, disabled, label = "Choose colum
               <span aria-hidden="true" className={`size-4 rounded-full shadow-sm ring-1 ring-black/10 dark:ring-white/15 ${SWATCH_BG[c]}`} />
             </button>)}
           </div>
-        </section>
+        </section>}
     </Popover>
   </div>;
 }

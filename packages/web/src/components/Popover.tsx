@@ -5,6 +5,7 @@ export interface PopoverPosition {
   left: number;
   top?: number | undefined;
   bottom?: number | undefined;
+  maxHeight?: number | undefined;
 }
 
 interface Props {
@@ -28,7 +29,11 @@ export default function Popover({ open, position, anchorRef, panelRef, onClose, 
       if (anchorRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       closeRef.current();
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      closeRef.current();
+    };
     const onScroll = (e: Event) => {
       if (e.target instanceof Node && panelRef.current?.contains(e.target)) return;
       closeRef.current();
@@ -47,7 +52,7 @@ export default function Popover({ open, position, anchorRef, panelRef, onClose, 
   if (!open || position === null) return null;
   return createPortal(
     <div ref={panelRef}
-      style={{ left: position.left, ...(position.top !== undefined ? { top: position.top } : { bottom: position.bottom }) }}
+      style={position}
       className={`fixed z-[80] max-h-[80vh] overflow-auto rounded-xl border border-slate-200 bg-white p-2.5 shadow-[0_10px_30px_-10px_rgba(15,23,42,0.22)] ring-1 ring-black/5 animate-[popover-in_160ms_ease-out] motion-reduce:animate-none dark:border-neutral-700 dark:bg-neutral-900 dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.6)] dark:ring-white/5 ${className}`}>
       {children}
     </div>,

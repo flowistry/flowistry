@@ -78,6 +78,7 @@ export const pipelineRuns = pgTable("pipeline_runs", {
   ticketId: uuid("ticket_id"),
   // Historical identifier survives removal of the originating button.
   actionId: uuid("action_id"),
+  actionKey: text("action_key"),
   actionLabel: text("action_label"),
   removeActionRevision: uuid("remove_action_revision"),
   /** Requested by a matching trigger or link node. Only active runs can hold a ticket lock. */

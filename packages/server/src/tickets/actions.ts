@@ -199,7 +199,8 @@ export async function launchAction(tx: Tx, ticket: Subject, id: string, input: A
   } catch (err) { throw new AuthError(400, err instanceof Error ? err.message : "Invalid action input."); }
   if (plain && text.length > 4000) throw new AuthError(400, "Plain text input exceeds 4000 characters.");
   const run = await enqueueRun(tx, { ...target, graph }, { id: input.requestId, requestedBy: user,
-    input: text.slice(0, 4000), values: plain ? null : values, ticketId: ticket.id, actionId: id, actionLabel: action.label, inputNodeId: node.id,
+    input: text.slice(0, 4000), values: plain ? null : values, ticketId: ticket.id, inputNodeId: node.id,
+    actionId: id, actionKey: action.key, actionLabel: action.label,
     preventManualChanges: action.form?.lock ?? false,
     ...(row.ticketId && action.form?.removeOnSuccess && { removeActionRevision: row.revision }) });
   if (!run) throw new AuthError(409, "This request ID is in use.");

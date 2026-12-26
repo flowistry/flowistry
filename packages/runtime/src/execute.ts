@@ -114,7 +114,7 @@ function primaryText(ctx: ResultContext): string {
 function resolveInputs(
   node: GraphNode, prev: ResultContext | undefined, loopVars: Record<string, string>,
   upstream: Record<string, Record<string, unknown>>, clock: { now: string; today: string },
-): Ports {
+) {
   const scopeValues: Record<string, string> = {};
   if (prev !== undefined) {
     if (prev.top !== undefined && prev.top !== null && typeof prev.top === "object")
@@ -130,6 +130,8 @@ function resolveInputs(
   const declared = configurableInputs(node);
   for (const port of declared) {
     if (port === "next" && isLoopKind(node.kind)) continue;
+    // Switch evaluates case expressions in order and stops at the first match.
+    if (node.kind === "switch" && port !== "input1") continue;
     const dynamic = fieldByKey.get(port);
     const template = dynamic !== undefined
       ? node[dynamic.key] as DynamicText | undefined
@@ -173,7 +175,7 @@ function resolveInputs(
     scopeValues[field.key] = value;
     scope = expressionScope(scopeValues, clock, upstream);
   }
-  return inputs;
+  return { inputs, renderInput: (template: DynamicText) => renderTemplate(template, scope, evaluateExpression) };
 }
 
 /** A parameter left empty inherits the previous step's obvious output (n8n-style main item). */
@@ -253,7 +255,7 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
     if (priorUsage) trace.usage = priorUsage;
     let failure: string | undefined;
     try {
-      const inputs = resolveInputs(node, prev, scopeVars, upstream, clock);
+      const { inputs, renderInput } = resolveInputs(node, prev, scopeVars, upstream, clock);
       step.inputs = inputs;
       let seed = values;
       // Migrated ticket-created triggers retain their old custom output names and title mapping.
@@ -277,7 +279,7 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
       } else {
         const context: NodeContext = {
           node, inputs, seed: spec.role !== undefined ? seed : inputs, data, clock, trace, llm: llm ?? missingLlm,
-          run: runState,
+          run: runState, renderInput,
         };
         step.outputs = await nodeHandlers[node.kind]!(context);
         attachTrace(step, trace);

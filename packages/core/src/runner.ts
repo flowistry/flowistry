@@ -77,6 +77,8 @@ export interface RunSnapshot {
   inputNodeId: string | null;
   sourceEvent: TicketTrigger | null;
   ticketId: string | null;
+  /** Only a direct action launch sets this, independently of a linked or inherited ticket. */
+  action: { ticketId: string; key: string } | null;
   project: {
     id: string;
     orgId: string;
@@ -312,8 +314,10 @@ export const runSnapshotSchema = z.object({
   graph: z.custom<Graph>(),
   input: z.string(),
   values: z.record(z.string(), z.string()).nullable(),
+  inputNodeId: z.string().nullable().default(null),
   sourceEvent: z.union([z.string(), z.null()]),
   ticketId: z.uuid().nullable(),
+  action: z.object({ ticketId: z.uuid(), key: z.string() }).nullable().default(null),
   project: z.object({ id: z.uuid(), orgId: z.uuid(), name: z.string(), slug: z.string() }),
   defaultBoardId: z.uuid().nullable(),
   requiresDind: z.boolean(),

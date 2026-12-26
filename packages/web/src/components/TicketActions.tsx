@@ -16,51 +16,26 @@ import { SWATCH_BG, StatusIcon } from "./StatusIcon.js";
 import Tooltip from "./Tooltip.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, Loading, RUN_STATUS } from "./ui.js";
 
-const ACTION_SECONDARY: Record<TicketStatusColor, string> = {
-  slate: "border-slate-300 bg-slate-400/5 text-slate-600 dark:border-slate-600 dark:bg-slate-400/10 dark:text-slate-300",
-  red: "border-red-300 bg-red-500/5 text-red-600 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300",
-  orange: "border-orange-300 bg-orange-500/5 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300",
-  amber: "border-amber-300 bg-amber-500/5 text-amber-600 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300",
-  green: "border-green-300 bg-green-500/5 text-green-700 dark:border-green-500/40 dark:bg-green-500/10 dark:text-green-300",
-  teal: "border-teal-300 bg-teal-500/5 text-teal-700 dark:border-teal-500/40 dark:bg-teal-500/10 dark:text-teal-300",
-  cyan: "border-cyan-300 bg-cyan-500/5 text-cyan-700 dark:border-cyan-500/40 dark:bg-cyan-500/10 dark:text-cyan-300",
-  blue: "border-blue-300 bg-blue-500/5 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-300",
-  indigo: "border-indigo-300 bg-indigo-500/5 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300",
-  violet: "border-violet-300 bg-violet-500/5 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300",
-  pink: "border-pink-300 bg-pink-500/5 text-pink-700 dark:border-pink-500/40 dark:bg-pink-500/10 dark:text-pink-300",
+const primaryFill: Record<TicketStatusColor, string> = {
+  slate: "bg-slate-600", red: "bg-red-700", orange: "bg-orange-700", amber: "bg-amber-700",
+  green: "bg-green-700", teal: "bg-teal-700", cyan: "bg-cyan-700", blue: "bg-blue-600",
+  indigo: "bg-indigo-600", violet: "bg-violet-600", pink: "bg-pink-700",
 };
+const neutralSegment = "border border-slate-300 bg-white dark:border-neutral-700 dark:bg-neutral-800/60";
+const segmentHover = "hover:bg-slate-100 active:bg-slate-200 dark:hover:bg-neutral-700/80 dark:active:bg-neutral-700";
+const segmentFocus = "focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 
-const ACTION_PRIMARY_HOVER: Record<TicketStatusColor, string> = {
-  slate: "hover:bg-slate-500", red: "hover:bg-red-600", orange: "hover:bg-orange-600",
-  amber: "hover:bg-amber-600", green: "hover:bg-green-600", teal: "hover:bg-teal-600",
-  cyan: "hover:bg-cyan-600", blue: "hover:bg-blue-600", indigo: "hover:bg-indigo-600",
-  violet: "hover:bg-violet-600", pink: "hover:bg-pink-600",
-};
-
-const ACTION_SECONDARY_HOVER: Record<TicketStatusColor, string> = {
-  slate: "hover:border-slate-400 hover:bg-slate-400/15 dark:hover:border-slate-500 dark:hover:bg-slate-400/20",
-  red: "hover:border-red-400 hover:bg-red-500/10 dark:hover:border-red-500/60 dark:hover:bg-red-500/20",
-  orange: "hover:border-orange-400 hover:bg-orange-500/10 dark:hover:border-orange-500/60 dark:hover:bg-orange-500/20",
-  amber: "hover:border-amber-400 hover:bg-amber-500/10 dark:hover:border-amber-500/60 dark:hover:bg-amber-500/20",
-  green: "hover:border-green-400 hover:bg-green-500/10 dark:hover:border-green-500/60 dark:hover:bg-green-500/20",
-  teal: "hover:border-teal-400 hover:bg-teal-500/10 dark:hover:border-teal-500/60 dark:hover:bg-teal-500/20",
-  cyan: "hover:border-cyan-400 hover:bg-cyan-500/10 dark:hover:border-cyan-500/60 dark:hover:bg-cyan-500/20",
-  blue: "hover:border-blue-400 hover:bg-blue-500/10 dark:hover:border-blue-500/60 dark:hover:bg-blue-500/20",
-  indigo: "hover:border-indigo-400 hover:bg-indigo-500/10 dark:hover:border-indigo-500/60 dark:hover:bg-indigo-500/20",
-  violet: "hover:border-violet-400 hover:bg-violet-500/10 dark:hover:border-violet-500/60 dark:hover:bg-violet-500/20",
-  pink: "hover:border-pink-400 hover:bg-pink-500/10 dark:hover:border-pink-500/60 dark:hover:bg-pink-500/20",
-};
-
-export function ActionLabel({ action, interactive = false }: { action: TicketAction; interactive?: boolean }) {
-  const style = action.form?.style;
-  const color = action.color;
-  const hover = interactive
-    ? style === "primary"
-      ? `${ACTION_PRIMARY_HOVER[color] ?? ACTION_PRIMARY_HOVER.slate} hover:shadow-md`
-      : `${ACTION_SECONDARY_HOVER[color] ?? ACTION_SECONDARY_HOVER.slate} hover:shadow-sm`
-    : "";
-  return <span className={`inline-flex max-w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-[background-color,border-color,box-shadow,color] duration-200 ${style === "primary" ? `${SWATCH_BG[color]} text-white shadow-sm ${hover}` : `border ${ACTION_SECONDARY[color] ?? ACTION_SECONDARY.slate} ${hover}`}`}>
-    <StatusIcon name={action.icon} color={color} className={style === "primary" ? "size-4 shrink-0 !text-white" : "size-4 shrink-0"} />
+export function ActionLabel({ action, interactive = false, split = false }: {
+  action: TicketAction; interactive?: boolean; split?: boolean;
+}) {
+  const primary = action.form?.style === "primary";
+  const tone = primary
+    ? `${primaryFill[action.color]} text-white ${interactive ? "hover:brightness-95 active:brightness-90" : ""}`
+    : `${neutralSegment} text-slate-800 dark:text-neutral-100 ${interactive ? segmentHover : ""}`;
+  return <span className={`inline-flex h-9 max-w-full items-center gap-2 px-3 text-sm font-medium transition-[background-color,filter] duration-150 ${
+    split ? "rounded-l-lg border-r-0" : "rounded-lg"
+  } ${tone}`}>
+    <StatusIcon name={action.icon} color={action.color} className={`size-4 shrink-0 ${primary ? "!text-white" : ""}`} />
     <span className="truncate">{action.label || "Action"}</span>
   </span>;
 }
@@ -83,17 +58,20 @@ const runBadges = {
   cancelled: { icon: CircleMinusIcon, cls: neutralBadge },
 };
 
-function LastRunBadge({ run, runPath, inMenu = false }: {
+function LastRunLink({ run, runPath, inMenu = false }: {
   run: NonNullable<AvailableAction["lastRun"]>; runPath: Props["runPath"]; inMenu?: boolean;
 }) {
   const { icon: Icon, cls } = runBadges[run.status];
-  const title = `Run #${run.number}: ${RUN_STATUS[run.status].label}`;
+  const status = RUN_STATUS[run.status];
+  const title = `Run #${run.number}: ${status.label}`;
   const time = `${run.startedAt ? "Started" : "Queued"} ${new Date(run.startedAt ?? run.createdAt).toLocaleString()}`;
   return <Tooltip title={title} description={time} className="inline-flex shrink-0">
     <Link to={runPath(run.pipelineId, run.id)} role={inMenu ? "menuitem" : undefined} aria-label={`${title}, ${time}`}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 ${cls}`}>
-      <Icon aria-hidden="true" className={`size-3.5 ${run.status === "running" ? "motion-safe:animate-spin" : ""}`} />
-      Run #{run.number}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-medium tabular-nums transition-colors duration-150 ${segmentFocus} ${
+        inMenu ? `rounded-full py-1.5 ${cls}` : `h-9 rounded-r-lg text-slate-600 dark:text-neutral-300 ${neutralSegment} ${segmentHover}`
+      }`}>
+      <Icon aria-hidden="true" className={`size-3.5 ${inMenu ? "" : status.cls} ${status.spin ? "motion-safe:animate-spin" : ""}`} />
+      {inMenu ? "Run " : ""}#{run.number}
       <ArrowUpRightIcon aria-hidden="true" className="-ml-0.5 size-3 opacity-75" />
     </Link>
   </Tooltip>;
@@ -228,14 +206,14 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
   function actionRow(a: AvailableAction) {
     const disabled = busy || !!reason || !!a.disabledReason;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
-      <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="inline-flex max-w-full rounded-lg shadow-xs">
         <button type="button"
-          className="max-w-full cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-offset-neutral-900"
+          className={`inline-flex min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${segmentFocus} ${a.lastRun ? "rounded-l-lg" : "rounded-lg"}`}
           disabled={disabled} aria-busy={a.running}
-          title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
-          <ActionLabel action={a} interactive={!disabled} />
+          title={[a.label, a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
+          <ActionLabel action={a} interactive={!disabled} split={!!a.lastRun} />
         </button>
-        {a.lastRun && <LastRunBadge run={a.lastRun} runPath={runPath} />}
+        {a.lastRun && <LastRunLink run={a.lastRun} runPath={runPath} />}
       </div>
       {a.disabledReason && <span className="max-w-64 text-xs text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
     </div>;
@@ -266,7 +244,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
           {a.disabledReason && <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
         </span>
       </button>
-      {a.lastRun && <LastRunBadge run={a.lastRun} runPath={runPath} inMenu />}
+      {a.lastRun && <LastRunLink run={a.lastRun} runPath={runPath} inMenu />}
     </div>;
   }
   const messages = <>

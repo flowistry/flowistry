@@ -3,6 +3,7 @@ import type { JsonField, PortType, TriggerFieldType } from "./fields.js";
 import type { MemoryRequirement } from "../memory.js";
 import type { ApprovalMode, ReviewItemConfig } from "../approvals.js";
 import type { ReasoningEffort } from "../settings.js";
+import type { SwitchCase } from "./switch.js";
 
 /** Field names a graph node may configure beyond the shared `id`/`kind`/`label`/position. @internal */
 export const keySchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
@@ -10,7 +11,7 @@ export const keySchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 /** Icon keys understood by the web app. Definitions name an icon; the page maps it to a component. */
 export const iconNames = [
   "run", "plus", "rename", "boards", "trash", "edit", "eye", "clipboardCheck",
-  "caseUpper", "caseLower", "scissors", "combine", "split", "merge", "sparkles",
+  "caseUpper", "caseLower", "scissors", "combine", "split", "route", "merge", "sparkles",
   "flag", "filter", "zap", "ticket", "braces", "wrench", "bot", "list", "book", "package", "error", "globe",
   "link", "upload", "download", "comment", "commentAdd", "folder", "folderTree",
   "filePlus", "filePen", "fileCode", "save", "search", "repo",
@@ -146,6 +147,7 @@ export interface NodeView {
   readonly boardId?: string | undefined;
   readonly condition?: string | undefined;
   readonly compareType?: string | undefined;
+  readonly switchCases?: readonly SwitchCase[] | undefined;
   readonly compareText?: unknown;
   readonly command?: unknown;
   readonly cwd?: string | undefined;

@@ -6,9 +6,10 @@ import { checkTemplate, dynamicTextSchema, templateNodeRefs, templateVariables, 
 import { type ToolKind, type ToolSettings } from "./tools/index.js";
 import type { MemoryRequirement } from "./memory.js";
 import {
-  definitionOf, llmUsesFields, nodeCatalog, nodeConfigShape, nodeKinds, ticketFields, legacyTicketFields,
+  definitionOf, isPipelineInputSystemField, llmUsesFields, nodeCatalog, nodeConfigShape, nodeKinds, ticketFields, legacyTicketFields,
   type BranchCompareType, type BranchCondition, type DynamicFieldKey, type DynamicFieldSpec, type HttpMethod,
   type JsonField, type NodeKind, type PortType, type TicketTrigger, type TriggerField,
+  isSwitchPort, switchProblem, type SwitchCase,
 } from "./nodes/index.js";
 import { approvalTriggers, isApprovalTrigger, ticketTriggers } from "./nodes/ticket-source.js";
 import type { ApprovalMode, ReviewItemConfig } from "./approvals.js";
@@ -68,6 +69,7 @@ export interface GraphNode {
   statusIds?: string[] | undefined;
   condition?: BranchCondition | undefined;
   compareType?: BranchCompareType | undefined;
+  switchCases?: SwitchCase[] | undefined;
   compareText?: DynamicText | undefined;
   /** Global LLM provider preset; omitted uses the default. */
   providerId?: string | undefined;
@@ -528,6 +530,7 @@ export function acceptsFlowInput(node: GraphNode): boolean {
 
 /** Flow connectors are separate from the data fields available to expressions. */
 export function flowOutputs(node: GraphNode): readonly string[] {
+  if (node.kind === "switch") return [...(node.switchCases ?? []).map(c => c.id), "default"];
   const definition = nodeCatalog[node.kind]!;
   return definition.terminal ? [] : definition.flowBranches ?? ["out"];
 }
@@ -536,11 +539,13 @@ const namedFlowPorts = new Set(Object.values(nodeCatalog).flatMap(definition => 
 
 /** The branch a flow connection takes out of its source node: a branch label or the main `out`. */
 export function edgeFlowPort(edge: Pick<GraphEdge, "fromPort">): string {
-  return edge.fromPort !== undefined && namedFlowPorts.has(edge.fromPort) ? edge.fromPort : "out";
+  const port = edge.fromPort;
+  return port !== undefined && (namedFlowPorts.has(port) || isSwitchPort(port)) ? port : "out";
 }
 
 /** The runner and the run overlay must follow the same path, even when both paths rejoin. */
 export function flowEdgeActive(edge: GraphEdge, step: NodeResult): boolean {
+  if (step.kind === "switch") return step.outputs.route === edgeFlowPort(edge);
   if (step.kind === "loop.for") {
     // Both wires are active once the loop finishes; legacy snapshots may still carry an `out` wire.
     const port = edgeFlowPort(edge);
@@ -597,6 +602,10 @@ export function executionOrder(graph: Graph, requireComplete: boolean): GraphNod
   if (nodes.size !== graph.nodes.length || new Set(graph.edges.map(e => e.id)).size !== graph.edges.length)
     throw new Error("Each node and each connection must have a unique ID.");
   for (const node of graph.nodes) {
+    if (node.kind === "switch") {
+      const problem = switchProblem(node.switchCases ?? [], node.inputValues ?? {}, requireComplete);
+      if (problem) throw new Error(`${node.label}: ${problem}`);
+    }
     if (requireComplete && node.kind === "approval.request" && (node.approvalMode ?? "create") === "create") {
       const items = node.reviewItems ?? [];
       if (!items.some(i => i.required)) throw new Error(`${node.label} needs a required review item.`);
@@ -604,6 +613,8 @@ export function executionOrder(graph: Graph, requireComplete: boolean): GraphNod
         throw new Error(`${node.label} needs unique review items and keys.`);
     }
     const names = triggerFields(node).map(f => f.name);
+    const reserved = node.kind === "trigger" ? names.find(isPipelineInputSystemField) : undefined;
+    if (reserved) throw new Error(`“${reserved}” is a read-only system field on ${node.label}. Choose a different input name.`);
     if (new Set(names).size !== names.length) throw new Error(`Field names on ${node.label} must be unique.`);
     for (const field of dynamicFieldsOf(node)) {
       const problem = checkTemplate(node[field.key], `${field.label} on ${node.label}`);
@@ -626,6 +637,8 @@ export function executionOrder(graph: Graph, requireComplete: boolean): GraphNod
       throw new Error(`${from.label} has no flow output to connect from.`);
     if (from.kind === "git.merge" && !flowOutputs(from).includes(edgeFlowPort(edge)))
       throw new Error(`Choose the Success or Conflict output on ${from.label}.`);
+    if (from.kind === "switch" && !flowOutputs(from).includes(edgeFlowPort(edge)))
+      throw new Error(`Choose an existing case or the Default output on ${from.label}.`);
     if (!acceptsFlowInput(to))
       throw new Error(`${to.label} starts a run and cannot receive a flow connection.`);
   }
@@ -862,7 +875,8 @@ export function upstreamOf(results: NodeResult[]): Record<string, Record<string,
       if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed))
         packed = { ...named, ...(parsed as Record<string, unknown>) };
     } catch { /* keep the named ports */ }
-    upstream[step.label] = { ...named, json: packed };
+    // Like the runner, expose typed input values on both $('Pipeline input') and its .json.
+    upstream[step.label] = { ...(step.kind === "trigger" ? packed : named), json: packed };
   }
   return upstream;
 }

@@ -1,4 +1,13 @@
 import { sourceOutputs } from "./shared.js";
+import type { NodeContext, Ports } from "./types.js";
 
-/** The Run dialog's values enter here; `sourceOutputs` copies them onto the node's ports. */
-export const manual = sourceOutputs;
+/** Always derive system fields from the dispatch snapshot, never from caller-supplied values. */
+export function manual(ctx: NodeContext): Ports {
+  const action = ctx.data.action;
+  return {
+    ...sourceOutputs(ctx),
+    isCalledFromAction: String(action != null),
+    actionTicketId: action?.ticketId ?? "",
+    actionKey: action?.key ?? "",
+  };
+}

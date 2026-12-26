@@ -58,6 +58,7 @@ export {
   CaseLower as CaseLowerIcon,
   Scissors as ScissorsIcon,
   Split as SplitIcon,
+  Route as RouteIcon,
   Merge as MergeIcon,
   Combine as CombineIcon,
   Flag as FlagIcon,

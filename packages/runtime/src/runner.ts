@@ -91,6 +91,7 @@ export async function runJob(spec: JobSpec): Promise<RunJobResult> {
     const llm: LlmClient = createRemoteLlmClient(client, cancellation, () => conversationId);
     const runData: RunData = {
       ticketId: snapshot.ticketId,
+      action: snapshot.action,
       readFieldDefinitions: ref => client.readFieldDefinitions(ref),
       handoff: (ticketId, action, input) => client.handoff(ticketId, action, input),
       readArtifactFile: (path, root) => workspace!.readArtifactFile(path, artifactLimit, root),

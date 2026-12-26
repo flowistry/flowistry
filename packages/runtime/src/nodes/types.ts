@@ -1,7 +1,7 @@
 import type {
   AgentToolCall, ChatMessage, ChatReply, CommandRequest, CommandResult, CompletionReply, TokenUsage,
-  GraphNode, LlmCallOptions, MemoryBundle, MemoryRequirement, OpenAiTool, PipelineToolDefinition, TicketComment,
-  TicketEditField, FieldDefinition, FieldSnapshot, ChildRun, createTicketSchema, z,
+  DynamicText, GraphNode, LlmCallOptions, MemoryBundle, MemoryRequirement, OpenAiTool, PipelineToolDefinition, TicketComment,
+  TicketEditField, FieldDefinition, FieldSnapshot, ChildRun, RunSnapshot, createTicketSchema, z,
 } from "@flowistry/core";
 
 export type Ports = Record<string, string>;
@@ -216,6 +216,7 @@ export interface RunTrace {
 export interface RunData {
   readFieldDefinitions?: (ticketId?: string) => Promise<FieldDefinition[]>;
   ticketId?: string | null;
+  readonly action?: RunSnapshot["action"];
   handoff?: <T>(ticketId: string, action: "fields" | "publish" | "list" | "get" | "approval" | "linkRun" | "addAction" | "removeAction" | "getActions", input?: unknown) => Promise<T>;
   readArtifactFile?: (path: string, root?: string) => Promise<Buffer>;
   writeArtifactFile?: (path: string, bytes: Buffer, root?: string) => Promise<void>;
@@ -266,6 +267,8 @@ export interface NodeContext {
   node: GraphNode;
   /** Wired values, with template fields replaced by their rendered text. */
   inputs: Ports;
+  /** Deferred comparisons use the same expression scope as the other inputs. */
+  renderInput?: (template: DynamicText) => string;
   /** The values that seeded a source node's ports; ordinary nodes receive `inputs`. */
   seed: Ports;
   llm: LlmClient;
