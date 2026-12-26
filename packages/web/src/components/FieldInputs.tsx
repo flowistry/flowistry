@@ -8,6 +8,7 @@ import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projec
 import { ZoomableImage } from "./ImageLightbox.js";
 import DatePicker from "./DatePicker.js";
 import Checkbox from "./Checkbox.js";
+import FileDropzone from "./FileDropzone.js";
 import { Select, type SelectOption } from "./Select.js";
 import { XIcon } from "./icons.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
@@ -91,6 +92,7 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   const [touched, setTouched] = useState(false);
   const [choiceQuery, setChoiceQuery] = useState("");
   const [imageBusy, setImageBusy] = useState(false);
+  const [imageName, setImageName] = useState("");
   const [imageError, setImageError] = useState("");
   const multiple = f.type === "multi" || f.type === "artifacts";
   const refs = useContext(FieldReferences);
@@ -104,10 +106,11 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   async function pickImage(file: File | undefined) {
     if (file === undefined) return;
     if (refs.files === undefined) { setImageError("Image uploads are unavailable here."); return; }
+    setImageName(file.name);
     setImageBusy(true); setImageError("");
     try { update((await uploadProjectImage(refs.files, file)).url); }
     catch (err) { setImageError(apiErrorMessage(err)); }
-    finally { setImageBusy(false); }
+    finally { setImageBusy(false); setImageName(""); }
   }
   const clear = value !== "" ? <button type="button" aria-label={`Clear ${title}`} title="Clear"
     className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 dark:text-neutral-500 dark:hover:bg-white/10 dark:hover:text-neutral-200"
@@ -162,13 +165,15 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
     control = <div className="space-y-2">
       {isProjectImage(value) && <ZoomableImage src={value} alt={title}
         imgClassName="max-h-[30rem] w-auto max-w-full object-contain" />}
-      <div className="flex flex-wrap items-center gap-2">
-        <input aria-label={`Upload image for ${title}`} type="file" accept="image/*" disabled={imageBusy}
-          className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1.5 file:text-xs file:font-medium disabled:cursor-default dark:text-neutral-300 dark:file:bg-neutral-800 dark:file:text-neutral-200"
-          onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; void pickImage(file); }} />
-        {clear}
-      </div>
-      {imageBusy && <p role="status" className="text-xs text-slate-500 dark:text-neutral-400">Uploading…</p>}
+      <FileDropzone label={`Upload image for ${title}`}
+        prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+        activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
+        accept="image/*" maxSize={8 * 1024 * 1024}
+        disabled={imageBusy} busy={imageBusy}
+        fileName={imageBusy ? imageName || undefined : undefined}
+        onFile={file => void pickImage(file)}
+        onClear={value !== "" && !imageBusy ? () => update("") : undefined}
+        clearLabel={`Clear ${title}`} />
       {imageError !== "" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{imageError}</p>}
     </div>;
   } else if (f.type === "boolean") {

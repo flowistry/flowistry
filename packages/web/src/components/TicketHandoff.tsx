@@ -2,7 +2,7 @@ import MarkdownEditor from "./MarkdownEditor.js";
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { appliesTo, artifactLimit, fieldDisplayColor, fieldDisplayIcon, fieldKey, type FieldDefinition, type FieldSettings,
-  type FlowistryClient, type Ticket, type TicketArtifact, type TicketAuthor } from "@flowistry/core";
+  type FlowistryClient, type Ticket, type TicketArtifact } from "@flowistry/core";
 import { apiFetch } from "../apiFetch.js";
 import { displayValue, FieldInput, parseFieldDraftRaw, type Draft } from "./FieldInputs.js";
 import { FieldValue } from "./FieldValue.js";
@@ -12,6 +12,7 @@ import { CheckIcon, ChevronDownIcon, DownloadIcon, EyeIcon, FileCodeIcon, FileIc
 import { apiErrorMessage, btnDangerSolid, btnPrimary, btnSecondary, formatRelative, inputCls, textareaCls, Loading } from "./ui.js";
 import Alert from "./Alert.js";
 import FieldGroupAccordion from "./FieldGroupAccordion.js";
+import FileDropzone from "./FileDropzone.js";
 import CommentBody from "./CommentBody.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
@@ -26,9 +27,22 @@ const muted = "text-xs text-slate-500 dark:text-neutral-400";
 const action = "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10";
 const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
 
-function Author({ item, runPath }: { item: TicketAuthor; runPath: RunPath }) {
-  return item.pipelineId && item.runId ? <Link className="text-indigo-600 hover:underline dark:text-indigo-400"
-    to={runPath(item.pipelineId, item.runId)}>{item.authorName}</Link> : <>{item.authorName}</>;
+function Author({ item, runPath }: { item: TicketArtifact; runPath: RunPath }) {
+  const initial = item.authorName.trim().slice(0, 1).toUpperCase() || "?";
+  const runUrl = item.pipelineId !== null && item.runId !== null ? runPath(item.pipelineId, item.runId) : null;
+  const viaRun = runUrl !== null;
+  return <span className="inline-flex min-w-0 items-center gap-1.5">
+    <span aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold ${
+      viaRun ? "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200"
+        : "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200"}`}>{initial}</span>
+    <span className="min-w-0 truncate">
+      {runUrl !== null
+        ? <Link className="font-medium text-slate-700 hover:text-indigo-600 hover:underline dark:text-neutral-200 dark:hover:text-indigo-300" to={runUrl}>{item.authorName}</Link>
+        : <span className="font-medium text-slate-700 dark:text-neutral-200">{item.authorName}</span>}
+      <span className="text-slate-400 dark:text-neutral-500">, </span>
+      <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString()}>{formatRelative(item.createdAt)}</time>
+    </span>
+  </span>;
 }
 
 interface Props {
@@ -260,10 +274,7 @@ function ArtifactGroup({ artifactKey, versions, current, canWrite, base, runPath
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-neutral-400">
           {current.name !== artifactKey && <span className="min-w-0 max-w-[22rem] truncate" title={current.name}>{current.name}</span>}
           <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] tabular-nums text-slate-600 dark:bg-neutral-800 dark:text-neutral-300">{size(current.size)}</span>
-          <span className="inline-flex min-w-0 items-center gap-1">
-            <Author item={current} runPath={runPath} /><span aria-hidden="true">,</span>
-            <time dateTime={current.createdAt} title={new Date(current.createdAt).toLocaleString()}>{formatRelative(current.createdAt)}</time>
-          </span>
+          <Author item={current} runPath={runPath} />
         </div>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
@@ -423,13 +434,21 @@ function ArtifactUploadDialog({ api, number, fixedKey, close, reload }: {
         {busy ? "Uploading…" : uploadingVersion ? "Upload new version" : "Upload"}
       </button></>}>
     <div className="space-y-4 text-sm">
-      <label className="block">File
-        <input type="file" className="mt-1.5 block w-full cursor-pointer rounded-lg border border-slate-300 bg-white text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-l-lg file:border-0 file:border-r file:border-slate-200 file:bg-slate-50 file:px-4 file:py-2.5 file:text-sm file:font-medium file:text-slate-700 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 dark:border-neutral-700 dark:bg-neutral-950/50 dark:text-neutral-300 dark:file:border-neutral-700 dark:file:bg-neutral-800 dark:file:text-neutral-200"
-          onChange={e => { setFile(e.target.files?.[0]); setError(""); }} />
-        {file !== undefined && !keyValid && <span role="alert" className="mt-1 block text-xs text-red-600 dark:text-red-400">
+      <div>
+        <FileDropzone label="Artifact file"
+          prompt="Drop a file here or click to browse"
+          activePrompt="Drop file to upload"
+          hint="Any file type, up to 50 MiB"
+          maxSize={artifactLimit}
+          disabled={busy} busy={busy} busyLabel="Uploading…"
+          fileName={file?.name} fileSize={file?.size}
+          onFile={chosen => { setFile(chosen); setError(""); }}
+          onClear={file !== undefined ? () => { setFile(undefined); setError(""); } : undefined}
+          clearLabel="Remove file" />
+        {file !== undefined && !keyValid && <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">
           The file name must start with a letter or digit.
-        </span>}
-      </label>
+        </p>}
+      </div>
       <div>Description
         <div className="mt-1.5"><MarkdownEditor label="Description" body={description}
           limit={1000} onChange={setDescription} /></div></div>

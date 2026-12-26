@@ -1,5 +1,6 @@
 import MarkdownEditor from "./MarkdownEditor.js";
 import Checkbox from "./Checkbox.js";
+import FileDropzone from "./FileDropzone.js";
 import type { TriggerField } from "@flowistry/core";
 import { inputCls, PORT_TYPE_STYLE, textareaCls } from "./ui.js";
 import { isProjectImage } from "../projectImage.js";
@@ -35,18 +36,22 @@ export function FieldInput({ field, value, fileName, uploading, disabled, onChan
             label={value === "true" ? "Yes" : "No"} className="w-fit min-w-24" />
         </div>
         : field.type === "image"
-          ? <span className="mt-1 flex items-center gap-2">
-            <input type="file" accept="image/*" disabled={disabled || uploading}
-              className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-xs dark:text-neutral-300 dark:file:bg-neutral-800"
-              onChange={e => onPick(e.target.files?.[0])} />
+          ? <div className="mt-1 space-y-2">
             {isProjectImage(value) && <ZoomableImage src={value} alt={fileName ?? field.name}
-              className="shrink-0" imgClassName="size-10 object-cover" />}
-          </span>
+              imgClassName="max-h-40 w-auto max-w-full object-contain" />}
+            <FileDropzone label={`Upload image for ${field.name}`}
+              prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+              activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
+              accept="image/*" maxSize={8 * 1024 * 1024}
+              disabled={disabled} busy={uploading}
+              fileName={uploading ? fileName : undefined}
+              onFile={file => onPick(file)} />
+          </div>
           : <input className={`${inputCls} mt-1`} disabled={disabled || uploading}
               type={field.type === "number" ? "number" : "date"}
               {...(field.type === "number" && { step: "any" })}
               value={value} onChange={e => onChange(e.target.value)} />;
-  const Container = field.type === "markdown" || field.type === "boolean" ? "div" : "label";
+  const Container = field.type === "markdown" || field.type === "boolean" || field.type === "image" ? "div" : "label";
   return <Container className="block text-sm">
     <span className="flex items-center gap-2">
       <span className="font-mono">{field.name}</span>

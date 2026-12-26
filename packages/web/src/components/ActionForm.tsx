@@ -3,6 +3,7 @@ import type { FlowistryClient, TriggerField } from "@flowistry/core";
 import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 import Alert from "./Alert.js";
 import Checkbox from "./Checkbox.js";
+import FileDropzone from "./FileDropzone.js";
 import { ZoomableImage } from "./ImageLightbox.js";
 import MarkdownEditor from "./MarkdownEditor.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
@@ -45,16 +46,17 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
   preview?: boolean;
 }) {
   const [uploading, setUploading] = useState("");
+  const [uploadingName, setUploadingName] = useState("");
   const [error, setError] = useState("");
   const update = (name: string, value: string) => setValues({ ...values, [name]: value });
 
   async function pick(field: TriggerField, file: File | undefined) {
     if (!file) return;
     if (preview) { update(field.name, file.name); return; }
-    setUploading(field.name); onUploading(true); setError("");
+    setUploading(field.name); setUploadingName(file.name); onUploading(true); setError("");
     try { update(field.name, (await uploadProjectImage(files, file)).url); }
     catch (err) { setError(apiErrorMessage(err)); }
-    finally { setUploading(""); onUploading(false); }
+    finally { setUploading(""); setUploadingName(""); onUploading(false); }
   }
 
   return <div className="space-y-4 text-sm">
@@ -81,15 +83,18 @@ export function ActionFields({ fields, values, setValues, files, disabled, onUpl
             onChange={checked => update(field.name, checked ? "true" : "false")}
             label={value === "true" ? "Yes" : "No"} className="w-fit min-w-24" />
           : field.type === "image" ? <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <input id={`action-field-${field.name}`} aria-label={label} type="file" accept="image/*" disabled={busy}
-                className="min-w-0 flex-1 text-xs text-slate-600 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-100 file:px-2.5 file:py-1.5 file:text-xs file:font-medium dark:text-neutral-300 dark:file:bg-neutral-800 dark:file:text-neutral-200"
-                onChange={e => void pick(field, e.target.files?.[0])} />
-              {isProjectImage(value) && <ZoomableImage src={value} alt={label}
-                className="shrink-0" imgClassName="size-12 object-cover" />}
-            </div>
-            {value !== "" && !uploading && <button type="button" className="cursor-pointer text-xs text-slate-500 hover:text-red-600 dark:text-neutral-400 dark:hover:text-red-400"
-              onClick={() => update(field.name, "")}>Remove image</button>}
+            {isProjectImage(value) && <ZoomableImage src={value} alt={label}
+              imgClassName="max-h-40 w-auto max-w-full object-contain" />}
+            <FileDropzone id={`action-field-${field.name}`} label={label}
+              prompt={value !== "" ? "Drop a new image here or click to browse" : "Drop an image here or click to browse"}
+              activePrompt="Drop image to upload" hint="PNG, JPG, GIF or WebP, up to 8 MiB"
+              accept="image/*" maxSize={8 * 1024 * 1024}
+              disabled={disabled} busy={uploading === field.name}
+              fileName={uploading === field.name ? uploadingName || undefined
+                : preview && value !== "" && !isProjectImage(value) ? value : undefined}
+              onFile={file => void pick(field, file)}
+              onClear={value !== "" && uploading !== field.name ? () => update(field.name, "") : undefined}
+              clearLabel={`Remove ${label}`} />
           </div>
           : <input id={`action-field-${field.name}`} aria-label={label} className={inputCls} disabled={busy}
             type={field.type === "number" ? "number" : "date"}
