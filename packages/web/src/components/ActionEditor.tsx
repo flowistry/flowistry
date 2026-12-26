@@ -77,12 +77,10 @@ function Preview({ draft, fields, resources }: {
         </pre>
       </div>)}
     </div>}
-    <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 p-3">
+    {draft.confirmation && <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 p-3">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Confirm before running</p>
-      <p className="mt-1 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">
-        {draft.confirmation || "This will start the pipeline immediately."}
-      </p>
-    </div>
+      <p className="mt-1 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">{draft.confirmation}</p>
+    </div>}
     {problem && <p className="text-xs text-amber-600 dark:text-amber-400">{problem}</p>}
     <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-neutral-700">
       <span className={muted}>Preview only. No run will start.</span>
@@ -281,7 +279,7 @@ export default function ActionEditor(props: ActionEditorProps) {
       </p>}
     </>}
     {tab === "Behavior" && <>
-      {text("confirmation", "Confirmation message", "Leave blank for the default confirmation message", 500)}
+      {text("confirmation", "Confirmation message", "Optional message for the confirmation dialog", 500)}
       <label className="block">Run button label<input className={inputCls} maxLength={80} placeholder="Confirm and run" value={form.submit} onChange={e => update({ submit: e.target.value })} /></label>
       {control("repeat", "Repeat policy", <Select label="Repeat policy" value={draft.repeat} onChange={repeat => change({ repeat: repeat as TicketAction["repeat"] })}
         options={[{ value: "always", label: "Unlimited" }, { value: "once", label: "Once per ticket" },

@@ -302,12 +302,10 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
             disabled={busy} onUploading={setUploading} />
           {problem && <p className="text-xs text-amber-600 dark:text-amber-400">{problem}</p>}
         </section>}
-        <section aria-label="Confirmation" className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5">
+        {selected.confirmation && <section aria-label="Confirmation" className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Before running</h3>
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">
-            {selected.confirmation || "This will start the pipeline immediately."}
-          </p>
-        </section>
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">{selected.confirmation}</p>
+        </section>}
       </div>
     </Modal>}
   </>;
