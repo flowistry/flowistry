@@ -10,6 +10,7 @@ import DatePicker from "./DatePicker.js";
 import Checkbox from "./Checkbox.js";
 import FileDropzone from "./FileDropzone.js";
 import { Select, type SelectOption } from "./Select.js";
+import type { DraftImages } from "./useDescriptionImages.js";
 import { XIcon } from "./icons.js";
 import { apiErrorMessage, inputCls, textareaCls } from "./ui.js";
 
@@ -85,9 +86,9 @@ function fieldOptions(field: FieldDefinition, refs: { user?: Reference[] | undef
   return undefined;
 }
 
-export function FieldInput({ field: f, value, change, artifacts = [], label, inline }: {
+export function FieldInput({ field: f, value, change, artifacts = [], label, inline, images }: {
   field: FieldDefinition; value: string; change: (raw: string) => void; artifacts?: TicketArtifact[]; label?: string;
-  inline?: boolean;
+  inline?: boolean; images?: DraftImages | undefined;
 }) {
   const [touched, setTouched] = useState(false);
   const [choiceQuery, setChoiceQuery] = useState("");
@@ -104,13 +105,26 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   const title = label ?? f.label;
   const problem = draftFieldProblem(f, value) ?? (f.required && value === "" && touched ? `${f.label} is required.` : undefined);
   const update = (next: string) => { setTouched(true); change(next); };
-  async function pickImage(file: File | undefined) {
+  function pickImage(file: File | undefined) {
     if (file === undefined) return;
-    if (refs.files === undefined) { setImageError("Image uploads are unavailable here."); return; }
+    if (images !== undefined) {
+      setImageError("");
+      try {
+        const staged = images.stage(file);
+        setImageMeta({ url: staged, name: file.name, size: file.size });
+        update(staged);
+      } catch (err) { setImageError(err instanceof Error ? err.message : "Unable to add image."); }
+      return;
+    }
+    const target = refs.files;
+    if (target === undefined) { setImageError("Image uploads are unavailable here."); return; }
+    void uploadImageNow(target, file);
+  }
+  async function uploadImageNow(target: ProjectFiles, file: File) {
     setImageName(file.name);
     setImageBusy(true); setImageError("");
     try {
-      const uploaded = await uploadProjectImage(refs.files, file);
+      const uploaded = await uploadProjectImage(target, file);
       setImageMeta({ url: uploaded.url, name: uploaded.name, size: uploaded.size });
       update(uploaded.url);
     }
@@ -169,8 +183,9 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   } else if (f.type === "image") {
     const hasImage = value !== "";
     const selectedMeta = imageMeta?.url === value ? imageMeta : null;
+    const previewSrc = hasImage ? images?.resolve(value) ?? value : "";
     control = <div className="space-y-2">
-      {isProjectImage(value) && <ZoomableImage src={value} alt={title}
+      {isProjectImage(value) && <ZoomableImage src={previewSrc} alt={title}
         imgClassName="max-h-[30rem] w-auto max-w-full object-contain" />}
       <FileDropzone label={`Upload image for ${title}`}
         prompt="Drop an image here or click to browse"
@@ -180,8 +195,8 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
         fileName={imageBusy ? imageName || undefined : hasImage ? selectedMeta?.name ?? "Current image" : undefined}
         fileSize={!imageBusy && hasImage ? selectedMeta?.size : undefined}
         thumbnail={!imageBusy && isProjectImage(value)
-          ? <img src={value} alt="" className="size-full object-cover" /> : undefined}
-        onFile={file => void pickImage(file)}
+          ? <img src={previewSrc} alt="" className="size-full object-cover" /> : undefined}
+        onFile={file => pickImage(file)}
         onClear={hasImage && !imageBusy ? () => { setImageMeta(null); update(""); } : undefined}
         clearLabel={`Clear ${title}`} />
       {imageError !== "" && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{imageError}</p>}
@@ -224,9 +239,9 @@ export function FieldInput({ field: f, value, change, artifacts = [], label, inl
   </div>;
 }
 
-export function FieldInputs({ fields, draft, change, values, artifacts = [], groups = [] }: {
+export function FieldInputs({ fields, draft, change, values, artifacts = [], groups = [], images }: {
   fields: FieldDefinition[]; draft: Draft; change: (draft: Draft) => void; values?: FieldValues; artifacts?: TicketArtifact[];
-  groups?: FieldGroupDefinition[];
+  groups?: FieldGroupDefinition[]; images?: DraftImages | undefined;
 }) {
   const [expandedOverrides, setExpandedOverrides] = useState<Record<string, boolean>>({});
   if (fields.length === 0) return null;
@@ -249,7 +264,7 @@ export function FieldInputs({ fields, draft, change, values, artifacts = [], gro
         countLabel={`${groupFields.length} field${groupFields.length === 1 ? "" : "s"}`}
         ariaLabel={`Fields in ${name}`} bodyClassName="pt-2 pb-3">
         <div className="space-y-3">
-          {groupFields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts}
+          {groupFields.map(f => <FieldInput key={f.key} field={f} artifacts={artifacts} images={images}
             value={draft[f.key] ?? displayValue(values ? values[f.key] : f.defaultValue, f.type === "json")}
             change={raw => change({ ...draft, [f.key]: raw })} />)}
         </div>

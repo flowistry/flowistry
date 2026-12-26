@@ -13,7 +13,7 @@ import { useResource } from "../useResource.js";
 import CommentBody from "../components/CommentBody.js";
 import MarkdownEditor from "../components/MarkdownEditor.js";
 import { DESCRIPTION_LIMIT, useDescriptionImages } from "../components/useDescriptionImages.js";
-import { cleanupRemovedProjectImages, type ProjectFiles } from "../projectImage.js";
+import { cleanupRemovedProjectImages, projectImageUrls, type ProjectFiles } from "../projectImage.js";
 import Link from "../components/Link.js";
 import Alert from "../components/Alert.js";
 import PageHeader from "../components/PageHeader.js";
@@ -342,7 +342,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
   }, [boardId, project.id]);
 
   function discard() {
-    images.clear();
+    images.discard();
     setEditingDescription(false);
     setEdits({}); setDraft({}); setLabelDraft(""); setError("");
   }
@@ -392,18 +392,39 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
     setBusy(true); setError("");
     try {
       const custom = parseDraft(changedFields, draft);
+      const imageKeys = changedFields.filter(f => f.type === "image" && typeof custom[f.key] === "string").map(f => f.key);
+      const bodies: string[] = [];
+      let descriptionIndex = -1;
+      if (standardChanged && patch.description !== undefined) {
+        descriptionIndex = bodies.length;
+        bodies.push(patch.description);
+      }
+      const imageIndexes = new Map<string, number>();
+      for (const key of imageKeys) {
+        imageIndexes.set(key, bodies.length);
+        bodies.push(custom[key] as string);
+      }
+      const uploaded = bodies.length > 0 ? await images.uploadMany(bodies) : [];
+      if (descriptionIndex >= 0) patch.description = uploaded[descriptionIndex]!;
+      for (const [key, index] of imageIndexes) custom[key] = uploaded[index]!;
+      const previousFieldImages = projectImageUrls(JSON.stringify(current.fields ?? {}));
       if (standardChanged) {
-        if (patch.description !== undefined) patch.description = await images.upload(patch.description);
         const saved = await api.update(ticketNumber, {
           ...patch, ...(changedFields.length || patch.typeId ? { fields: custom, expectedRevision: current.fieldRevision } : {}),
         });
         ticket.setData(saved);
-        await cleanupRemovedProjectImages(files, [previousDescription], [saved.description]);
+        await cleanupRemovedProjectImages(files,
+          [previousDescription, ...previousFieldImages],
+          [saved.description, ...projectImageUrls(JSON.stringify(saved.fields ?? {}))]);
       } else {
         const saved = await api.setFields(ticketNumber, { values: custom, expectedRevision: current.fieldRevision });
         ticket.setData({ ...current, ...saved });
         ticket.reload();
+        await cleanupRemovedProjectImages(files,
+          previousFieldImages,
+          projectImageUrls(JSON.stringify(saved.fields ?? {})));
       }
+      images.clear();
       discard(); runs.reload();
     } catch (err) { setError(apiErrorMessage(err)); ticket.reload(); }
     finally { setBusy(false); }
@@ -415,7 +436,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
       ? `Locked by ${held.pipelineName} Run #${held.number}. Ticket edits unlock when the run finishes.`
       : undefined;
   const handoff = { api, ticket: { ...current, fields: values }, settings: settings.data, artifacts: artifacts.data ?? [],
-    canWrite: editable, draft, dirty, onChange: (key: string, value: string) => setDraft(prev => ({ ...prev, [key]: value })),
+    canWrite: editable, draft, dirty, images, onChange: (key: string, value: string) => setDraft(prev => ({ ...prev, [key]: value })),
     reload: () => { ticket.reload(); runs.reload(); },
     runPath: (id: string, run: string) => paths.pipelineRun(org.slug, project.productSlug, project.slug, id, run) };
   return <>
@@ -693,7 +714,12 @@ function TicketFormModal({ api, boardId, statuses, types, initialStatusId, initi
       labels: withPendingLabel(labels, labelDraft),
     };
     try {
-      await api.create({ ...payload, boardId, fields: parseDraft(fields, draft), description: await images.upload(description) });
+      const custom = parseDraft(fields, draft);
+      const imageKeys = fields.filter(f => f.type === "image" && typeof custom[f.key] === "string").map(f => f.key);
+      const uploaded = await images.uploadMany([description, ...imageKeys.map(key => custom[key] as string)]);
+      imageKeys.forEach((key, index) => { custom[key] = uploaded[index + 1]!; });
+      await api.create({ ...payload, boardId, fields: custom, description: uploaded[0]! });
+      images.clear();
       onSaved();
     } catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
   }
@@ -749,7 +775,7 @@ function TicketFormModal({ api, boardId, statuses, types, initialStatusId, initi
         <p className="text-sm text-slate-500 dark:text-neutral-400">
           No fields in {selectedGroupName} yet{selectedGroupMeta?.description.trim() ? ` — ${selectedGroupMeta.description}` : "."}
         </p>}
-      <FieldInputs fields={shownFields} draft={draft} change={setDraft} groups={fieldGroups} />
+      <FieldInputs fields={shownFields} draft={draft} change={setDraft} groups={fieldGroups} images={images} />
       {error !== "" && <Alert variant="error">{error}</Alert>}
     </div>
   </Modal>;

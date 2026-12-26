@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Organization, Project } from "@flowistry/core";
-import { isProjectImage, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
+import { isProjectImage, projectImageId, uploadProjectImage, type ProjectFiles } from "../projectImage.js";
 
 export const DESCRIPTION_LIMIT = 20_000;
 export type ImageSource = (url: string) => string | null;
@@ -12,10 +12,10 @@ interface DraftImage {
 }
 
 /**
- * Keep pasted files in the tab until save. Draft references have the same length as
- * persisted URLs, so inserting an image cannot silently exceed the limit on save.
- * Existing files can be shared by other tickets, approvals and runs; removed links are
- * cleaned up after save only when no other saved content still references the file.
+ * Keep picked files in the tab until save. Draft references have the same length and shape as
+ * persisted URLs, so validation passes and previews resolve to local blob URLs. Existing files
+ * can be shared by other tickets, approvals and runs; removed links are cleaned up after save
+ * only when no other saved content still references the file.
  */
 export function useDescriptionImages(files: ProjectFiles, org: Organization, project: Project) {
   const [images] = useState(() => new Map<string, DraftImage>());
@@ -25,7 +25,18 @@ export function useDescriptionImages(files: ProjectFiles, org: Organization, pro
     for (const image of images.values()) URL.revokeObjectURL(image.preview);
     images.clear();
   }, [images]);
-  useEffect(() => clear, [clear]);
+  const filesRef = useRef(files);
+  useEffect(() => { filesRef.current = files; }, [files]);
+  const discard = useCallback(() => {
+    const uploaded = [...images.values()].flatMap(image => image.uploaded === undefined ? [] : [image.uploaded]);
+    clear();
+    // Best effort: the server keeps files still referenced after a partial save.
+    for (const url of new Set(uploaded)) {
+      const id = projectImageId(url);
+      if (id !== null) void filesRef.current.remove(id).catch(() => undefined);
+    }
+  }, [clear, images]);
+  useEffect(() => discard, [discard]);
 
   const resolve = useCallback<ImageSource>(url => {
     if (!isProjectImage(url)) return null;
@@ -43,20 +54,29 @@ export function useDescriptionImages(files: ProjectFiles, org: Organization, pro
     return key;
   }
 
-  async function upload(body: string) {
-    const used = [...images].filter(([key]) => body.includes(key));
+  async function uploadMany(bodies: readonly string[]): Promise<string[]> {
+    const used = [...images].filter(([key]) => bodies.some(body => body.includes(key)));
     try {
-      for (const [index, [key, image]] of used.entries()) {
+      for (const [index, [, image]] of used.entries()) {
         setProgress(`Uploading image ${index + 1} of ${used.length}…`);
-        // Reuse successful uploads if a later file or the ticket request fails.
-        image.uploaded ??= (await uploadProjectImage(files, image.file)).url;
-        body = body.replaceAll(key, image.uploaded);
+        // Reuse successful uploads if a later file or the save request fails.
+        if (image.uploaded === undefined) image.uploaded = (await uploadProjectImage(files, image.file)).url;
       }
-      return body;
+      return bodies.map(body => {
+        let next = body;
+        for (const [key, image] of used) next = next.replaceAll(key, image.uploaded!);
+        return next;
+      });
     } finally {
       setProgress("");
     }
   }
 
-  return { stage, resolve, upload, progress, clear };
+  async function upload(body: string) {
+    return (await uploadMany([body]))[0]!;
+  }
+
+  return { stage, resolve, upload, uploadMany, progress, clear, discard };
 }
+
+export type DraftImages = ReturnType<typeof useDescriptionImages>;

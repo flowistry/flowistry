@@ -9,6 +9,7 @@ import { runMigrations } from "./db/migrate.js";
 import { authenticateUser, SESSION_COOKIE } from "./auth/middleware.js";
 import { AuthError } from "./auth/service.js";
 import { registerFileRoutes } from "./files/routes.js";
+import { startFileReaper } from "./files/reaper.js";
 import { registerAuthRoutes } from "./auth/routes.js";
 import { registerUserRoutes } from "./users/routes.js";
 import { registerRoleRoutes } from "./roles/routes.js";
@@ -129,6 +130,9 @@ export async function buildServer(
 
   const stopRunnerReaper = startRunnerReaper(db, app.log);
   app.addHook("onClose", async () => { stopRunnerReaper(); });
+
+  const stopFileReaper = startFileReaper(db, app.log);
+  app.addHook("onClose", async () => { stopFileReaper(); });
 
   const stopRepositorySync = startRepositorySyncScheduler({
     db, cipher, cacheDir: config.repositoryCacheDir, intervalMs: config.repositorySyncIntervalMs, log: app.log,

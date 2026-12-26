@@ -19,6 +19,7 @@ import Modal from "./Modal.js";
 import Popover, { type PopoverPosition } from "./Popover.js";
 import { StatusIcon } from "./StatusIcon.js";
 import Tooltip from "./Tooltip.js";
+import type { DraftImages } from "./useDescriptionImages.js";
 
 type Api = ReturnType<FlowistryClient["tickets"]>;
 type RunPath = (pipeline: string, run: string) => string;
@@ -61,8 +62,9 @@ function previewFieldValue(field: FieldDefinition, raw: string | undefined, save
 }
 
 export function TicketFields({ api, ticket, settings, artifacts, sidebar = false, canWrite, reload, draft, onChange, dirty,
-  editBlockedReason }: Props & {
+  editBlockedReason, images }: Props & {
   draft: Draft; onChange: (key: string, value: string) => void; dirty: boolean; editBlockedReason?: string | undefined;
+  images?: DraftImages | undefined;
 }) {
   const [creating, setCreating] = useState(false);
   const [key, setKey] = useState("");
@@ -153,7 +155,8 @@ export function TicketFields({ api, ticket, settings, artifacts, sidebar = false
             <dd className="mt-1 min-w-0 pl-8 [overflow-wrap:anywhere]">
               {editing
                 ? <div className="space-y-1.5">
-                    <FieldInput inline field={f} value={rawValue} artifacts={artifacts} change={raw => onChange(f.key, raw)} />
+                    <FieldInput inline field={f} value={rawValue} artifacts={artifacts} images={images}
+                      change={raw => onChange(f.key, raw)} />
                     {f.type === "markdown" && rawValue && <CommentBody text={rawValue} />}
                     {f.type === "url" && /^https?:\/\//i.test(rawValue) && <a className={action} href={rawValue} target="_blank" rel="noreferrer">Open link</a>}
                     {isFile && artifacts.filter(a => f.type === "artifact" ? a.id === rawValue : rawValue.includes(a.id)).map(a =>

@@ -54,7 +54,7 @@ export default function CommentEditor({ files, org, project, initial = "", onCan
     onSubmit={submit} hint={onCancel ? "save" : "post"}>
     {error && <Alert variant="error">{error}</Alert>}
     {images.progress && <span role="status" className="text-xs text-slate-500 dark:text-neutral-400">{images.progress}</span>}
-    {onCancel && <button type="button" className={btnSecondary} disabled={busy} onClick={() => { images.clear(); onCancel(); }}>Cancel</button>}
+    {onCancel && <button type="button" className={btnSecondary} disabled={busy} onClick={() => { images.discard(); onCancel(); }}>Cancel</button>}
     <button type="button" className={btnPrimary} disabled={disabled} onClick={() => void submit()}>
       {!onCancel && <SendIcon aria-hidden="true" className="size-3.5" />}
       {onCancel ? (busy ? "Saving…" : "Save") : (busy ? "Posting…" : "Post comment")}
