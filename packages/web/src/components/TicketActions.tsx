@@ -180,13 +180,13 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
     menu?.onClose();
   }
 
-  async function launch(action: AvailableAction, inputs: Record<string, string>, confirmed: boolean) {
+  async function launch(action: AvailableAction, inputs: Record<string, string>) {
     if (inFlight.current || reason || action.disabledReason) return;
     inFlight.current = true;
     setBusy(true); setError("");
     try {
       const run = await api.launchAction(ticket.number, action.id, { revision: action.revision,
-        pipelineRevision: action.pipelineRevision, requestId: request.current, confirmed, values: inputs });
+        pipelineRevision: action.pipelineRevision, requestId: request.current, confirmed: true, values: inputs });
       setSelected(null); reload(); menu?.onClose();
       if (action.form?.openRun) navigate(runPath(run.pipelineId, run.id));
     } catch (err) { setError(apiErrorMessage(err)); }
@@ -196,7 +196,6 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
   function choose(action: AvailableAction) {
     request.current = crypto.randomUUID();
     setError("");
-    if (!action.confirmation && action.fields.length === 0) { void launch(action, {}, false); return; }
     setValues(seedRunValues(action.fields));
     setSelected(action);
   }
@@ -286,7 +285,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       onClose={closeAction}
       footer={<><button className={btnSecondary} disabled={busy || uploading} onClick={closeAction}>Cancel</button>
         <button className={btnPrimary} disabled={busy || uploading || !!reason || !!problem}
-          onClick={() => void launch(selected, submittedValues(selected.fields, values), true)}>{busy ? "Starting…" : selected.form?.submit || (selected.confirmation ? "Confirm and run" : "Run")}</button></>}>
+          onClick={() => void launch(selected, submittedValues(selected.fields, values))}>{busy ? "Starting…" : selected.form?.submit || "Confirm and run"}</button></>}>
       <div className="space-y-5 text-sm">
         {(error || actions.error) && <Alert variant="error">{error || actions.error}</Alert>}
         {reason && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{reason}</p>}
@@ -303,10 +302,12 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
             disabled={busy} onUploading={setUploading} />
           {problem && <p className="text-xs text-amber-600 dark:text-amber-400">{problem}</p>}
         </section>}
-        {selected.confirmation && <section aria-label="Confirmation" className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5">
+        <section aria-label="Confirmation" className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Before running</h3>
-          <p className="mt-1.5 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">{selected.confirmation}</p>
-        </section>}
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-amber-900 dark:text-amber-100">
+            {selected.confirmation || "This will start the pipeline immediately."}
+          </p>
+        </section>
       </div>
     </Modal>}
   </>;

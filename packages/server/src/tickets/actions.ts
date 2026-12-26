@@ -193,7 +193,7 @@ export async function launchAction(tx: Tx, ticket: Subject, id: string, input: A
     throw new AuthError(409, "Action or pipeline changed. Reopen the action.");
   const action = savedAction(row);
   const { graph, fields, node, plain } = inputFor(target, action);
-  if (action.confirmation && !input.confirmed) throw new AuthError(400, "Confirm this action first.");
+  if (!input.confirmed) throw new AuthError(400, "Confirm this action first.");
   const reason = blockReason(action, (await history(tx, ticket.id, [id])).get(id));
   if (reason) throw new AuthError(409, reason);
   const context: Record<string, string> = actionContext(ticket, user);

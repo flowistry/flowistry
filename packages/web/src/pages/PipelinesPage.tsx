@@ -2912,7 +2912,7 @@ function nodeInputPlaceholder(node: GraphNode, port: string): string {
   if (node.kind.startsWith("ticket.action_")) {
     const hints: Record<string, string> = {
       key: "fix-findings", label: "Fix findings", order: "10", description: "Optional tooltip",
-      confirmation: "Leave empty to skip confirmation",
+      confirmation: "Optional message for the confirmation dialog",
     };
     if (hints[port]) return hints[port]!;
   }
