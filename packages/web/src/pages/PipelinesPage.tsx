@@ -5245,13 +5245,9 @@ function FieldRows<T extends JsonField & { default?: string | undefined; require
             <EnumOptionsInput label={`Field ${i + 1} enum options`} options={field.options ?? []}
               onChange={options => update(field.id, { options })} />
           </div>}
-          {withRequired && <label className="flex w-fit cursor-pointer items-center gap-2 rounded-md py-0.5 text-xs font-medium text-slate-700 dark:text-neutral-200">
-            <input type="checkbox" checked={field.required === true}
-              onChange={e => update(field.id, { required: e.target.checked ? true : undefined })}
-              className="size-4 shrink-0 cursor-pointer accent-indigo-600 dark:accent-indigo-400" />
-            <span>Required</span>
-            <span className="font-normal text-slate-400 dark:text-neutral-500">must be filled before launch</span>
-          </label>}
+          {withRequired && <Checkbox checked={field.required === true}
+            onChange={checked => update(field.id, { required: checked ? true : undefined })}
+            label="Required" description="Must be filled before launch." className="w-fit max-w-full px-2.5 py-2 text-xs" />}
           {defaultField}
         </li>;
       })}
