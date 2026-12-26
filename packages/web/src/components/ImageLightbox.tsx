@@ -282,7 +282,7 @@ export function ZoomableImage({ src, alt = "", title, className = "", imgClassNa
   return <>
     <button type="button" aria-label={alt !== "" ? `Open image: ${alt}` : "Open image"}
       onClick={event => { event.preventDefault(); event.stopPropagation(); setOpen(true); }}
-      className={`group relative inline-flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 align-middle transition-[border-color,box-shadow] duration-200 ease-out hover:border-indigo-400 hover:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:border-indigo-400 focus-visible:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-900 ${className}`}>
+      className={`group relative inline-flex max-w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 align-middle transition-[border-color,box-shadow] duration-200 ease-out hover:border-indigo-400 hover:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:border-indigo-400 focus-visible:shadow-[0_0_0_2px_rgba(129,140,248,0.55)] focus-visible:outline-none dark:border-neutral-700 dark:bg-neutral-900 ${className}`}>
       <img src={src} alt={alt} draggable={false} className={`block max-w-full ${imgClassName}`} />
     </button>
     {open && <ImageLightbox images={[{ src, alt, title }]} onClose={() => setOpen(false)} />}
