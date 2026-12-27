@@ -237,7 +237,7 @@ function ActionMenu({ anchor, onClose, label, children }: {
         middleware: [
           offset(6), flip({ padding: 8 }), shift({ padding: 8 }),
           size({ padding: 8, apply({ availableHeight, availableWidth }) {
-            popup.style.width = `${Math.min(288, availableWidth)}px`;
+            popup.style.width = `${Math.min(384, availableWidth)}px`;
             popup.style.maxHeight = `${Math.max(0, Math.min(420, availableHeight))}px`;
           } }),
         ],
@@ -379,7 +379,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
               ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
               : "bg-slate-200/80 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"} />
           </span>
-          {a.description && <span className="mt-0.5 block line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
+          {a.description && <span className="mt-0.5 line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
             {markdownSummary(a.description)}</span>}
           {a.disabledReason && <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
         </span>
