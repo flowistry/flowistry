@@ -106,41 +106,61 @@ function ActionBehaviorIcons({ action, chipClass }: { action: ActionBehaviorInpu
   </span>;
 }
 
-function ActionBehaviorCard({ action }: { action: AvailableAction }) {
+function ActionBehaviorBar({ action }: { action: AvailableAction }) {
+  const behavior = actionBehavior(action);
+  const neutralChip = "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100";
+  const items = [
+    {
+      ...behavior.source,
+      tone: action.source === "ticket"
+        ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+        : neutralChip,
+    },
+    { ...behavior.repeat, tone: neutralChip },
+    {
+      ...behavior.lifecycle,
+      tone: behavior.lifecycle.warning
+        ? "border-amber-300/70 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/15"
+        : neutralChip,
+    },
+  ];
+  return <section aria-label="Button behavior" className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900/50">
+    <h3 className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Button behavior</h3>
+    <div className="flex items-center gap-1.5">
+      {items.map(({ label, description, Icon, tone }) => <Tooltip key={label} title={label} description={description}>
+        <span tabIndex={0} role="img" aria-label={`${label}: ${description}`}
+          className={`grid size-7 cursor-help place-items-center rounded-full border shadow-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${tone}`}>
+          <Icon aria-hidden="true" className="size-3.5" />
+        </span>
+      </Tooltip>)}
+    </div>
+  </section>;
+}
+
+function ActionBehaviorSegment({ action, trailing }: { action: AvailableAction; trailing: boolean }) {
   const behavior = actionBehavior(action);
   const SourceIcon = behavior.source.Icon;
   const RepeatIcon = behavior.repeat.Icon;
-  const LifecycleIcon = behavior.lifecycle.Icon;
-  const sourceTone = action.source === "ticket"
-    ? "text-indigo-600 dark:text-indigo-300"
-    : "text-slate-500 dark:text-neutral-400";
-  return <section aria-label="Button behavior" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/50">
-    <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Button behavior</h3>
-    <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-      <div className="rounded-lg border border-slate-200/80 bg-white/70 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-neutral-100">
-          <SourceIcon aria-hidden="true" className={`size-3.5 shrink-0 ${sourceTone}`} />
-          {behavior.source.label}
-        </p>
-        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-neutral-400">{behavior.source.description}</p>
-      </div>
-      <div className="rounded-lg border border-slate-200/80 bg-white/70 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-neutral-100">
-          <RepeatIcon aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-neutral-400" />
-          {behavior.repeat.label}
-        </p>
-        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-neutral-400">{behavior.repeat.description}</p>
-      </div>
-    </div>
-    <div className={`mt-2 flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs leading-5 ${
-      behavior.lifecycle.warning
-        ? "border-amber-300/70 bg-amber-50/80 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-        : "border-slate-200 bg-white/70 text-slate-600 dark:border-neutral-800 dark:bg-neutral-950/40 dark:text-neutral-300"
-    }`}>
-      <LifecycleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <p><span className="font-semibold">{behavior.lifecycle.label}.</span> {behavior.lifecycle.description}</p>
-    </div>
-  </section>;
+  const sourceChip = action.source === "ticket"
+    ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+    : "bg-slate-200/80 text-slate-600 dark:bg-neutral-700 dark:text-neutral-300";
+  const neutralChip = "bg-slate-200/80 text-slate-600 dark:bg-neutral-700 dark:text-neutral-300";
+  return <span className={`inline-flex h-9 shrink-0 items-center gap-1 border border-slate-300 bg-slate-50 px-2 dark:border-neutral-700 dark:bg-neutral-800/60 ${
+    trailing ? "rounded-r-lg" : "border-r-0"
+  }`}>
+    <Tooltip title={behavior.source.label} description={behavior.source.description}>
+      <span tabIndex={0} role="img" aria-label={`${behavior.source.label}: ${behavior.source.description}`}
+        className={`grid size-5 cursor-help place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${sourceChip}`}>
+        <SourceIcon aria-hidden="true" className="size-3" />
+      </span>
+    </Tooltip>
+    <Tooltip title={behavior.repeat.label} description={behavior.repeat.description}>
+      <span tabIndex={0} role="img" aria-label={`${behavior.repeat.label}: ${behavior.repeat.description}`}
+        className={`grid size-5 cursor-help place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${neutralChip}`}>
+        <RepeatIcon aria-hidden="true" className="size-3" />
+      </span>
+    </Tooltip>
+  </span>;
 }
 
 export function ActionLabel({ action, interactive = false, split = false, source }: {
@@ -158,8 +178,6 @@ export function ActionLabel({ action, interactive = false, split = false, source
   } ${tone}`}>
     <StatusIcon name={action.icon} color={action.color} className={`size-4 shrink-0 ${primary ? "!text-white" : ""}`} />
     <span className="truncate">{action.label || "Action"}</span>
-    {source !== undefined && <ActionBehaviorIcons action={{ ...action, source }}
-      chipClass={primary ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600 dark:bg-neutral-700 dark:text-neutral-300"} />}
   </span>;
 }
 
@@ -338,19 +356,19 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
   function actionRow(a: AvailableAction) {
     const disabled = busy || !!reason || !!a.disabledReason;
     const button = <button type="button"
-      className={`inline-flex min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${a.disabledReason ? "pointer-events-none" : ""} ${segmentFocus} ${a.lastRun ? "rounded-l-lg" : "rounded-lg"}`}
+      className={`inline-flex min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${a.disabledReason ? "pointer-events-none" : ""} ${segmentFocus} rounded-l-lg`}
       disabled={disabled} aria-busy={a.running}
       title={a.disabledReason ? undefined : actionTitle(a)} onClick={() => choose(a)}>
-      <ActionLabel action={a} source={a.source} interactive={!disabled} split={!!a.lastRun} />
+      <ActionLabel action={a} source={a.source} interactive={!disabled} split />
     </button>;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
       <div className="inline-flex max-w-full rounded-lg shadow-xs">
         {a.disabledReason
-          ? <Tooltip title={a.disabledReason} description={[a.label, actionInfo(a)].filter(Boolean).join("\n")}
-              className="inline-flex min-w-0 max-w-full cursor-not-allowed">
+          ? <Tooltip title={a.disabledReason} className="inline-flex min-w-0 max-w-full cursor-not-allowed">
               {button}
             </Tooltip>
           : button}
+        <ActionBehaviorSegment action={a} trailing={!a.lastRun} />
         {a.lastRun && <LastRunLink run={a.lastRun} runPath={runPath} />}
       </div>
     </div>;
@@ -429,7 +447,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
 
   return <>
     {trigger}
-    {selected && <Modal title={selected.label || "Action"} width="max-w-lg" stickyFooter
+    {selected && <Modal title={selected.label || "Action"} width="max-w-2xl" stickyFooter
       description={`Ticket #${ticket.number} — ${selected.pipelineName}`}
       onClose={closeAction}
       footer={<><button className={btnSecondary} disabled={busy || uploading} onClick={closeAction}>Cancel</button>
@@ -438,7 +456,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       <div className="space-y-5 text-sm">
         {(error || actions.error) && <Alert variant="error">{error || actions.error}</Alert>}
         {reason && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{reason}</p>}
-        <ActionBehaviorCard action={selected} />
+        <ActionBehaviorBar action={selected} />
         {selected.description && <section aria-label="Description" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/50">
           <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Description</h3>
           <CommentBody text={selected.description} />
