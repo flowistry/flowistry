@@ -78,6 +78,8 @@ export const pipelineRuns = pgTable("pipeline_runs", {
   ticketId: uuid("ticket_id"),
   // Historical identifier survives removal of the originating button.
   actionId: uuid("action_id"),
+  /** Revision of the ticket action at the moment this run was launched. */
+  actionRevision: uuid("action_revision"),
   actionKey: text("action_key"),
   actionLabel: text("action_label"),
   removeActionRevision: uuid("remove_action_revision"),

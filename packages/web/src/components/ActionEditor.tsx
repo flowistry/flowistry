@@ -283,6 +283,7 @@ export default function ActionEditor(props: ActionEditorProps) {
       <label className="block">Run button label<input className={inputCls} maxLength={80} placeholder="Confirm and run" value={form.submit} onChange={e => update({ submit: e.target.value })} /></label>
       {control("repeat", "Repeat policy", <Select label="Repeat policy" value={draft.repeat} onChange={repeat => change({ repeat: repeat as TicketAction["repeat"] })}
         options={[{ value: "always", label: "Unlimited" }, { value: "once", label: "Once per ticket" },
+          ...(render ? [{ value: "once-per-creation", label: "Once per action creation" }] : []),
           { value: "until-success", label: "Until success" }]} />, true)}
       {(["lock", "openRun", ...(render ? ["removeOnSuccess" as const] : [])] as const).map(k => {
         const meta = k === "lock"

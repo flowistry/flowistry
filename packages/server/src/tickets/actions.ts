@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   actionContext, actionContextFields, actionFormSchema, actionMatches, actionPresetValues, executionOrder, migrateGraph,
   normalizeRunValues, resolveInputNodeRef, triggerFields, type ActionLaunch, type AvailableAction,
-  type SavedAction, type TicketAction, type TicketActionChange, type TriggerField,
+  type PipelineRun, type SavedAction, type TicketAction, type TicketActionChange, type TriggerField,
 } from "@flowistry/core";
 import type { Db } from "../db/client.js";
 import { pipelines, pipelineRuns, ticketActions, tickets, ticketStatuses, ticketTypes } from "../db/schema/index.js";
@@ -76,6 +76,7 @@ export async function saveBoardAction(tx: Tx, projectId: string, boardId: string
     if (rows.length !== ids.length) throw new AuthError(400, "Choose columns and types from this board.");
   }
   if (action.form?.removeOnSuccess) throw new AuthError(400, "Only per-ticket actions can be removed after success.");
+  if (action.repeat === "once-per-creation") throw new AuthError(400, "Once per action creation is only available for ticket actions.");
   const data = await validateTarget(tx, projectId, action);
   const [row] = revision
     ? await tx.update(ticketActions).set(data).where(and(eq(ticketActions.boardId, boardId),
@@ -135,14 +136,43 @@ async function applicable(db: Pick<Db, "select">, ticket: Subject) {
   return [...byKey.values()].sort((a, b) => a.config.order - b.config.order || a.key.localeCompare(b.key));
 }
 
+interface ActionHistoryRow {
+  actionId: string | null;
+  actionRevision: string | null;
+  pipelineId: string;
+  id: string;
+  number: number;
+  status: PipelineRun["status"];
+  createdAt: string;
+  startedAt: string | null;
+  succeeded: boolean;
+}
+
 async function history(db: Pick<Db, "selectDistinctOn">, ticketId: string, ids: string[]) {
-  const rows = await db.selectDistinctOn([pipelineRuns.actionId], {
-    actionId: pipelineRuns.actionId, pipelineId: pipelineRuns.pipelineId, id: pipelineRuns.id, number: pipelineRuns.number, status: pipelineRuns.status,
+  const rows = await db.selectDistinctOn([pipelineRuns.actionId, pipelineRuns.actionRevision], {
+    actionId: pipelineRuns.actionId, actionRevision: pipelineRuns.actionRevision,
+    pipelineId: pipelineRuns.pipelineId, id: pipelineRuns.id, number: pipelineRuns.number, status: pipelineRuns.status,
     createdAt: pipelineRuns.createdAt, startedAt: pipelineRuns.startedAt,
     succeeded: sql<boolean>`bool_or(${pipelineRuns.status} = 'succeeded') over (partition by ${pipelineRuns.actionId})`,
   }).from(pipelineRuns).where(and(eq(pipelineRuns.ticketId, ticketId), inArray(pipelineRuns.actionId, ids)))
-    .orderBy(pipelineRuns.actionId, desc(pipelineRuns.createdAt));
-  return new Map(rows.map(row => [row.actionId, row]));
+    .orderBy(pipelineRuns.actionId, pipelineRuns.actionRevision, desc(pipelineRuns.createdAt));
+  const byAction = new Map<string, ActionHistoryRow[]>();
+  for (const row of rows) {
+    if (row.actionId === null) continue;
+    const list = byAction.get(row.actionId) ?? [];
+    list.push(row);
+    byAction.set(row.actionId, list);
+  }
+  return byAction;
+}
+
+function latestRun(rows: readonly ActionHistoryRow[] | undefined, action: SavedAction): ActionHistoryRow | undefined {
+  if (rows === undefined || rows.length === 0) return undefined;
+  const matching = action.repeat === "once-per-creation"
+    ? rows.filter(row => row.actionRevision === action.revision)
+    : rows;
+  return matching.reduce<ActionHistoryRow | undefined>((latest, row) =>
+    latest === undefined || row.createdAt > latest.createdAt ? row : latest, undefined);
 }
 
 function inProgress(last?: { status: string }) {
@@ -153,6 +183,7 @@ function blockReason(action: TicketAction, last?: { status: string; succeeded: b
   if (!last) return;
   if (inProgress(last)) return "Already queued or running.";
   if (action.repeat === "once") return "Already run on this ticket.";
+  if (action.repeat === "once-per-creation") return "Already run for this action creation.";
   if (action.repeat === "until-success" && last.succeeded) return "Already succeeded on this ticket.";
 }
 
@@ -167,7 +198,7 @@ export async function listActions(db: Db, ticket: Subject, canReadRuns: boolean)
     const target = byId.get(row.pipelineId);
     if (!target) return [];
     const action = savedAction(row);
-    const last = previous.get(row.id);
+    const last = latestRun(previous.get(row.id), action);
     let fields: TriggerField[] = [];
     let disabledReason = blockReason(action, last);
     try {
@@ -205,7 +236,7 @@ export async function launchAction(tx: Tx, ticket: Subject, id: string, input: A
   const action = savedAction(row);
   const { graph, fields, node, plain } = inputFor(target, action);
   if (!input.confirmed) throw new AuthError(400, "Confirm this action first.");
-  const reason = blockReason(action, (await history(tx, ticket.id, [id])).get(id));
+  const reason = blockReason(action, latestRun((await history(tx, ticket.id, [id])).get(id), action));
   if (reason) throw new AuthError(409, reason);
   const context: Record<string, string> = actionContext(ticket, user);
   const presetValues = action.presetValues ?? {};
@@ -234,7 +265,7 @@ export async function launchAction(tx: Tx, ticket: Subject, id: string, input: A
   if (plain && text.length > 4000) throw new AuthError(400, "Plain text input exceeds 4000 characters.");
   const run = await enqueueRun(tx, { ...target, graph }, { id: input.requestId, requestedBy: user,
     input: text.slice(0, 4000), values: plain ? null : values, ticketId: ticket.id, inputNodeId: node.id,
-    actionId: id, actionKey: action.key, actionLabel: action.label,
+    actionId: id, actionRevision: current.revision, actionKey: action.key, actionLabel: action.label,
     preventManualChanges: action.form?.lock ?? false,
     ...(row.ticketId && action.form?.removeOnSuccess && { removeActionRevision: row.revision }) });
   if (!run) throw new AuthError(409, "This request ID is in use.");

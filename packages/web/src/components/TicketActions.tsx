@@ -11,7 +11,10 @@ import Alert from "./Alert.js";
 import Link from "./Link.js";
 import Modal from "./Modal.js";
 import { seedRunValues } from "./PipelineField.js";
-import { ArrowUpRightIcon, CircleMinusIcon, CircleXIcon, ClockIcon, RunningIcon } from "./icons.js";
+import {
+  ArrowUpRightIcon, BoardsIcon, CircleMinusIcon, CircleXIcon, ClockIcon, PinIcon, PinOffIcon, PlusIcon,
+  PipelineIcon, RefreshIcon, RepeatIcon, RepeatOnceIcon, RunningIcon, UnlimitedIcon, ZapIcon,
+} from "./icons.js";
 import { SWATCH_BG, StatusIcon } from "./StatusIcon.js";
 import Tooltip from "./Tooltip.js";
 import { apiErrorMessage, btnPrimary, btnSecondary, Loading, RUN_STATUS } from "./ui.js";
@@ -25,18 +28,138 @@ const neutralSegment = "border border-slate-300 bg-white dark:border-neutral-700
 const segmentHover = "hover:bg-slate-100 active:bg-slate-200 dark:hover:bg-neutral-700/80 dark:active:bg-neutral-700";
 const segmentFocus = "focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 
-export function ActionLabel({ action, interactive = false, split = false }: {
-  action: TicketAction; interactive?: boolean; split?: boolean;
+type ActionBehaviorInput = Pick<TicketAction, "repeat" | "form"> & { source: AvailableAction["source"] };
+
+function actionBehavior(action: ActionBehaviorInput) {
+  const source = action.source === "ticket"
+    ? {
+        label: "Pipeline action",
+        description: "Created for this ticket by a pipeline. It exists only on this ticket.",
+        Icon: PipelineIcon,
+      }
+    : {
+        label: "Board action",
+        description: "Permanent board default available on every matching ticket.",
+        Icon: BoardsIcon,
+      };
+  const repeat = action.repeat === "once"
+    ? {
+        label: "Once per ticket",
+        description: "Can be started only once on this ticket.",
+        Icon: RepeatOnceIcon,
+      }
+    : action.repeat === "once-per-creation"
+      ? {
+          label: "Once per action creation",
+          description: "Can be started once for this action creation; creating it again makes it available again.",
+          Icon: PlusIcon,
+        }
+      : action.repeat === "until-success"
+        ? {
+            label: "Until success",
+            description: "Can be retried after a failed run; disabled after a successful one.",
+            Icon: RefreshIcon,
+          }
+        : {
+            label: "Unlimited",
+            description: "Can be started again at any time.",
+            Icon: UnlimitedIcon,
+          };
+  const removed = action.source === "ticket" && action.form?.removeOnSuccess === true;
+  const lifecycle = removed
+    ? {
+        label: "Disappears after success",
+        description: "This button is removed from this ticket automatically after a successful run.",
+        Icon: PinOffIcon,
+        warning: true,
+      }
+    : action.source === "ticket"
+      ? {
+          label: "Stays on this ticket",
+          description: "This button remains on this ticket after running instead of disappearing.",
+          Icon: PinIcon,
+          warning: false,
+        }
+      : {
+          label: "Stays on the board",
+          description: "This button is never removed after a run and stays available to matching tickets.",
+          Icon: PinIcon,
+          warning: false,
+        };
+  return { source, repeat, lifecycle };
+}
+
+function ActionBehaviorIcons({ action, chipClass }: { action: ActionBehaviorInput; chipClass: string }) {
+  const behavior = actionBehavior(action);
+  const SourceIcon = behavior.source.Icon;
+  const RepeatIcon = behavior.repeat.Icon;
+  return <span className="inline-flex shrink-0 items-center gap-1">
+    <span title={`${behavior.source.label}\n${behavior.source.description}`}
+      className={`grid size-5 place-items-center rounded-full ${chipClass}`}>
+      <SourceIcon aria-hidden="true" className="size-3" />
+    </span>
+    <span title={`${behavior.repeat.label}\n${behavior.repeat.description}`}
+      className={`grid size-5 place-items-center rounded-full ${chipClass}`}>
+      <RepeatIcon aria-hidden="true" className="size-3" />
+    </span>
+    <span className="sr-only">{behavior.source.label}. {behavior.repeat.label}. {behavior.lifecycle.label}.</span>
+  </span>;
+}
+
+function ActionBehaviorCard({ action }: { action: AvailableAction }) {
+  const behavior = actionBehavior(action);
+  const SourceIcon = behavior.source.Icon;
+  const RepeatIcon = behavior.repeat.Icon;
+  const LifecycleIcon = behavior.lifecycle.Icon;
+  const sourceTone = action.source === "ticket"
+    ? "text-indigo-600 dark:text-indigo-300"
+    : "text-slate-500 dark:text-neutral-400";
+  return <section aria-label="Button behavior" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/50">
+    <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Button behavior</h3>
+    <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+      <div className="rounded-lg border border-slate-200/80 bg-white/70 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-neutral-100">
+          <SourceIcon aria-hidden="true" className={`size-3.5 shrink-0 ${sourceTone}`} />
+          {behavior.source.label}
+        </p>
+        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-neutral-400">{behavior.source.description}</p>
+      </div>
+      <div className="rounded-lg border border-slate-200/80 bg-white/70 p-2.5 dark:border-neutral-800 dark:bg-neutral-950/40">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-neutral-100">
+          <RepeatIcon aria-hidden="true" className="size-3.5 shrink-0 text-slate-500 dark:text-neutral-400" />
+          {behavior.repeat.label}
+        </p>
+        <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-neutral-400">{behavior.repeat.description}</p>
+      </div>
+    </div>
+    <div className={`mt-2 flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs leading-5 ${
+      behavior.lifecycle.warning
+        ? "border-amber-300/70 bg-amber-50/80 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        : "border-slate-200 bg-white/70 text-slate-600 dark:border-neutral-800 dark:bg-neutral-950/40 dark:text-neutral-300"
+    }`}>
+      <LifecycleIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <p><span className="font-semibold">{behavior.lifecycle.label}.</span> {behavior.lifecycle.description}</p>
+    </div>
+  </section>;
+}
+
+export function ActionLabel({ action, interactive = false, split = false, source }: {
+  action: TicketAction; interactive?: boolean; split?: boolean; source?: AvailableAction["source"] | undefined;
 }) {
   const primary = action.form?.style === "primary";
+  const ticketSource = source === "ticket";
   const tone = primary
-    ? `${primaryFill[action.color]} text-white ${interactive ? "hover:brightness-95 active:brightness-90" : ""}`
-    : `${neutralSegment} text-slate-800 dark:text-neutral-100 ${interactive ? segmentHover : ""}`;
+    ? `${primaryFill[action.color]} text-white ${interactive ? "hover:brightness-95 active:brightness-90" : ""} ${ticketSource ? "border border-dashed border-white/45" : ""}`
+    : `${ticketSource
+        ? "border border-dashed border-slate-400 bg-white text-slate-800 dark:border-neutral-500 dark:bg-neutral-800/60"
+        : `${neutralSegment} text-slate-800 dark:text-neutral-100`} ${interactive ? segmentHover : ""}`;
   return <span className={`inline-flex h-9 max-w-full items-center gap-2 px-3 text-sm font-medium transition-[background-color,filter] duration-150 ${
     split ? "rounded-l-lg border-r-0" : "rounded-lg"
   } ${tone}`}>
     <StatusIcon name={action.icon} color={action.color} className={`size-4 shrink-0 ${primary ? "!text-white" : ""}`} />
     <span className="truncate">{action.label || "Action"}</span>
+    {source !== undefined && <ActionBehaviorIcons action={{ ...action, source }}
+      chipClass={primary ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600 dark:bg-neutral-700 dark:text-neutral-300"} />}
   </span>;
 }
 
@@ -202,19 +325,34 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
 
   const problem = selected ? fieldsProblem(selected.fields, values) : undefined;
   const visible = list.slice(0, 3);
+  function actionInfo(a: AvailableAction) {
+    const behavior = actionBehavior(a);
+    return [a.description, a.pipelineName,
+      `${behavior.source.label}: ${behavior.source.description}`,
+      `${behavior.repeat.label}: ${behavior.repeat.description}`,
+      `${behavior.lifecycle.label}: ${behavior.lifecycle.description}`].filter(Boolean).join("\n");
+  }
+  function actionTitle(a: AvailableAction) {
+    return [a.label, actionInfo(a), a.disabledReason].filter(Boolean).join("\n");
+  }
   function actionRow(a: AvailableAction) {
     const disabled = busy || !!reason || !!a.disabledReason;
+    const button = <button type="button"
+      className={`inline-flex min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${a.disabledReason ? "pointer-events-none" : ""} ${segmentFocus} ${a.lastRun ? "rounded-l-lg" : "rounded-lg"}`}
+      disabled={disabled} aria-busy={a.running}
+      title={a.disabledReason ? undefined : actionTitle(a)} onClick={() => choose(a)}>
+      <ActionLabel action={a} source={a.source} interactive={!disabled} split={!!a.lastRun} />
+    </button>;
     return <div key={a.id} className="flex max-w-full flex-col items-start gap-1">
       <div className="inline-flex max-w-full rounded-lg shadow-xs">
-        <button type="button"
-          className={`inline-flex min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${segmentFocus} ${a.lastRun ? "rounded-l-lg" : "rounded-lg"}`}
-          disabled={disabled} aria-busy={a.running}
-          title={[a.label, a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
-          <ActionLabel action={a} interactive={!disabled} split={!!a.lastRun} />
-        </button>
+        {a.disabledReason
+          ? <Tooltip title={a.disabledReason} description={[a.label, actionInfo(a)].filter(Boolean).join("\n")}
+              className="inline-flex min-w-0 max-w-full cursor-not-allowed">
+              {button}
+            </Tooltip>
+          : button}
         {a.lastRun && <LastRunLink run={a.lastRun} runPath={runPath} />}
       </div>
-      {a.disabledReason && <span className="max-w-64 text-xs text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
     </div>;
   }
   function menuActionRow(a: AvailableAction) {
@@ -227,7 +365,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
             : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:hover:text-neutral-50 dark:active:bg-neutral-700/70"
         }`}
         disabled={busy || !!reason || !!a.disabledReason} aria-busy={a.running}
-        title={[a.description, a.pipelineName, a.disabledReason].filter(Boolean).join("\n")} onClick={() => choose(a)}>
+        title={actionTitle(a)} onClick={() => choose(a)}>
         <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md transition-colors ${
           primary ? `${SWATCH_BG[a.color]} text-white` : "bg-slate-100 group-hover:bg-white dark:bg-neutral-800 dark:group-hover:bg-neutral-700"
         }`}>
@@ -237,6 +375,9 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{a.label || "Action"}</span>
             {a.running && !a.lastRun && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 text-amber-500 motion-safe:animate-spin" />}
+            <ActionBehaviorIcons action={a} chipClass={primary
+              ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+              : "bg-slate-200/80 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"} />
           </span>
           {a.description && <span className="mt-0.5 block line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
             {markdownSummary(a.description)}</span>}
@@ -274,14 +415,22 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       : null;
   } else {
     trigger = list.length || error || actions.error
-      ? <section aria-label="Ticket actions" className="mt-4 border-t border-slate-200 pt-3 dark:border-neutral-800">{inlineContent}</section>
+      ? <section aria-labelledby="ticket-actions-heading" className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="ticket-actions-heading" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">
+              <ZapIcon aria-hidden="true" className="size-4 text-indigo-600 dark:text-indigo-400" />
+              Actions
+            </h2>
+          </div>
+          <div className="mt-3">{inlineContent}</div>
+        </section>
       : null;
   }
 
   return <>
     {trigger}
     {selected && <Modal title={selected.label || "Action"} width="max-w-lg" stickyFooter
-      description={`Ticket #${ticket.number} — ${selected.pipelineName}${selected.source === "ticket" ? " (ticket action)" : ""}`}
+      description={`Ticket #${ticket.number} — ${selected.pipelineName}`}
       onClose={closeAction}
       footer={<><button className={btnSecondary} disabled={busy || uploading} onClick={closeAction}>Cancel</button>
         <button className={btnPrimary} disabled={busy || uploading || !!reason || !!problem}
@@ -289,6 +438,7 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
       <div className="space-y-5 text-sm">
         {(error || actions.error) && <Alert variant="error">{error || actions.error}</Alert>}
         {reason && <p className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{reason}</p>}
+        <ActionBehaviorCard action={selected} />
         {selected.description && <section aria-label="Description" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-neutral-800 dark:bg-neutral-900/50">
           <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Description</h3>
           <CommentBody text={selected.description} />

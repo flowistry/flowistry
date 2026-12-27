@@ -3383,7 +3383,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
       confirmation: read("confirmation"), order: Number(read("order") || 10), pipelineId: read("pipelineId"),
       inputNodeId: read("inputNode"), form: actionForm, icon, color,
       ...(Object.keys(presetValues).length > 0 && { presetValues }),
-      repeat: repeat === "once" || repeat === "until-success" ? repeat : "always" };
+      repeat: repeat === "once" || repeat === "once-per-creation" || repeat === "until-success" ? repeat : "always" };
   }
   const draftAction = addsAction ? actionDraft(false) : blankAction;
   const resolvedAction = addsAction ? actionDraft(true) : blankAction;

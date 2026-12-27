@@ -482,8 +482,6 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
           </div>
         </div>
       </div>
-      {canDispatch && <TicketActions api={api} ticket={t} files={files} reload={handoff.reload} runPath={handoff.runPath}
-        blocked={dirty ? "Save or discard changes before running an action." : busy || held ? "Ticket is busy." : ""} />}
       {(!current.title.trim() || error || statuses.error || types.error) && <div className="mt-3">
         <Alert variant="error">{!current.title.trim() ? "A title is required." : error || statuses.error || types.error}</Alert>
       </div>}
@@ -497,6 +495,8 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
     </div>}
     <div className={`grid grid-cols-1 items-start gap-4 px-4 py-6 sm:px-8 ${sidebar ? "lg:grid-cols-[minmax(0,1fr)_18rem]" : ""}`}>
       <div className="min-w-0 space-y-4">
+        {canDispatch && <TicketActions api={api} ticket={t} files={files} reload={handoff.reload} runPath={handoff.runPath}
+          blocked={dirty ? "Save or discard changes before running an action." : busy || held ? "Ticket is busy." : ""} />}
         <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">Description</h2>

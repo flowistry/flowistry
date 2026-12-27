@@ -53,7 +53,7 @@ export const ticketActionSchema = z.object({
   presetValues: actionPresetValues.optional(),
   form: actionFormSchema.optional(),
   confirmation: z.string().trim().max(500).default(""),
-  repeat: z.enum(["always", "once", "until-success"]).default("always"),
+  repeat: z.enum(["always", "once", "once-per-creation", "until-success"]).default("always"),
   statusIds: z.array(z.uuid()).max(500).default([]),
   typeIds: z.array(z.uuid()).max(500).default([]),
 });

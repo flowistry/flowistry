@@ -13,7 +13,7 @@ type PipelineRow = typeof pipelines.$inferSelect;
 /** Both callers hold the pipeline row lock through numbering, snapshot and notification. */
 export async function enqueueRun(tx: Transaction, pipeline: PipelineRow, run: {
   id: string; requestedBy: string; input: string; values: Record<string, string> | null; ticketId?: string | null;
-  actionId?: string; actionKey?: string; actionLabel?: string; removeActionRevision?: string;
+  actionId?: string; actionRevision?: string; actionKey?: string; actionLabel?: string; removeActionRevision?: string;
   inputNodeId?: string | null; parentRunId?: string; ancestors?: string[]; preventManualChanges?: boolean;
 }, sourceEvent?: TicketTrigger) {
   if (!sourceEvent && approvalOnly(pipeline.graph))
