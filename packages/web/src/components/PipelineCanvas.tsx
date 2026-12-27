@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
-  acceptsFlowInput, BRANCH_CONDITION_LABELS, dynamicFieldsOf, edgeFlowPort, executionOrder, fieldText, flowOutputs,
-  isBoardLookup, isTemplate, isUnaryBranch, nodeCatalog, nodeDefinitions, selectedTools, TICKET_EVENT_LABELS,
+  acceptsFlowInput, BRANCH_CONDITION_LABELS, edgeFlowPort, executionOrder, fieldText, flowOutputs,
+  isBoardLookup, isUnaryBranch, nodeCatalog, nodeDefinitions, selectedTools, TICKET_EVENT_LABELS,
   triggerFields,
   type Board, type BoardLookupKind, type BranchCondition, type Graph, type GraphNode, type FlowistryClient,
   type LlmProviderCatalog, type NodeAccent, type NodeKind, type PipelineToolDefinition,
@@ -92,11 +92,6 @@ type MenuState = {
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** True when a node builds any of its text from a `{{ … }}` template rather than plain text. */
-const usesTemplate = (node: GraphNode) =>
-  dynamicFieldsOf(node).some(field => isTemplate(node[field.key]))
-  || Object.values(node.inputValues ?? {}).some(isTemplate);
 
 /** Provider and effective model names shown on LLM / Agent cards. */
 function modelBadge(node: GraphNode, catalog: LlmProviderCatalog | undefined) {
@@ -711,8 +706,6 @@ export default function PipelineCanvas({ graph, setGraph, readOnly, boardApi, bo
                                 ? <FlagIcon aria-hidden="true" className={`size-3.5 shrink-0 ${style.role.text}`} />
                                 : <span className={`h-2 w-2 shrink-0 rounded-full ${style.dot}`} />}
                   <span className="truncate text-sm font-medium text-slate-800 dark:text-neutral-200">{node.label}</span>
-                  {usesTemplate(node) && <span title="Builds its text from a {{ }} expression"
-                    className="shrink-0 rounded border border-indigo-200 px-1 font-mono text-[10px] leading-4 text-indigo-600 dark:border-indigo-500/40 dark:text-indigo-300">fx</span>}
                   {isSelected && !readOnly && (
                     <button
                       aria-label={`Delete ${node.label}`}

@@ -93,16 +93,19 @@ function ActionBehaviorIcons({ action, chipClass }: { action: ActionBehaviorInpu
   const behavior = actionBehavior(action);
   const SourceIcon = behavior.source.Icon;
   const RepeatIcon = behavior.repeat.Icon;
-  return <span className="inline-flex shrink-0 items-center gap-1">
-    <span title={`${behavior.source.label}\n${behavior.source.description}`}
-      className={`grid size-5 place-items-center rounded-full ${chipClass}`}>
-      <SourceIcon aria-hidden="true" className="size-3" />
-    </span>
-    <span title={`${behavior.repeat.label}\n${behavior.repeat.description}`}
-      className={`grid size-5 place-items-center rounded-full ${chipClass}`}>
-      <RepeatIcon aria-hidden="true" className="size-3" />
-    </span>
-    <span className="sr-only">{behavior.source.label}. {behavior.repeat.label}. {behavior.lifecycle.label}.</span>
+  return <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50/70 p-1 dark:border-neutral-700 dark:bg-neutral-800/60">
+    <Tooltip title={behavior.source.label} description={behavior.source.description}>
+      <span tabIndex={0} role="img" aria-label={`${behavior.source.label}: ${behavior.source.description}`}
+        className={`grid size-5 cursor-help place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${chipClass}`}>
+        <SourceIcon aria-hidden="true" className="size-3" />
+      </span>
+    </Tooltip>
+    <Tooltip title={behavior.repeat.label} description={behavior.repeat.description}>
+      <span tabIndex={0} role="img" aria-label={`${behavior.repeat.label}: ${behavior.repeat.description}`}
+        className={`grid size-5 cursor-help place-items-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${chipClass}`}>
+        <RepeatIcon aria-hidden="true" className="size-3" />
+      </span>
+    </Tooltip>
   </span>;
 }
 
@@ -375,33 +378,40 @@ export function TicketActions({ api, files, ticket, runPath, reload, menu, block
   }
   function menuActionRow(a: AvailableAction) {
     const primary = a.form?.style === "primary";
+    const disabled = busy || !!reason || !!a.disabledReason;
+    const button = <button type="button" role="menuitem"
+      className={`group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:cursor-not-allowed disabled:opacity-50 ${
+        a.source === "ticket" ? "border-dashed border-slate-300/80 dark:border-neutral-700" : "border-transparent"
+      } ${a.disabledReason ? "pointer-events-none" : ""} ${
+        primary
+          ? "text-indigo-700 hover:bg-indigo-50 active:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/15 dark:active:bg-indigo-500/20"
+          : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:hover:text-neutral-50 dark:active:bg-neutral-700/70"
+      }`}
+      disabled={disabled} aria-busy={a.running}
+      title={a.disabledReason ? undefined : actionTitle(a)} onClick={() => choose(a)}>
+      <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md transition-colors ${
+        primary ? `${SWATCH_BG[a.color]} text-white` : "bg-slate-100 group-hover:bg-white dark:bg-neutral-800 dark:group-hover:bg-neutral-700"
+      }`}>
+        <StatusIcon name={a.icon} color={a.color} className={`size-4 ${primary ? "!text-white" : ""}`} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{a.label || "Action"}</span>
+          {a.running && !a.lastRun && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 text-amber-500 motion-safe:animate-spin" />}
+        </span>
+        {a.description && <span className="mt-0.5 line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
+          {markdownSummary(a.description)}</span>}
+      </span>
+    </button>;
     return <div key={a.id} className="flex items-center gap-1">
-      <button type="button" role="menuitem"
-        className={`group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70 disabled:cursor-not-allowed disabled:opacity-50 ${
-          primary
-            ? "text-indigo-700 hover:bg-indigo-50 active:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/15 dark:active:bg-indigo-500/20"
-            : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70 dark:text-neutral-200 dark:hover:bg-neutral-800 dark:hover:text-neutral-50 dark:active:bg-neutral-700/70"
-        }`}
-        disabled={busy || !!reason || !!a.disabledReason} aria-busy={a.running}
-        title={actionTitle(a)} onClick={() => choose(a)}>
-        <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-md transition-colors ${
-          primary ? `${SWATCH_BG[a.color]} text-white` : "bg-slate-100 group-hover:bg-white dark:bg-neutral-800 dark:group-hover:bg-neutral-700"
-        }`}>
-          <StatusIcon name={a.icon} color={a.color} className={`size-4 ${primary ? "!text-white" : ""}`} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{a.label || "Action"}</span>
-            {a.running && !a.lastRun && <RunningIcon aria-hidden="true" className="size-3.5 shrink-0 text-amber-500 motion-safe:animate-spin" />}
-            <ActionBehaviorIcons action={a} chipClass={primary
-              ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
-              : "bg-slate-200/80 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"} />
-          </span>
-          {a.description && <span className="mt-0.5 line-clamp-2 text-xs font-normal leading-5 text-slate-500 dark:text-neutral-400">
-            {markdownSummary(a.description)}</span>}
-          {a.disabledReason && <span className="mt-0.5 block text-xs leading-5 text-slate-500 dark:text-neutral-400">{a.disabledReason}</span>}
-        </span>
-      </button>
+      {a.disabledReason
+        ? <Tooltip title={a.disabledReason} className="flex min-w-0 flex-1 cursor-not-allowed">
+            {button}
+          </Tooltip>
+        : button}
+      <ActionBehaviorIcons action={a} chipClass={primary
+        ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+        : "bg-slate-200/80 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"} />
       {a.lastRun && <LastRunLink run={a.lastRun} runPath={runPath} inMenu />}
     </div>;
   }
