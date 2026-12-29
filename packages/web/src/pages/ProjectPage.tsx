@@ -1,4 +1,5 @@
-import type { LucideIcon } from "lucide-react";
+import ReviewsPage from "./ReviewsPage.js";
+import { GitPullRequestIcon, type LucideIcon } from "lucide-react";
 import type { AuthContext, FlowistryClient, Organization, Project } from "@flowistry/core";
 import { useResource } from "../useResource.js";
 import PipelineTable from "../components/PipelineTable.js";
@@ -47,6 +48,7 @@ const SECTION_META: Record<Exclude<ProjectSection, "pipelines">, { label: string
     icon: FileTextIcon,
     blurb: "Reusable prompt templates for LLM Call, Agent and template fields.",
   },
+  reviews: { label: "Code reviews", icon: GitPullRequestIcon, blurb: "Review and merge ticket changes." },
   repos: {
     label: "Repos",
     icon: RepoIcon,
@@ -66,10 +68,11 @@ interface Props {
   client: FlowistryClient;
   ctx: AuthContext;
   repositoryId?: string | undefined;
+  reviewId?: string | undefined;
 }
 
 /** Project hub with saved pipelines and navigation to project sections. */
-export default function ProjectPage({ client, ctx, org, project, section, repositoryId }: Props) {
+export default function ProjectPage({ client, ctx, org, project, section, repositoryId, reviewId }: Props) {
   const meta = SECTION_META[section];
   const crumbs = [
     { label: "Organizations", to: paths.orgs() },
@@ -91,6 +94,9 @@ export default function ProjectPage({ client, ctx, org, project, section, reposi
 
   if (section === "logs")
     return <RunLogsPage client={client} ctx={ctx} org={org} project={project} />;
+
+  if (section === "reviews")
+    return <ReviewsPage client={client} ctx={ctx} org={org} project={project} reviewId={reviewId} />;
 
   if (section === "repos")
     return <RepositoriesPage client={client} ctx={ctx} org={org} project={project} repositoryId={repositoryId} />;

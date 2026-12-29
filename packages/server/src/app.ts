@@ -29,6 +29,7 @@ import { seedDefaultOrganization } from "./orgs/seed.js";
 import { registerTaskRoutes } from "./tasks/routes.js";
 import { authenticateManager, registerAgentRoutes } from "./agents/routes.js";
 import { authenticateRunner, registerRunnerRoutes, runnerJobsBase } from "./runners/routes.js";
+import { registerReviewRoutes } from "./reviews/routes.js";
 import { registerRunArtifactRoutes } from "./runners/artifacts.js";
 import { startRunnerReaper } from "./runners/reaper.js";
 import { seedAdminUser, seedRoles } from "./roles/seed.js";
@@ -127,6 +128,7 @@ export async function buildServer(
   registerAgentRoutes(app, db);
   registerRunnerRoutes(app, db, cipher, config.repositoryCacheDir, llmProviders);
   registerRunArtifactRoutes(app, db);
+  registerReviewRoutes(app, db, cipher, config.repositoryCacheDir);
 
   const stopRunnerReaper = startRunnerReaper(db, app.log);
   app.addHook("onClose", async () => { stopRunnerReaper(); });

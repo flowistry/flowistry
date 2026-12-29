@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { approvalOnly, grants, isApprovalTrigger, migrateGraph, nodePreventsManualChanges, RUN_QUEUE_CHANNEL, ticketSourceMatches, type TicketTrigger } from "@flowistry/core";
+import { approvalOnly, grants, requiresEvent, migrateGraph, nodePreventsManualChanges, RUN_QUEUE_CHANNEL, ticketSourceMatches, type TicketTrigger } from "@flowistry/core";
 import { AuthError, getAuthContext } from "../auth/service.js";
 import type { Db } from "../db/client.js";
 import { pipelines, pipelineRuns, projects } from "../db/schema/index.js";
@@ -17,7 +17,7 @@ export async function enqueueRun(tx: Transaction, pipeline: PipelineRow, run: {
   inputNodeId?: string | null; parentRunId?: string; ancestors?: string[]; preventManualChanges?: boolean;
 }, sourceEvent?: TicketTrigger) {
   if (!sourceEvent && approvalOnly(pipeline.graph))
-    throw new AuthError(409, "This pipeline starts only from a human approval decision.");
+    throw new AuthError(409, "This pipeline starts only from its configured event.");
   const [project] = await tx.select({ agentPoolId: projects.agentPoolId }).from(projects)
     .where(eq(projects.id, pipeline.projectId)).limit(1);
   if (project === undefined || project.agentPoolId === null)
@@ -42,13 +42,14 @@ export async function enqueueRun(tx: Transaction, pipeline: PipelineRow, run: {
 export async function onTicketEvent(tx: Transaction, event: TicketTrigger, ticket: {
   id: string; projectId: string; boardId: string; title: string; number: number; typeId: string; statusId: string;
   changedKeys?: string; fieldRevision?: number;
+  reviewValues?: Record<string, string>;
   approvalKey?: string; approvalValues?: Record<string, string>;
   actionKey?: string; actionOperation?: "add" | "remove";
 }, ancestors: string[] = []) {
   // Named sources match by kind in SQL; a general trigger still has to pass its own filters.
   const listens = (kind: string) => sql`${pipelines.graph} @> ${JSON.stringify({ nodes: [{ kind }] })}::jsonb`;
   const listeners = await tx.select().from(pipelines).where(and(eq(pipelines.projectId, ticket.projectId),
-    eq(pipelines.state, "enabled"), isApprovalTrigger(event) ? listens(event) : sql`(${listens(event)} or ${listens("ticket.any")})`))
+    eq(pipelines.state, "enabled"), requiresEvent(event) ? listens(event) : sql`(${listens(event)} or ${listens("ticket.any")})`))
     .orderBy(asc(pipelines.id)).for("update");
   for (const pipeline of listeners) {
     if (ancestors.length >= 12 || ancestors.includes(pipeline.id)) continue;
@@ -63,7 +64,7 @@ export async function onTicketEvent(tx: Transaction, event: TicketTrigger, ticke
     });
     if (ctx?.user.status !== "active" || !grants(ctx.permissions, "task:dispatch") || !grants(ctx.permissions, "project:read")) continue;
     const values = {
-      ...ticket.approvalValues,
+      ...ticket.approvalValues, ...ticket.reviewValues,
       ...(ticket.changedKeys && { changedKeys: ticket.changedKeys, fieldRevision: String(ticket.fieldRevision) }),
       ...(ticket.actionKey !== undefined && { actionKey: ticket.actionKey, actionOperation: ticket.actionOperation ?? "" }),
       ticketId: ticket.id, title: ticket.title, ticketNumber: String(ticket.number),

@@ -107,7 +107,7 @@ async function ensureSecretReference(db: Db, owner: RepositoryOwner, secretId: s
   if (secret === undefined) throw new AuthError(400, "Secret not found in this project or organization.");
 }
 
-async function resolveAuth(
+export async function resolveAuth(
   db: Db,
   cipher: SecretCipher,
   owner: RepositoryOwner,

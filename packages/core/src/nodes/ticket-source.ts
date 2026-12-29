@@ -8,9 +8,20 @@ export type ApprovalTrigger = typeof approvalTriggers[number];
 export function isApprovalTrigger(kind: string): kind is ApprovalTrigger {
   return approvalTriggers.some(event => event === kind);
 }
-export type TicketTrigger = typeof ticketTriggers[number] | ApprovalTrigger;
+export const reviewTriggers = ["review.created", "review.updated", "review.checks_completed", "review.changes_requested", "review.approved", "review.merged", "review.closed"] as const;
+export type ReviewTrigger = typeof reviewTriggers[number];
+export function isReviewTrigger(kind: string): kind is ReviewTrigger {
+  return reviewTriggers.some(event => event === kind);
+}
+export function requiresEvent(kind: string) {
+  return isReviewTrigger(kind) || isApprovalTrigger(kind);
+}
+export type TicketTrigger = ReviewTrigger | typeof ticketTriggers[number] | ApprovalTrigger;
 
 export const TICKET_EVENT_LABELS: Record<TicketTrigger, string> = {
+  "review.created": "Review created", "review.updated": "Review updated", "review.checks_completed": "Review checks completed",
+  "review.changes_requested": "Review changes requested", "review.approved": "Review approved",
+  "review.merged": "Review merged", "review.closed": "Review closed",
   "approval.completed": "Approval completed", "approval.rejected": "Approval rejected",
   "ticket.fields_changed": "Fields changed",
   "ticket.actions_changed": "Actions changed",

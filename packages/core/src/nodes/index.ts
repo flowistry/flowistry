@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { reviewNodes, reviewSources } from "./review.js";
 import { agentNode } from "./agent.js";
 import { approvalCompletedNode, approvalItemNode, approvalRejectedNode, humanApproveNode } from "./approval.js";
 import { arrayNode } from "./array.js";
@@ -42,6 +43,7 @@ export const nodeDefinitions = [
   ticketDeletedNode,
   fieldsChangedNode,
   ticketActionsChangedNode,
+  ...reviewSources, ...reviewNodes,
   approvalCompletedNode,
   approvalRejectedNode,
   ticketCreateNode, ticketEditNode,

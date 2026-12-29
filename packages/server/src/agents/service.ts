@@ -1,3 +1,4 @@
+import { finishReviewChecks } from "../reviews/service.js";
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import {
@@ -148,6 +149,7 @@ export async function interruptRun(db: Db, input: { runId: string; managerId: st
       status: "interrupted", error: input.message, finishedAt: new Date().toISOString(),
       heartbeatAt: null, leaseExpiresAt: null,
     }).where(eq(pipelineRuns.id, run.id));
+    await finishReviewChecks(tx, run, "interrupted");
     await emit(tx, {
       entityType: "project", entityId: (await projectOfPipeline(tx, run.pipelineId)) ?? run.pipelineId,
       type: "pipeline.run_finished", payload: { pipelineId: run.pipelineId, runId: run.id, status: "interrupted" },

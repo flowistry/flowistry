@@ -129,7 +129,9 @@ export default function Workspace({ client, ctx, path, onLogout }: Props) {
           : route.pipelineTab === "settings"
             ? paths.pipelineSettings(route.org, found.productSlug, found.slug, route.pipelineId)
             : paths.pipeline(route.org, found.productSlug, found.slug, route.pipelineId);
-    } else target = route.section === "repos" && route.repositoryId !== undefined
+    } else if (route.section === "reviews" && route.reviewId)
+      target = paths.project(route.org, found.productSlug, found.slug, "reviews") + "/" + encodeURIComponent(route.reviewId);
+    else target = route.section === "repos" && route.repositoryId !== undefined
       ? paths.repository(route.org, found.productSlug, found.slug, route.repositoryId)
       : paths.project(route.org, found.productSlug, found.slug, route.section);
     navigate(target, { replace: true });
@@ -238,7 +240,7 @@ export default function Workspace({ client, ctx, path, onLogout }: Props) {
             client={client} ctx={ctx} org={org} project={project} boardId={route.boardId} ticketNumber={route.ticketNumber} />;
         }
         return <ProjectPage key={`${project.id}:${route.section}:${route.repositoryId ?? ""}`} client={client} ctx={ctx} org={org} project={project}
-          section={route.section} repositoryId={route.repositoryId} />;
+          section={route.section} repositoryId={route.repositoryId} reviewId={route.reviewId} />;
       }
     }
   };

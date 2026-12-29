@@ -5,6 +5,9 @@ tickets on boards, and pipelines execute tasks with AI agents and tools on remot
 built from a small set of containers that can be split across a control-plane host and dedicated
 worker hosts.
 
+See [Developing Flowistry inside Flowistry](docs/code-reviews.md) for ticket branches,
+automatic checks and the Code reviews workflow.
+
 ## Images
 
 Images are published to GitHub Container Registry for `linux/amd64` and `linux/arm64` when a
@@ -350,5 +353,5 @@ If a package is private, log in before pulling:
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
 ```
 
-CI runs on pushes to `main` and pull requests: it builds `@flowistry/core`, then runs `pnpm
-typecheck` and `pnpm build`.
+CI checks pull requests, pushes to `main` and `dev`, and `v*` tags. It runs type checking,
+the build, runtime tests and the code review integration suite with PostgreSQL 16.

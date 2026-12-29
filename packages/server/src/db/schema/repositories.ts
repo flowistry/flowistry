@@ -40,6 +40,7 @@ export const repositoryBranches = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     repositoryId: uuid("repository_id").notNull().references(() => repositories.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    requireReview: boolean("require_review").notNull().default(false),
     isDefault: boolean("is_default").notNull().default(false),
     lastCommitSha: text("last_commit_sha"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true, mode: "string" }),

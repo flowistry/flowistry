@@ -42,7 +42,7 @@ export function usePath(): string {
 export const ORG_SECTIONS = ["overview", "projects", "members", "settings"] as const;
 export type OrgSection = (typeof ORG_SECTIONS)[number];
 
-export const PROJECT_SECTIONS = ["overview", "boards", "repos", "pipelines", "logs", "memory", "prompts", "settings"] as const;
+export const PROJECT_SECTIONS = ["overview", "boards", "repos", "reviews", "pipelines", "logs", "memory", "prompts", "settings"] as const;
 export type ProjectSection = (typeof PROJECT_SECTIONS)[number];
 
 /** Tabs inside one pipeline's mini-workspace. */
@@ -59,7 +59,7 @@ export type Route =
   | { kind: "settings" }
   | { kind: "org"; org: string; section: OrgSection }
   | { kind: "product"; org: string; product: string }
-  | { kind: "project"; org: string; project: string; section: ProjectSection; product?: string; pipelineId?: string; pipelineTab?: PipelineTab; runId?: string; runTab?: RunTab; ticketNumber?: number; boardId?: string; boardSettings?: boolean; repositoryId?: string };
+  | { kind: "project"; org: string; project: string; section: ProjectSection; product?: string; pipelineId?: string; pipelineTab?: PipelineTab; runId?: string; runTab?: RunTab; ticketNumber?: number; boardId?: string; boardSettings?: boolean; repositoryId?: string; reviewId?: string };
 
 export function parseRoute(path: string): Route {
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
@@ -97,6 +97,8 @@ export function parseRoute(path: string): Route {
           if (rest.length === 2 && rest[0] !== undefined && rest[1] === "settings")
             return { kind: "project", org, product, project: parts[5], section, boardId: rest[0], boardSettings: true };
         }
+        if (section === "reviews" && rest.length === 1 && rest[0])
+          return { kind: "project", org, product, project: parts[5], section, reviewId: rest[0] };
         if (section === "repos" && rest.length === 1 && rest[0] !== undefined)
           return { kind: "project", org, product, project: parts[5], section, repositoryId: rest[0] };
         if ((PROJECT_SECTIONS as readonly string[]).includes(section))
@@ -128,6 +130,8 @@ export function parseRoute(path: string): Route {
         if (rest.length === 2 && rest[0] !== undefined && rest[1] === "settings")
           return { kind: "project", org, project: parts[3], section, boardId: rest[0], boardSettings: true };
       }
+      if (section === "reviews" && parts.length === 6 && parts[5])
+        return { kind: "project", org, project: parts[3], section, reviewId: parts[5] };
       if (section === "repos" && parts.length === 6 && parts[5] !== undefined) {
         return { kind: "project", org, project: parts[3], section, repositoryId: parts[5] };
       }

@@ -4,6 +4,7 @@ import { grants, ownsTicket, TICKET_EVENT_LABELS, type AuthContext, type Flowist
 import { paths, navigate } from "../router.js";
 import { appliesTo, DEFAULT_FIELD_GROUP, validFieldValue, type FieldDefinition } from "@flowistry/core";
 import { Artifacts, TicketFields } from "../components/TicketHandoff.js";
+import { TicketCode } from "./ReviewsPage.js";
 import TicketApprovals from "../components/TicketApprovals.js";
 import { TicketActions } from "../components/TicketActions.js";
 import { TicketTokenUsage } from "../components/RunTokenUsage.js";
@@ -47,7 +48,7 @@ export default function TicketsPage({ client, ctx, org, project, ticketNumber, b
   const canDispatch = grants(ctx.permissions, "task:dispatch");
   return <ReferenceProvider client={client} ctx={ctx} org={org.slug} project={project.id}>
     {ticketNumber !== undefined
-      ? <TicketDetail client={client} canDispatch={canDispatch} key={`${project.id}:${ticketNumber}`} api={api} org={org} project={project} ticketNumber={ticketNumber} canWrite={canWrite}
+      ? <TicketDetail ctx={ctx} client={client} canDispatch={canDispatch} key={`${project.id}:${ticketNumber}`} api={api} org={org} project={project} ticketNumber={ticketNumber} canWrite={canWrite}
           currentUserId={ctx.user.id} files={client.files(org.slug, project.id)} />
       : boardId !== undefined ? <BoardView client={client} key={boardId} canDispatch={canDispatch} files={client.files(org.slug, project.id)} api={api} boardsApi={boardsApi} org={org} project={project} boardId={boardId} canWrite={canWrite} />
       : <BoardRedirect boardsApi={boardsApi} org={org} project={project} />}
@@ -294,8 +295,8 @@ function InlineTitle({ value, onChange, disabled }: {
   </div>;
 }
 
-function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, canWrite, currentUserId, files }: {
-  client: FlowistryClient; canDispatch: boolean; files: ProjectFiles;
+function TicketDetail({ ctx, client, canDispatch, api, org, project, ticketNumber, canWrite, currentUserId, files }: {
+  ctx: AuthContext; client: FlowistryClient; canDispatch: boolean; files: ProjectFiles;
   api: Api; org: Organization; project: Project; ticketNumber: number; canWrite: boolean; currentUserId: string;
 }) {
   const ticket = useResource(() => api.get(ticketNumber), [api, ticketNumber]);
@@ -525,6 +526,7 @@ function TicketDetail({ client, canDispatch, api, org, project, ticketNumber, ca
         <fieldset disabled={busy} className="min-w-0 space-y-4 empty:hidden">
           <TicketFields {...handoff} editBlockedReason={editBlockedReason} />
         </fieldset>
+        {grants(ctx.permissions, "repo:read") && <TicketCode client={client} ctx={ctx} org={org} project={project} ticket={t} />}
         <Artifacts {...handoff} canWrite={canWrite} reload={artifacts.reload} error={artifacts.error} base={artifactBase} />
         <TicketApprovals api={api} ticketNumber={ticketNumber} canWrite={editable && !busy && !dirty}
           runState={activeRun ? "running" : summary?.runs[0]?.id}

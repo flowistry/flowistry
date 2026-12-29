@@ -54,7 +54,7 @@ function gitEnv(cacheDir: string, auth: GitAuth | null | undefined): NodeJS.Proc
   return env;
 }
 
-function runGit(args: string[], options: GitRunOptions): Promise<{ stdout: string; stderr: string }> {
+export function runGit(args: string[], options: GitRunOptions): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     execFile("git", args, {
       env: gitEnv(options.cacheDir, options.auth),
@@ -355,6 +355,7 @@ async function localBranchHeads(cacheDir: string, mirror: string): Promise<strin
  */
 export async function syncRepositoryCache(input: CacheSyncInput): Promise<CacheSyncResult> {
   const branches = [...new Set(input.branches)];
+  if (branches.some(name => name.startsWith("flowistry/tickets/"))) return allError(branches, "Reserved ticket branch namespace.");
   let mirror: string;
   try {
     mirror = repositoryMirrorPath(input.cacheDir, input.repositoryId);
@@ -377,7 +378,7 @@ export async function syncRepositoryCache(input: CacheSyncInput): Promise<CacheS
   // touch branches pushed by runs into the reserved Flowistry namespace.
   const keep = new Set(present);
   for (const localName of await localBranchHeads(input.cacheDir, mirror)) {
-    if (localName.startsWith(RUN_BRANCH_PREFIX)) continue;
+    if (localName.startsWith(RUN_BRANCH_PREFIX) || localName.startsWith("flowistry/tickets/")) continue;
     if (!keep.has(localName)) await deleteLocalRef(input.cacheDir, mirror, `refs/heads/${localName}`);
   }
 

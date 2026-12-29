@@ -11,7 +11,7 @@ import {
   type JsonField, type NodeKind, type PortType, type TicketTrigger, type TriggerField,
   isSwitchPort, switchProblem, type SwitchCase,
 } from "./nodes/index.js";
-import { approvalTriggers, isApprovalTrigger, ticketTriggers } from "./nodes/ticket-source.js";
+import { reviewTriggers, isReviewTrigger, requiresEvent, approvalTriggers, isApprovalTrigger, ticketTriggers } from "./nodes/ticket-source.js";
 import type { ApprovalMode, ReviewItemConfig } from "./approvals.js";
 import {
   analyzeLoops, FOR_EACH_ITEM_BRANCH, FOR_EACH_ITEMS_BRANCH, FOR_EACH_LEGACY_RESULTS_BRANCH, isLoopKind,
@@ -21,11 +21,11 @@ import { PIPELINE_TOOL_PRESETS_LIMIT, pipelineToolPresetSchema, type PipelineToo
 import type { ReasoningEffort } from "./settings.js";
 
 export function isTicketTrigger(kind: string): kind is TicketTrigger {
-  return isApprovalTrigger(kind) || ticketTriggers.some(event => event === kind);
+  return requiresEvent(kind) || ticketTriggers.some(event => event === kind);
 }
 
 /** Node kinds that start a run from a ticket change, including the wildcard trigger. */
-export const ticketSourceKinds = [...ticketTriggers, ...approvalTriggers, "ticket.any"] as const;
+export const ticketSourceKinds = [...ticketTriggers, ...approvalTriggers, ...reviewTriggers, "ticket.any"] as const;
 export type TicketSourceKind = typeof ticketSourceKinds[number];
 export function isTicketSource(kind: string): kind is TicketSourceKind {
   return definitionOf(kind)?.role === "ticketSource";
@@ -427,12 +427,12 @@ export function runEntry(graph: Graph, event?: TicketTrigger | null, inputNodeId
     const selected = manualInputNodes(graph).find(node => node.id === inputNodeId);
     if (selected !== undefined) return selected;
   }
-  return graph.nodes.find(n => nodeCatalog[n.kind]!.entry) ?? graph.nodes.find(n => isTicketSource(n.kind) && !isApprovalTrigger(n.kind));
+  return graph.nodes.find(n => nodeCatalog[n.kind]!.entry) ?? graph.nodes.find(n => isTicketSource(n.kind) && !requiresEvent(n.kind));
 }
 
-/** A manual or child run must never manufacture an approval decision. */
+/** A manual or child run must never manufacture a review event or approval decision. */
 export function approvalOnly(graph: Graph): boolean {
-  return graph.nodes.some(n => isApprovalTrigger(n.kind)) && !runEntry(graph);
+  return graph.nodes.some(n => requiresEvent(n.kind)) && !runEntry(graph);
 }
 
 /**
@@ -446,6 +446,7 @@ export function ticketSourceMatches(node: GraphNode, event: TicketTrigger, ticke
   const wildcard = definitionOf(node.kind)?.wildcard === true;
   if (node.kind !== event && !wildcard) return false;
   if (node.boardId !== undefined && node.boardId !== ticket.boardId) return false;
+  if (isReviewTrigger(event)) return node.kind === event;
   if (isApprovalTrigger(event)) return node.kind === event && (!node.watchApproval || node.watchApproval === ticket.approvalKey);
   // Existing unfiltered general triggers should not start on newly added events unless chosen.
   if (wildcard && event === "ticket.actions_changed" && !node.events?.includes(event)) return false;

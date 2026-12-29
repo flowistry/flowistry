@@ -6,7 +6,7 @@ import { FieldInput, seedRunValues } from "../components/PipelineField.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import {
-  approvalFormats, approvalKey, approvalOnly, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
+  approvalFormats, approvalKey, approvalOnly, requiresEvent, isApprovalTrigger, reviewPort, type ApprovalMode, type ReviewItemConfig,
   DEFAULT_PIPELINE_COLOR, DEFAULT_PIPELINE_ICON, PIPELINE_RUN_RETENTION_MAX, reasoningEfforts, type ReasoningEffort,
   approvalItemLimit, approvalOptionLimit, approvalOutputProperties, approvalOutputRules, approvalOutputSchema, modelApprovalFormats, type ApprovalOutput,
   analyzeLoops, BRANCH_COMPARE_LABELS, BRANCH_CONDITION_LABELS, branchCompareTypes,
@@ -2189,7 +2189,7 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
   }, [inputNodes]);
   // Pipelines with no Pipeline input node can still be started by hand from a ticket trigger.
   const ticketSourceNode = useMemo(() =>
-    inputNodes.length === 0 ? graph.nodes.find(node => isTicketSource(node.kind) && !isApprovalTrigger(node.kind)) : undefined,
+    inputNodes.length === 0 ? graph.nodes.find(node => isTicketSource(node.kind) && !requiresEvent(node.kind)) : undefined,
     [graph, inputNodes.length]);
   const ticketMode = ticketSourceNode !== undefined && (ticketSourceNode.fields?.length ?? 0) === 0;
   const [inputNodeId, setInputNodeId] = useState<string>(() =>
@@ -2291,9 +2291,9 @@ function RunDialog({ api, client, org, project, pipelineId, revision, graph, ini
     } catch (err) { setError(apiErrorMessage(err)); setBusy(false); }
   }
   const chosenInput = selectedInputNode === undefined ? undefined : inputNodeChoiceLabel(selectedInputNode, duplicateInputLabels);
-  if (approvalOnly(graph)) return <Modal title="Waiting for a review decision" onClose={onClose}
+  if (approvalOnly(graph)) return <Modal title="Waiting for an event" onClose={onClose}
     footer={<button className={btnSecondary} onClick={onClose}>Close</button>}>
-    <p className="text-sm">This pipeline starts automatically from a matching ticket approval decision while enabled.</p>
+    <p className="text-sm">This pipeline starts automatically from a matching review or approval event while enabled.</p>
   </Modal>;
   return <Modal title="Run pipeline" width="max-w-2xl" onClose={closeDialog}
     description={ticketMode
@@ -2978,7 +2978,7 @@ function NodeEditorModal({ node, actionResources, images, pipelines, pipelineId,
   const [actionInputs, setActionInputs] = useState<Record<string, ActionInputConfig>>(() => ({ ...(node.actionInputs ?? {}) }));
   const actionNode = node.kind.startsWith("ticket.action_");
   const selectsPipeline = node.kind === "pipeline.execute" || node.kind === "ticket.action_add";
-  const isHandoff = actionNode || isFields || node.kind.startsWith("artifact.") || node.kind === "pipeline.execute"
+  const isHandoff = node.kind.startsWith("review.") || actionNode || isFields || node.kind.startsWith("artifact.") || node.kind === "pipeline.execute"
     || node.kind.startsWith("approval.") || node.kind === "ticket.link_run";
   const definitions = useResource(async () => isFields ? (await boardApi.fieldSettings()).fields.filter(f => !f.archived) : [], [boardApi, isFields]);
   const actionPipelines = useResource(async () => node.kind === "ticket.action_add"

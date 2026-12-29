@@ -1,7 +1,8 @@
+import { finishReviewChecks } from "../reviews/service.js";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { createPipelineSchema, editPipelineSchema, executionOrder, favoritePipelineSchema, grants, isTicketSource, migrateGraph, movePipelineSchema, normalizeRunValues, positionPipelineSchema, resolveInputNodeRef, runEntry, sampleGraph, startRunSchema, triggerFields, z, type BoardLookupKind, type Graph, type GraphNode, type LatestRun, type PipelineRunDetail } from "@flowistry/core";
-import { cleanupUnreferencedFiles, fileIdsIn } from "../files/references.js";
+import { removePipeline } from "./remove.js";
 import { prunePipelineRuns } from "./retention.js";
 import { isDeepStrictEqual } from "node:util";
 import { runTokenUsage, ticketSnapshotGraph } from "@flowistry/core";
@@ -272,16 +273,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
     const { revision } = z.object({ revision: z.number().int().positive() }).parse(req.body);
     const where = await scope(req.params);
     return db.transaction(async tx => {
-      const [existing] = await tx.select({ id: pipelines.id, graph: pipelines.graph }).from(pipelines).where(where).limit(1);
-      if (!existing) throw new AuthError(409, "Pipeline changed or was removed. Reload before deleting.");
-      const runs = await tx.select({ input: pipelineRuns.input, values: pipelineRuns.values }).from(pipelineRuns)
-        .where(eq(pipelineRuns.pipelineId, existing.id));
-      const [row] = await tx.delete(pipelines).where(and(where, eq(pipelines.revision, revision))).returning();
-      if (!row) throw new AuthError(409, "Pipeline changed or was removed. Reload before deleting.");
-      const candidates = fileIdsIn(JSON.stringify(existing.graph),
-        ...runs.flatMap(run => [run.input, run.values === null ? "" : JSON.stringify(run.values)]));
-      await cleanupUnreferencedFiles(tx, row.projectId, candidates);
-      await emit(tx, { entityType: "project", entityId: row.projectId, type: "pipeline.deleted", payload: { pipelineId: row.id } });
+      await removePipeline(tx, where, revision);
       return { status: "ok" };
     });
   });
@@ -457,6 +449,7 @@ export function registerPipelineRoutes(app: FastifyInstance, db: Db) {
           entityType: "project", entityId: row.projectId, type: "pipeline.run_finished",
           payload: { pipelineId: row.id, runId: run.id, status: "cancelled" },
         });
+        await finishReviewChecks(tx, run, "cancelled");
         await prunePipelineRuns(tx, row);
         return { status: "cancelled" as const, cancelRequested: false };
       }

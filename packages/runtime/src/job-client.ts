@@ -60,6 +60,10 @@ export class JobClient {
     return (text === "" ? undefined : JSON.parse(text)) as T;
   }
 
+  review(operation: import("@flowistry/core").ReviewOperation, inputs: Record<string, string>): Promise<Record<string, string>> {
+    return this.request("POST", "/reviews", { operation, inputs }, true);
+  }
+
   getSnapshot(): Promise<RunSnapshot> {
     return this.request<RunSnapshot>("GET", "/snapshot");
   }

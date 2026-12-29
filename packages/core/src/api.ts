@@ -120,6 +120,22 @@ export class FlowistryClient {
     this.credentials = options.credentials;
   }
 
+  reviews(org: string, project: string) {
+    const base = `/orgs/${encodeURIComponent(org)}/projects/${encodeURIComponent(project)}/reviews`;
+    const path = (id: string) => base + "/" + encodeURIComponent(id);
+    return {
+      list: (ticketId?: string) => this.request<import("./reviews.js").CodeReview[]>("GET", base + (ticketId ? "?ticketId=" + encodeURIComponent(ticketId) : "")),
+      get: (id: string) => this.request<import("./reviews.js").ReviewDetail>("GET", path(id)),
+      branches: (ticketId: string) => this.request<import("./reviews.js").TicketBranch[]>("GET", base + "/branches?ticketId=" + encodeURIComponent(ticketId)),
+      checkout: (ticketId: string, repository: string, target?: string) => this.request<import("./reviews.js").TicketBranch>("POST", base + "/branches", { ticketId, repository, target }),
+      setup: (repositoryId: string, target: string, replace?: Pick<PipelineSummary, "id" | "revision">[]) => this.request<{ boardId: string; folderId: string }>("POST", base + "/setup", { repositoryId, target, replace }),
+      branchDiff: (branch: import("./reviews.js").TicketBranch) => this.request<import("./reviews.js").ReviewDiff>("GET", base + "/branches/" + branch.id + "/diff?ticketId=" + branch.ticketId),
+      diff: (id: string, revision: number, previous = false) => this.request<import("./reviews.js").ReviewDiff>("GET", path(id) + "/diff?revision=" + revision + (previous ? "&previous=1" : "")),
+      create: (input: import("./reviews.js").OpenReview) => this.request<import("./reviews.js").CodeReview>("POST", base, input),
+      decide: (id: string, input: import("./reviews.js").ReviewDecision) => this.request<import("./reviews.js").CodeReview>("POST", path(id) + "/decisions", input),
+    };
+  }
+
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";

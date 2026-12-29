@@ -1,7 +1,7 @@
 import {
   analyzeLoops, configurableInputs, dynamicFieldsOf, executionOrder, expressionScope, flowEdgeActive, isLoopKind, isTicketSource,
   JSON_INPUT, nodeCatalog, nodeOutputs, normalizeRunValues, packedOutputs, renderTemplate, runEntry,
-  isApprovalTrigger, runTokenUsage, ticketSnapshotGraph, ticketSourceMatches,
+  requiresEvent, runTokenUsage, ticketSnapshotGraph, ticketSourceMatches,
   type AgentToolCall, type BranchCompareType, type BranchCondition, type DynamicText, type Graph, type GraphNode,
   type NodeResult, type TicketTrigger, type TokenUsage,
 } from "@flowistry/core";
@@ -149,7 +149,7 @@ function resolveInputs(
       && port !== "ticketId") {
       // Optional handoff parameters (especially version, create and path) must be explicit.
       continue;
-    } else if (node.kind === "http.request" || node.kind === "git.merge"
+    } else if (node.kind.startsWith("review.") || node.kind === "http.request" || node.kind === "git.merge"
       || node.kind === "approval.item" || node.kind === "approval.request" || node.kind === "ticket.link_run"
       || node.kind.startsWith("ticket.action_") || node.kind === "ticket.create" || (node.kind === "ticket.edit" && port === "labels")) {
       // These actions require explicit parameters, including the ticket to link.
@@ -259,7 +259,7 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
       step.inputs = inputs;
       let seed = values;
       // Migrated ticket-created triggers retain their old custom output names and title mapping.
-      if (event && !isApprovalTrigger(event) && isTicketSource(node.kind) && node.fields?.length) {
+      if (event && !requiresEvent(event) && isTicketSource(node.kind) && node.fields?.length) {
         const configured = snapshot.nodes.find(n => n.id === node.id)?.fields;
         if (node.kind === event && configured?.length) {
           const text = configured.find(field => field.type === "text" || field.type === "markdown");
@@ -410,10 +410,10 @@ export async function execute(graph: Graph, values: Ports, llm?: LlmProvider, pr
           throw new Error(`Selected Pipeline input node “${inputNodeId}” was not found in this flow.`);
         } else {
           const manual = scopeNodes.filter(node => nodeCatalog[node.kind]!.role === "manual");
-          const ticketSources = scopeNodes.filter(node => isTicketSource(node.kind) && !isApprovalTrigger(node.kind));
+          const ticketSources = scopeNodes.filter(node => isTicketSource(node.kind) && !requiresEvent(node.kind));
           if (manual.length > 0) for (const node of manual) startIds.add(node.id);
           else if (ticketSources.length > 0) for (const node of ticketSources) startIds.add(node.id);
-          else if (scopeNodes.some(node => isApprovalTrigger(node.kind))) throw new Error("This flow requires a human approval event.");
+          else if (scopeNodes.some(node => requiresEvent(node.kind))) throw new Error("This flow requires a matching event.");
           else for (const node of scopeNodes)
             if (!scopeEdges.some(edge => edge.to === node.id)) startIds.add(node.id);
         }

@@ -24,7 +24,7 @@ export type IconName = typeof iconNames[number];
 export const nodeAccents = ["emerald", "violet", "cyan", "indigo", "fuchsia", "amber", "rose"] as const;
 export type NodeAccent = typeof nodeAccents[number];
 
-export type NodeGroupId = "triggers" | "tickets" | "board" | "flow" | "text" | "data" | "git" | "execution" | "docker" | "logging" | "intelligence" | "outputs";
+export type NodeGroupId = "reviews" | "triggers" | "tickets" | "board" | "flow" | "text" | "data" | "git" | "execution" | "docker" | "logging" | "intelligence" | "outputs";
 
 /** A third menu level for a group with enough nodes to warrant subcategories. */
 export interface NodeSubgroup {
@@ -54,6 +54,7 @@ export const nodeGroups: readonly NodeGroup[] = [
   { id: "flow", label: "Flow control", icon: "split" },
   { id: "text", label: "Text", icon: "caseUpper" },
   { id: "data", label: "Data", icon: "braces" },
+  { id: "reviews", label: "Code reviews", icon: "clipboardCheck" },
   { id: "git", label: "Git", icon: "merge" },
   { id: "execution", label: "Execution", icon: "run" },
   { id: "docker", label: "Docker", icon: "package" },

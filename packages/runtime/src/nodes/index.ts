@@ -19,6 +19,7 @@ import { lowercase } from "./lowercase.js";
 import { manual } from "./manual.js";
 import { memory } from "./memory.js";
 import { merge } from "./merge.js";
+import { review } from "./review.js";
 import { sink } from "./sink.js";
 import { sleep } from "./sleep.js";
 import { stage } from "./stage.js";
@@ -37,6 +38,25 @@ import type { NodeHandler } from "./types.js";
  */
 export const nodeHandlers: Record<NodeKind, NodeHandler> = {
   trigger: manual,
+  "review.created": ticketSource,
+  "review.updated": ticketSource,
+  "review.checks_completed": ticketSource,
+  "review.changes_requested": ticketSource,
+  "review.approved": ticketSource,
+  "review.merged": ticketSource,
+  "review.closed": ticketSource,
+  "review.checkout_branch": review,
+  "review.publish": review,
+  "review.create": review,
+  "review.branches": review,
+  "review.get": review,
+  "review.diff": review,
+  "review.checkout": review,
+  "review.start_check": review,
+  "review.complete_check": review,
+  "review.comment": review,
+  "review.request_changes": review,
+  "review.merge": review,
   "approval.completed": ticketSource,
   "approval.rejected": ticketSource,
   "approval.item": approvalItem,

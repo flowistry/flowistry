@@ -1,4 +1,6 @@
+import { finishReviewChecks } from "../reviews/service.js";
 import { createHash, randomUUID } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { access } from "node:fs/promises";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -6,7 +8,7 @@ import {
   assembleMemoryBundle, chatCompletionReply, chatMessages, DEFAULT_AGENT_MESSAGE_LIMIT, DEFAULT_LLM_TIMEOUT_MS, DEFAULT_RUNNER_LIMITS, MAX_LLM_TIMEOUT_SECONDS,
   createTicketSchema, grants, isValidBranchName, memoryRequirementSchema, migrateGraph, reasoningEfforts, REPOSITORY_DEFAULT_USERNAMES, RUNNER_LEASE_TTL_SECONDS,
   runnerArtifactSchema, runnerEventBatchSchema, runnerFinishSchema, runnerHeartbeatSchema, runnerMetricsBatchSchema,
-  runnerRunRefPrefix, runnerUpstreamPushRequestSchema, ticketCommentBodySchema, ticketEditFields, ticketLabelsSchema, tokenUsageSchema, z,
+  reviewRequest, runnerRunRefPrefix, runnerUpstreamPushRequestSchema, ticketCommentBodySchema, ticketEditFields, ticketLabelsSchema, tokenUsageSchema, z,
   type ChatContent, type ChatContentPart, type ChatMessage, type MemoryBundle, type NodeResult, type RepositoryProvider, type RunnerFinishResponse,
   type RunnerHeartbeatResponse, type RunnerMergeBranch, type RunnerRepositoryDescriptor, type RunnerUpstreamPushResponse, type RunSnapshot,
   type TicketComment, type TicketEditField, type WorkspaceSummary,
@@ -17,7 +19,8 @@ import { changeFields, readSettings, visibleFields } from "../tickets/fields.js"
 import { getArtifact, listArtifacts, publishArtifact } from "../tickets/artifacts.js";
 import { submitApproval } from "../tickets/approvals.js";
 import { ticketActionChange } from "@flowistry/core";
-import { ticketActions } from "../db/schema/index.js";
+import { runReviewOperation } from "../reviews/routes.js";
+import { repositoryBranches, ticketBranches, ticketActions } from "../db/schema/index.js";
 import { changeTicketAction, listActions } from "../tickets/actions.js";
 import { createTicket } from "../tickets/create.js";
 import { childResults, startChildren } from "./children.js";
@@ -227,6 +230,20 @@ const llmChatSchema = z.object({
 
 export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: SecretCipher, cacheDir: string, llmProviders: LlmProviders): void {
   const base = runnerJobsBase;
+  app.post(base + "/reviews", async req => {
+    const { run, pipeline, project } = requireRun(req);
+    if (run.cancelRequestedAt) throw new AuthError(409, "Cancellation pending.");
+    const { operation } = reviewRequest.parse(req.body);
+    if (!run.graph.nodes.some(node => node.kind === "review." + operation))
+      throw new AuthError(403, "Operation is not configured in this run.");
+    const actor = await getAuthContext(db, run.requestedBy);
+    const readOnly = ["get", "branches", "checkout", "diff"].includes(operation);
+    if (actor.user.status !== "active" || !grants(actor.permissions, "repo:read") ||
+        (!readOnly && !grants(actor.permissions, "repo:write"))) throw new AuthError(403, "Repository permission required.");
+    return runReviewOperation({ db, cipher, cacheDir, projectId: project.id, author: pipeline.name,
+      authorId: run.requestedBy, job: { id: run.id, pipelineId: pipeline.id, ticketId: run.ticketId,
+        event: run.sourceEvent, values: run.values } }, req.body);
+  });
 
   // Git smart HTTP sends pack/negotiation bodies with dedicated content types; keep them raw.
   app.addContentTypeParser(/^application\/x-git-[a-z-]+-request$/, { parseAs: "buffer" }, (_request, body, done) => {
@@ -244,10 +261,14 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
     return index === -1 ? "" : url.slice(index + 1);
   };
 
-  const requestBody = (body: unknown): Buffer => {
-    if (Buffer.isBuffer(body)) return body;
-    if (typeof body === "string") return Buffer.from(body);
-    return Buffer.alloc(0);
+  // Git compresses long ls-refs requests, especially for ticket snapshots.
+  const requestBody = (req: FastifyRequest): Buffer => {
+    const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const encoding = req.headers["content-encoding"];
+    if (!encoding || encoding === "identity") return bytes;
+    if (encoding !== "gzip") throw new AuthError(415, "Unsupported Git request encoding.");
+    try { return gunzipSync(bytes, { maxOutputLength: 72 * 1024 * 1024 }); }
+    catch { throw new AuthError(400, "Invalid or oversized compressed Git request."); }
   };
 
   const repositoryInProject = async (projectId: string, rawId: string) => {
@@ -388,7 +409,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
       method: "POST",
       queryString: rawQueryString(req.url),
       contentType: typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "",
-      body: requestBody(req.body),
+      body: requestBody(req),
       ...(typeof req.headers["git-protocol"] === "string" ? { gitProtocol: req.headers["git-protocol"] } : {}),
       clientIp: req.ip,
     });
@@ -407,7 +428,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
       method: "POST",
       queryString: rawQueryString(req.url),
       contentType: typeof req.headers["content-type"] === "string" ? req.headers["content-type"] : "",
-      body: requestBody(req.body),
+      body: requestBody(req),
       pushPrefix: runnerRunRefPrefix(ctx.run.id),
       ...(typeof req.headers["git-protocol"] === "string" ? { gitProtocol: req.headers["git-protocol"] } : {}),
       clientIp: req.ip,
@@ -441,6 +462,13 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
     if (!isValidBranchName(input.branch)) {
       throw new AuthError(400, `“${input.branch}” is not a valid upstream branch name.`);
     }
+    const [protectedBranch] = await db.select({ id: ticketBranches.id }).from(ticketBranches)
+      .where(and(eq(ticketBranches.repositoryId, repo.id), eq(ticketBranches.target, input.branch), eq(ticketBranches.merged, false))).limit(1);
+    const [required] = await db.select({ id: repositoryBranches.id }).from(repositoryBranches)
+      .where(and(eq(repositoryBranches.repositoryId, repo.id), eq(repositoryBranches.name, input.branch),
+        eq(repositoryBranches.requireReview, true)));
+    if (required || protectedBranch || ctx.run.sourceEvent?.startsWith("review.") || input.branch.startsWith("flowistry/tickets/"))
+      throw new AuthError(409, "Publish ticket changes using an approved code review.");
     const auth = await resolveRepositoryAuth(ctx.project, repo);
     try {
       const pushed = await pushMirrorBranchToRemote({
@@ -609,6 +637,7 @@ export function registerRunnerRoutes(app: FastifyInstance, db: Db, cipher: Secre
         finishedAt: now,
         cancelRequestedAt: null,
       }).where(eq(pipelineRuns.id, runId));
+      await finishReviewChecks(tx, run, input.status);
       if (input.status === "succeeded" && run.removeActionRevision && run.actionId && run.ticketId) {
         await tx.delete(ticketActions).where(and(eq(ticketActions.id, run.actionId),
           eq(ticketActions.ticketId, run.ticketId), eq(ticketActions.revision, run.removeActionRevision)));

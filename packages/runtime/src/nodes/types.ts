@@ -214,6 +214,7 @@ export interface RunTrace {
 
 /** What the worker hands to nodes that read or write project data. */
 export interface RunData {
+  review?: (operation: import("@flowistry/core").ReviewOperation, inputs: Ports) => Promise<Ports>;
   readFieldDefinitions?: (ticketId?: string) => Promise<FieldDefinition[]>;
   ticketId?: string | null;
   readonly action?: RunSnapshot["action"];
@@ -259,6 +260,7 @@ export interface RunData {
 
 /** Mutable state shared by nodes within one run (for example the last built Docker image). */
 export interface RunState {
+  ticketBranch?: Ports;
   dockerImage?: string | undefined;
 }
 

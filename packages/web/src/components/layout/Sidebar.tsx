@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import { GitPullRequestIcon, type LucideIcon } from "lucide-react";
 import type { Board, Organization, Product, Project } from "@flowistry/core";
 import { navigate, paths } from "../../router.js";
 import Link from "../Link.js";
@@ -125,6 +125,7 @@ function layoutFor(context: SidebarContext): { groups: NavGroup[]; footer: NavIt
             items: [
               { key: "overview", label: "Overview", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug), icon: HomeIcon },
               { key: "boards", label: "Boards", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug, "boards"), icon: BoardsIcon },
+              { key: "reviews", label: "Code reviews", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug, "reviews"), icon: GitPullRequestIcon },
               { key: "repos", label: "Repos", to: paths.project(context.org.slug, context.project.productSlug, context.project.slug, "repos"), icon: RepoIcon },
             ],
           },

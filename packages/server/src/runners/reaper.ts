@@ -1,3 +1,4 @@
+import { finishReviewChecks } from "../reviews/service.js";
 import { and, eq, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { events, pipelineRuns, pipelines } from "../db/schema/index.js";
@@ -22,7 +23,9 @@ export async function reapExpiredLeases(db: Db): Promise<number> {
         lt(pipelineRuns.leaseExpiresAt, now),
         sql`${pipelineRuns.leaseExpiresAt} is null`,
       ),
-    )).returning({ id: pipelineRuns.id, pipelineId: pipelineRuns.pipelineId, status: pipelineRuns.status });
+    )).returning({ id: pipelineRuns.id, pipelineId: pipelineRuns.pipelineId, status: pipelineRuns.status,
+      sourceEvent: pipelineRuns.sourceEvent, values: pipelineRuns.values, ticketId: pipelineRuns.ticketId, graph: pipelineRuns.graph });
+    for (const run of rows) await finishReviewChecks(tx, run, "interrupted");
     if (rows.length === 0) return rows;
     const pipelineIds = [...new Set(rows.map(row => row.pipelineId))];
     const projectRows = await tx.select({ id: pipelines.id, projectId: pipelines.projectId }).from(pipelines)
